@@ -31,6 +31,10 @@
     <string name="edit_text_password">Password</string>
 
     <string name="ok">OK</string>
+    <string name="yes">Yes</string>
+    <string name="no">No</string>
+    <string name="stock_photo_application_label">Application:</string>
+    <string name="stock_photo_application_missing">Not specified</string>
 
     <string name="object_891">Hint</string>
     <string name="object_890">Help</string>

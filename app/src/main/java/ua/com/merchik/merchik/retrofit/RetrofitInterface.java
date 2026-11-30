@@ -454,6 +454,10 @@ public interface RetrofitInterface {
     Call<TradeMarkResponse> GET_TRADE_MARKS_T(@Query("mod") String mod,
                                               @Query("act") String act);
 
+    @retrofit2.SkipCallbackExecutor
+    @POST("mobile_app.php?mod=data_list&act=tovar_manufacturer_list")
+    Call<ResponseBody> probeTradeMarkFields();
+
     @POST("mobile_app.php?")
     Call<TradeMarkResponse> GET_TRADE_MARKS_T(
             @Query("mod") String mod,

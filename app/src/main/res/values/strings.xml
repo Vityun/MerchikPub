@@ -61,6 +61,10 @@
     <string name="edit_text_password">Пароль</string>
 
     <string name="ok">Ok</string>
+    <string name="yes">Так</string>
+    <string name="no">Ні</string>
+    <string name="stock_photo_application_label">Застосунок:</string>
+    <string name="stock_photo_application_missing">Не визначено</string>
 
     <string name="object_891">Подсказка</string>
     <string name="object_890">Помощь</string>

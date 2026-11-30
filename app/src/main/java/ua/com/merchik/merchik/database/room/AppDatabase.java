@@ -198,7 +198,7 @@ import ua.com.merchik.merchik.database.room.DaoInterfaces.WPDataPauseDao;
                 DynamicPhotoSDB.class,
                 ResultsDynamicSDB.class
         },
-        version = 89
+        version = 90
 )
 
 

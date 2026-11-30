@@ -12,6 +12,7 @@ import org.json.JSONObject;
 import java.util.List;
 
 import io.realm.RealmObject;
+import io.realm.annotations.Ignore;
 import io.realm.annotations.PrimaryKey;
 import ua.com.merchik.merchik.dataLayer.DataObjectUI;
 import ua.com.merchik.merchik.dataLayer.model.MerchModifier;
@@ -32,6 +33,20 @@ public class TradeMarkDB extends RealmObject implements DataObjectUI {
     @SerializedName("sort_type")
     @Expose
     private String sortType;
+
+    // The API still uses this legacy model; trade marks are persisted in Room.
+    @Ignore
+    @SerializedName("app")
+    @Expose
+    private String application;
+
+    public String getApplication() {
+        return application;
+    }
+
+    public void setApplication(String application) {
+        this.application = application;
+    }
 
     public String getID() {
         return iD;
@@ -68,7 +83,7 @@ public class TradeMarkDB extends RealmObject implements DataObjectUI {
     @NonNull
     @Override
     public String getHidedFieldsOnUI() {
-        return "dt_update, ID, sort_type";
+        return "dt_update, ID, sort_type, app";
     }
 
     @Nullable

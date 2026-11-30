@@ -9,6 +9,7 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.graphics.Paint;
 import android.graphics.Rect;
+import android.graphics.Typeface;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
 import android.net.Uri;
@@ -16,9 +17,12 @@ import android.os.Build;
 import android.text.Editable;
 import android.text.InputType;
 import android.text.SpannableStringBuilder;
+import android.text.Spanned;
 import android.text.TextWatcher;
 import android.text.method.LinkMovementMethod;
 import android.text.method.ScrollingMovementMethod;
+import android.text.style.ClickableSpan;
+import android.text.style.StyleSpan;
 import android.util.Log;
 import android.view.Gravity;
 import android.view.KeyEvent;
@@ -562,6 +566,12 @@ public class DialogData {
         }
     }
 
+    public void setLessonAction(DialogClickListener listener) {
+        imgBtnLesson.setVisibility(View.VISIBLE);
+        imgBtnLesson.setContentDescription(imgBtnLesson.getResources().getString(R.string.object_890));
+        imgBtnLesson.setOnClickListener(v -> listener.clicked());
+    }
+
     public void setLesson(Context context, boolean visualise, int objectId) {
         if (visualise) imgBtnLesson.setVisibility(View.VISIBLE);
         SiteObjectsDB data = RealmManager.getLesson(objectId);
@@ -836,6 +846,23 @@ public class DialogData {
 
     public void setAdditionalBarcodeCopy(String barcode) {
         BarcodeCopyLink.apply(additionalTextValue3, barcode);
+    }
+
+    public void setAdditionalInfoFooter(String label, String value, DialogClickListener onValueClick) {
+        TextView footer = dialog.findViewById(R.id.additionalInfoFooter);
+        SpannableStringBuilder field = new SpannableStringBuilder(label);
+        field.setSpan(new StyleSpan(Typeface.BOLD), 0, field.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        field.append(" ");
+        int start = field.length();
+        field.append(value);
+        if (onValueClick != null) {
+            field.setSpan(new ClickableSpan() {
+                @Override public void onClick(View widget) { onValueClick.clicked(); }
+            }, start, field.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        footer.setMovementMethod(onValueClick == null ? null : LinkMovementMethod.getInstance());
+        footer.setText(field);
+        footer.setVisibility(View.VISIBLE);
     }
 
     public void setBarcodeCopy(String barcode) {

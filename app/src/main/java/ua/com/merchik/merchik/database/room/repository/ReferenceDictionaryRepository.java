@@ -355,7 +355,7 @@ public final class ReferenceDictionaryRepository {
         return item;
     }
 
-    private static TradeMarkSDB toRoom(TradeMarkDB item) {
+    static TradeMarkSDB toRoom(TradeMarkDB item) {
         if (item == null || item.getID() == null || item.getID().trim().isEmpty()) {
             return null;
         }
@@ -364,15 +364,17 @@ public final class ReferenceDictionaryRepository {
         row.nm = item.getNm();
         row.dtUpdate = item.getDtUpdate();
         row.sortType = item.getSortType();
+        row.application = item.getApplication();
         return row;
     }
 
-    private static TradeMarkDB toLegacy(TradeMarkSDB row) {
+    static TradeMarkDB toLegacy(TradeMarkSDB row) {
         TradeMarkDB item = new TradeMarkDB();
         item.setID(row.id);
         item.setNm(row.nm);
         item.setDtUpdate(row.dtUpdate);
         item.setSortType(row.sortType);
+        item.setApplication(row.application);
         return item;
     }
 

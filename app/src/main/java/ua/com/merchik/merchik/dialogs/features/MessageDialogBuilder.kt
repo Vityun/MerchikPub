@@ -38,7 +38,7 @@ class MessageDialogBuilder(private val context: Activity) {
     private var exitConfirmMessage: String =
         "Приложение будет закрыто. Завершить работу?"
 
-    private var onTextLinkClick: (() -> Unit?)? = null
+    private var onTextLinkClick: ((String) -> Unit)? = null
 
     fun setTitle(title: String?) = apply { this.title = title }
     fun setSubTitle(subTitle: String?) = apply { this.subTitle = subTitle }
@@ -122,7 +122,9 @@ class MessageDialogBuilder(private val context: Activity) {
     }
 
     fun setOnTextLinkClick(onTextClicked: (() -> Unit)?) =
-        apply { this.onTextLinkClick = onTextClicked }
+        apply { this.onTextLinkClick = onTextClicked?.let { callback -> { _ -> callback() } } }
+
+    fun setOnMessageLinkClick(listener: (String) -> Unit) = apply { onTextLinkClick = listener }
 
 
     private fun internalDismiss() {
@@ -198,11 +200,7 @@ class MessageDialogBuilder(private val context: Activity) {
                             dismissOnBackPress = cancelable,
                             dismissOnClickOutside = cancelable,
                             showCloseButton = showCloseButton,
-                            onTextLinkClick = if (onTextLinkClick == null) null else {
-                                {
-                                    onTextLinkClick?.invoke()
-                                }
-                            }
+                            onTextLinkClick = onTextLinkClick
                         )
                     }
                 }

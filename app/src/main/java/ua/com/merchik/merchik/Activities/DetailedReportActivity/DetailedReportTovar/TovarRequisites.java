@@ -22,6 +22,7 @@ import ua.com.merchik.merchik.MakePhoto.MakePhoto;
 import ua.com.merchik.merchik.MakePhoto.MakePhotoFromGalery;
 import ua.com.merchik.merchik.MakePhoto.ProductPhotoCapture;
 import ua.com.merchik.merchik.Options.Options;
+import ua.com.merchik.merchik.R;
 import ua.com.merchik.merchik.Utils.PhotoPickerUtils;
 import ua.com.merchik.merchik.ViewHolders.Clicks;
 import ua.com.merchik.merchik.data.PhotoDescriptionText;
@@ -37,6 +38,7 @@ import ua.com.merchik.merchik.database.realm.RealmManager;
 import ua.com.merchik.merchik.database.realm.tables.PhotoTypeRealm;
 import ua.com.merchik.merchik.database.room.RoomManager;
 import ua.com.merchik.merchik.dialogs.DialogData;
+import ua.com.merchik.merchik.dialogs.StockPhotoHelp;
 
 /**
  * 05.05.23.
@@ -153,6 +155,13 @@ public class TovarRequisites {
             res.tovarOptions = tovarOptions;
             res.reportPrepareDB = reportPrepareDB;
             tovarId = reportPrepareDB.tovarId;
+        }
+
+        if (photoType == StackPhotoDB.PHOTO_TOV_LEFT) {
+            String application = StockPhotoHelp.applicationForAddress(wpDataDB == null ? 0 : wpDataDB.getAddr_id());
+            res.setAdditionalInfoFooter(context.getString(R.string.stock_photo_application_label),
+                    application == null ? context.getString(R.string.stock_photo_application_missing) : application,
+                    application == null ? null : () -> StockPhotoHelp.openResource(context, application));
         }
 
         final String selectedTovarId = reportPrepareDB != null ? reportPrepareDB.tovarId : tovarId;

@@ -20,4 +20,7 @@ public class TradeMarkSDB {
 
     @ColumnInfo(name = "sort_type")
     public String sortType;
+
+    @ColumnInfo(name = "application")
+    public String application;
 }

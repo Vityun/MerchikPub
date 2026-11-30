@@ -10,6 +10,7 @@ import android.text.style.ForegroundColorSpan;
 import android.view.View;
 
 import org.junit.Test;
+import ua.com.merchik.merchik.dialogs.StockPhotoHelp;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -18,6 +19,40 @@ import static org.junit.Assert.assertTrue;
 
 public class OptionMessageLinksAndroidTest {
     private static final int LINK_COLOR = 0xff008ced;
+
+    @Test
+    public void stockHelpLinksTheWordInTheMessageAndLeavesTheProductActionIntact() {
+        String prefix = "ЗАЛИШКАМИ: ";
+        String body = "Не надані світлини з ЗАЛИШКАМИ по товару: Макарони";
+        SpannableStringBuilder source = new SpannableStringBuilder(prefix + body);
+        int product = source.toString().indexOf("Макарони");
+        ClickableSpan fix = new ClickableSpan() {
+            @Override public void onClick(View view) {}
+        };
+        source.setSpan(fix, product, source.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        Spanned result = StockPhotoHelp.withLink(source, prefix.length(), true, 42);
+        assertEquals(source.toString(), result.toString());
+        assertEquals(0, result.getSpans(0, 1, ClickableSpan.class).length);
+        int word = prefix.length() + body.indexOf("ЗАЛИШКАМИ");
+        ClickableSpan help = result.getSpans(word, word + 1, ClickableSpan.class)[0];
+        assertEquals(word, result.getSpanStart(help));
+        assertEquals(word + "ЗАЛИШКАМИ".length(), result.getSpanEnd(help));
+        assertSame(fix, result.getSpans(product, product + 1, ClickableSpan.class)[0]);
+        assertEquals(1, source.getSpans(0, source.length(), ClickableSpan.class).length);
+    }
+
+    @Test
+    public void otherStockPhotoMessagesHaveOneSeparateHelpLink() {
+        String message = "Не надано фото.";
+        for (boolean inline : new boolean[]{false, true}) {
+            Spanned result = StockPhotoHelp.withLink(message, 0, inline, 42);
+            ClickableSpan[] links = result.getSpans(0, result.length(), ClickableSpan.class);
+            assertEquals(1, links.length);
+            assertEquals("Де отримати фото із ЗАЛИШКАМИ?",
+                    result.subSequence(result.getSpanStart(links[0]), result.getSpanEnd(links[0])).toString());
+            assertEquals(message + "\n\n", result.subSequence(0, result.getSpanStart(links[0])).toString());
+        }
+    }
 
     @Test
     public void overridesLegacyLinkColorsWithoutChangingWarningsOrActions() {

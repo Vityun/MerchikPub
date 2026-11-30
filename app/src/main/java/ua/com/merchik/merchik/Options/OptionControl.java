@@ -31,7 +31,10 @@ import ua.com.merchik.merchik.Global.UnlockCode;
 import ua.com.merchik.merchik.Global.OptionUnlockPolicy;
 import ua.com.merchik.merchik.Globals;
 import ua.com.merchik.merchik.Options.Controls.OptionControlAdditionalRequirementsMark;
+import ua.com.merchik.merchik.Options.Controls.OptionControlAvailabilityControlPhotoRemainingGoods;
 import ua.com.merchik.merchik.Options.Controls.OptionControlEndAnotherWork;
+import ua.com.merchik.merchik.Options.Controls.OptionControlPhotoTovarsLeft;
+import ua.com.merchik.merchik.Options.Controls.OptionControlPhotoTovarsLeftClient;
 import ua.com.merchik.merchik.ViewHolders.Clicks;
 import ua.com.merchik.merchik.data.OptionMassageType;
 import ua.com.merchik.merchik.data.RealmModels.OptionsDB;
@@ -42,6 +45,7 @@ import ua.com.merchik.merchik.database.realm.tables.StackPhotoRealm;
 import ua.com.merchik.merchik.database.realm.tables.WpDataRealm;
 import ua.com.merchik.merchik.dialogs.DialogData;
 import ua.com.merchik.merchik.dialogs.DialogManager;
+import ua.com.merchik.merchik.dialogs.StockPhotoHelp;
 
 /**
  * 31.05.2022
@@ -134,12 +138,17 @@ public class OptionControl<T> {
 
                         CharSequence heading = optionMessageHeading();
                         WpDataDB visit = document instanceof WpDataDB ? (WpDataDB) document : wpDataDB;
+                        if (offersStockPhotoHelp()) {
+                            long visitId = visit == null ? -1 : visit.getId();
+                            dialog.setLessonAction(() -> StockPhotoHelp.show(Globals.unwrap(context), visitId));
+                        }
                         boolean correctionList = correctionCheck != null && visit != null
                                 && OptionUnlockPolicy.hasRemark(optionDB.getIsSignal())
                                 && (firstAction(heading) != null || firstAction(spannableStringBuilder) != null);
                         if (!correctionList && stringBuilderMsg.toString().length() > 1 && heading.length() == 0) {
                             dialog.setTitle(optionTitle);
-                            dialog.setText(OptionMessageLinks.style(context, msg + stringBuilderMsg));
+                            String prefix = msg == null ? "" : msg;
+                            dialog.setText(styleOptionText(prefix + stringBuilderMsg, prefix.length()));
                             if (block) {
                                 dialog.setDialogIco();
                             } else {
@@ -184,15 +193,34 @@ public class OptionControl<T> {
     private void setSpannableOptionText(CharSequence heading, String prefix, boolean correctionList) {
         SpannableStringBuilder text = new SpannableStringBuilder("Всього знайдено зауважень щодо " )
                 .append(heading)
-                .append(prefix == null ? "" : prefix).append(spannableStringBuilder);
+                .append(prefix == null ? "" : prefix);
+        int bodyStart = text.length();
+        text.append(spannableStringBuilder);
+        // Only actions from the control can be used to correct a remark, never a help link.
+        ClickableSpan action = correctionList ? firstAction(text) : null;
         DialogData message = dialog;
-        message.setText(OptionMessageLinks.style(context, text),
-                correctionList || notCloseSpannableStringBuilderDialog ? () -> {} : message::dismiss);
+        message.setText(styleOptionText(text, bodyStart),
+                correctionList || notCloseSpannableStringBuilderDialog || offersStockPhotoHelp() ? () -> {} : message::dismiss);
         if (correctionList) {
-            ClickableSpan action = firstAction(text);
             if (action == null) message.hideCancel();
             else message.setCancel("Виправити зауваження", () -> action.onClick(message.getMessageView()));
         }
+    }
+
+    private boolean offersStockPhotoHelp() {
+        return (block || nnkMode == Options.NNKMode.CHECK_CLICK)
+                && (this instanceof OptionControlAvailabilityControlPhotoRemainingGoods
+                || this instanceof OptionControlPhotoTovarsLeft || this instanceof OptionControlPhotoTovarsLeftClient);
+    }
+
+    private SpannableStringBuilder styleOptionText(CharSequence text, int bodyStart) {
+        if (offersStockPhotoHelp()) {
+            WpDataDB visit = document instanceof WpDataDB ? (WpDataDB) document : wpDataDB;
+            text = StockPhotoHelp.withLink(text, bodyStart,
+                    this instanceof OptionControlAvailabilityControlPhotoRemainingGoods,
+                    visit == null ? -1 : visit.getId());
+        }
+        return OptionMessageLinks.style(context, text);
     }
 
     private static ClickableSpan firstAction(CharSequence text) {

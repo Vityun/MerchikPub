@@ -4,6 +4,7 @@ import androidx.room.Dao;
 import androidx.room.Insert;
 import androidx.room.OnConflictStrategy;
 import androidx.room.Query;
+import androidx.room.Transaction;
 
 import java.util.List;
 
@@ -24,5 +25,17 @@ public interface TradeMarkDao {
     List<TradeMarkSDB> getByIds(String[] ids);
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
-    void insertAll(List<TradeMarkSDB> data);
+    void insert(TradeMarkSDB row);
+
+    @Transaction
+    default void insertAll(List<TradeMarkSDB> data) {
+        for (TradeMarkSDB row : data) {
+            // An omitted application in a partial response is not an explicit empty string.
+            if (row.application == null) {
+                TradeMarkSDB previous = getById(row.id);
+                if (previous != null) row.application = previous.application;
+            }
+            insert(row);
+        }
+    }
 }

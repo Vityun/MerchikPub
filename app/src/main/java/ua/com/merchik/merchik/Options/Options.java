@@ -100,6 +100,7 @@ import ua.com.merchik.merchik.Options.Buttons.OptionButtonPhotoBeforeStartWork;
 import ua.com.merchik.merchik.Options.Buttons.OptionButtonPhotoCassZone;
 import ua.com.merchik.merchik.Options.Buttons.OptionButtonPhotoDMP;
 import ua.com.merchik.merchik.Options.Buttons.OptionButtonPhotoEFFIE;
+import ua.com.merchik.merchik.Options.Buttons.OptionButtonPhotoFOT;
 import ua.com.merchik.merchik.Options.Buttons.OptionButtonPhotoOfACartWithGoods;
 import ua.com.merchik.merchik.Options.Buttons.OptionButtonPhotoPOS;
 import ua.com.merchik.merchik.Options.Buttons.OptionButtonPhotoShowcaseAktion;
@@ -208,6 +209,7 @@ import ua.com.merchik.merchik.database.realm.tables.WpDataRealm;
 import ua.com.merchik.merchik.dialogs.DialogAdditionalRequirements.DialogARMark.DialogARMark;
 import ua.com.merchik.merchik.dialogs.DialogAdditionalRequirements.DialogAdditionalRequirements;
 import ua.com.merchik.merchik.dialogs.DialogData;
+import ua.com.merchik.merchik.dialogs.StockPhotoHelp;
 import ua.com.merchik.merchik.dialogs.DialogFilter.Click;
 import ua.com.merchik.merchik.dialogs.EKL.DialogEKL;
 import ua.com.merchik.merchik.dialogs.features.MessageDialogBuilder;
@@ -263,6 +265,12 @@ public class Options {
             Log.e("OPTION_CONTROL", "optionsDB/getOptionTxt: " + optionsDB.getOptionTxt());
             Log.e("OPTION_CONTROL", "optionsDB/getOptionControlId: " + optionsDB.getOptionControlId());
             Log.e("OPTION_CONTROL", "optionsDB/getOptionControlTxt: " + optionsDB.getOptionControlTxt());
+
+            if (mode == NNKMode.CHECK_CLICK && dataDB instanceof WpDataDB
+                    && StockPhotoHelp.isButtonWithoutControl(optionsDB.getOptionId(), optionsDB.getOptionControlId())) {
+                StockPhotoHelp.show(Globals.unwrap(context), ((WpDataDB) dataDB).getId());
+                return;
+            }
 
             int optionControlId = Integer.parseInt(mode == NNKMode.RECHECK_ROW
                     ? OptionUnlockPolicy.controlId(optionsDB.getOptionId(), optionsDB.getOptionControlId(), optionsDB.getOptionGroup())
@@ -2066,21 +2074,7 @@ public class Options {
                     TradeMarkDB tradeMarkDB = TradeMarkRealm.getTradeMarkRowById(String.valueOf(addr.tpId));
                     String tradeMarkId = tradeMarkDB == null ? "" : tradeMarkDB.getID();
 
-                    Intent intent = new Intent(context, FeaturesActivity.class);
-                    Bundle bundle = new Bundle();
-                    bundle.putString("viewModel", SamplePhotoSDBViewModel.class.getCanonicalName());
-                    bundle.putString("contextUI", ContextUI.SAMPLE_PHOTO_FROM_OPTION_135158.toString());
-                    JsonObject dataJson = new JsonObject();
-                    dataJson.addProperty("tradeMarkDBId", tradeMarkId);
-                    dataJson.addProperty("wpDataDBId", String.valueOf(wpdata.getId()));
-                    dataJson.addProperty("optionDBId", String.valueOf(option.getID()));
-                    bundle.putString("dataJson", new Gson().toJson(dataJson));
-                    bundle.putString("title", R.string.title_samplephotosdb + ", ");
-                    bundle.putString("subTitle", "В списке представлены образцы фотоотчетов. " +
-                            "Для того, чтобы изготовить 'Фото Остатков Товаров (ФОТ)' нажмите на соответствующую фотографию. " +
-                            "Затем увеличьте ее до размера экрана и выполните фото, нажав на кнопку фотоаппарата в правом нижнем углу. ");
-                    intent.putExtras(bundle);
-                    context.startActivity(intent);
+                    OptionButtonPhotoFOT.openSamples(context, wpdata.getId(), tradeMarkId, option);
                 } catch (Exception e) {
                     Log.e("2222", "error", e);
                     OptionControl.logOptionError("Options/photoFOT", option, mode, e);

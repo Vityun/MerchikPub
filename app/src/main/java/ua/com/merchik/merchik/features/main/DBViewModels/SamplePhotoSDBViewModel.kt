@@ -367,13 +367,11 @@ class SamplePhotoSDBViewModel @Inject constructor(
     }
 
     private fun openCamera(stackPhotoDB: StackPhotoDB?, sampleId: Int?, callback: () -> Unit) {
-        val dataJsonObject = Gson().fromJson(dataJson, JsonObject::class.java)
-        val wpDataDB =
-            RealmManager.INSTANCE.copyFromRealm(WpDataRealm.getWpDataRowById(dataJsonObject.get("wpDataDBId").asString.toLong()))
-//        val id = dataJsonObject.get("optionDBId").asString
-        val optionDB =
-            RealmManager.INSTANCE.copyFromRealm(OptionsRealm.getOptionById(dataJsonObject.get("optionDBId").asString))
-        if (wpDataDB != null && optionDB != null) {
+        val visit = dataJsonString("wpDataDBId")?.toLongOrNull()?.let { WpDataRealm.getWpDataRowById(it) }
+        val button = dataJsonString("optionDBId")?.let { OptionsRealm.getOptionById(it) }
+        if (visit != null && button != null) {
+            val wpDataDB = RealmManager.INSTANCE.copyFromRealm(visit)
+            val optionDB = RealmManager.INSTANCE.copyFromRealm(button)
             val typePhotoId = resolvePhotoTypeId()
 
             when (contextUI) {
@@ -443,6 +441,8 @@ class SamplePhotoSDBViewModel @Inject constructor(
                     }
                 }
             }
+        } else {
+            Toast.makeText(context, "Зйомка недоступна для цього відвідування", Toast.LENGTH_SHORT).show()
         }
     }
 
