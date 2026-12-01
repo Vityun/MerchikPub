@@ -1,0 +1,65 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Основные цвета интерфейса -->
+
+    <!-- Основное действие MainUI: кнопка проведения отчёта, синие кнопки диалогов. -->
+    <color name="blue">#008ced</color>
+    <!-- Фон карточек чата и стандартных диалогов. -->
+    <color name="white">#FFFFFF</color>
+    <!-- Фон экрана MainUI за списком и панелями. -->
+    <color name="main_form">#D7D5D5</color>
+    <!-- Фон контейнера списка MainUI. Такой же оттенок у фона фильтра. -->
+    <color name="main_form_list">#EAE8E8</color>
+    <!-- Фон невыбранной вкладки отчёта; тот же оттенок у верхней панели. -->
+    <color name="colorUnselectedTab">#B1B1B1</color>
+    <!-- Чёрный текст и пиктограммы на светлом фоне. -->
+    <color name="black">#000000</color>
+    <!-- Название опции: остаётся тёмно-серым независимо от сигнала. -->
+    <color name="option_title_text">#424242</color>
+    <!-- Счётчик и сумма опции, когда сигнал жёлтый или отсутствует. -->
+    <color name="option_counter_neutral">#888888</color>
+    <!-- Активная кнопка подтверждения в MessageDialog. -->
+    <color name="orange">#fa6600</color>
+
+    <!-- Сигналы, счётчики и подсветка -->
+
+    <!-- Зелёный сигнал опции; в этот же цвет окрашиваются её счётчик и сумма. -->
+    <color name="green_default">#00FF00</color>
+    <!-- Красный сигнал опции, её счётчик и сумма; также цвет ошибок ввода. -->
+    <color name="red_error">#EF5350</color>
+    <!-- Жёлтый сигнал предупреждения. Счётчик и сумма остаются нейтральными. -->
+    <color name="colorInetYellow">#FFF200</color>
+    <!-- Фон доступной строки-кнопки в списке опций. -->
+    <color name="active">#AAAAAA</color>
+    <!-- Фон неактивной строки-кнопки в списке опций. -->
+    <color name="inActive">#DBDBDB</color>
+    <!-- Выбранная карточка чата и фон счётчика непрочитанного в строке чата. -->
+    <color name="selected_item">#FAF7BB</color>
+    <!-- Красный фон круглого счётчика по умолчанию, с белым текстом и обводкой. -->
+    <color name="counter_badge_background">#FF0000</color>
+    <!-- Фон выгруженного фотоотчёта или достижения с начисленной премией. -->
+    <color name="ufmd_accept_t">#A9FFD5</color>
+    <!-- Фон фотоотчёта без отметки выгрузки или с ошибкой. -->
+    <color name="errorLightColor">#FFC4C4</color>
+    <!-- Фон недоступной кнопки подтверждения в MessageDialog. -->
+    <color name="dialog_confirm_disabled_background">#D0D0D0</color>
+    <!-- Текст недоступной кнопки подтверждения в MessageDialog. -->
+    <color name="dialog_confirm_disabled_text">#616161</color>
+
+    <!-- Карта, связь и классическая тема Android -->
+
+    <!-- Зелёный маркер адреса торговой точки с бейджем на карте. -->
+    <color name="maps_green">#FF4CAF50</color>
+    <!-- Синий маркер текущего положения пользователя на карте. -->
+    <color name="maps_dark_blue">#FF1565C0</color>
+    <!-- Зелёная индикация связи; также используется для маркера магазина. -->
+    <color name="colorInetGreen">#16B91B</color>
+    <!-- Красная индикация связи, отличается от красного сигнала опции. -->
+    <color name="colorInetRed">#FF1100</color>
+    <!-- Основной цвет классической XML-темы, не синий цвет кнопок MainUI. -->
+    <color name="colorPrimary">#3F51B5</color>
+    <!-- Тёмный вариант основного цвета классической XML-темы. -->
+    <color name="colorPrimaryDark">#303F9F</color>
+    <!-- Розовый акцент классической XML-темы. -->
+    <color name="colorAccent">#FF4081</color>
+</resources>

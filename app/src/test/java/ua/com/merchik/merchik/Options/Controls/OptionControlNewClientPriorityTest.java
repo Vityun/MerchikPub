@@ -4,6 +4,7 @@ import com.google.gson.GsonBuilder;
 import org.junit.Test;
 
 import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.List;
@@ -76,6 +77,33 @@ public class OptionControlNewClientPriorityTest {
         assertTrue(check(visit("A", 20, 101)).signal);
         current.setVisit_start_dt(0);
         assertTrue(check(visit("A", 20, 0)).signal);
+    }
+
+    @Test public void allowsStartWhenNewClientWasVisitedAheadOfSchedule() {
+        customer("current", 100, null);
+        customer("priority", 1, null);
+        current.setVisit_start_dt(0);
+        ZoneId zone = ZoneId.of("Europe/Kiev");
+        LocalDate earlyVisitDay = day.minusDays(2);
+        WpDataDB priority = visit("priority", 20, earlyVisitDay.atTime(18, 58).atZone(zone).toEpochSecond());
+        priority.setVisit_end_dt(earlyVisitDay.atTime(21, 6).atZone(zone).toEpochSecond());
+        priority.setStatus(1);
+
+        assertFalse(check(priority).signal);
+    }
+
+    @Test public void blocksOnlyForNewClientsThatStillHaveNotStarted() {
+        customer("current", 100, null);
+        customer("started", 1, null);
+        customer("pending", 2, null);
+        current.setVisit_start_dt(0);
+        WpDataDB started = visit("started", 20, 100);
+        WpDataDB pending = visit("pending", 30, 0);
+
+        assertTrue(check(started, pending).blocks(true, false, 0));
+        assertTrue(check(pending, started).note.startsWith("Клієнт: pending "));
+        pending.setVisit_start_dt(110);
+        assertFalse(check(started, pending).signal);
     }
 
     @Test public void lastViolatingGroupProvidesTheNote() {

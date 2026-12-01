@@ -98,11 +98,14 @@ public class OptionControlNewClientPriority<T> extends OptionControl<T> {
         String note = null;
 
         // 3.3. ДатНач = максимум дати запуску та перезапуску; Прим від останнього порушення.
+        long currentStart = visit.getVisit_start_dt();
         for (WpDataDB row : others) {
             CustomerSDB customer = customers.get(row.getClient_id());
             LocalDate launch = launch(customer);
-            if (!currentIsNew && launch != null && launch.isAfter(cutoff)
-                    && visit.getVisit_start_dt() <= row.getVisit_start_dt()) {
+            long priorityStart = row.getVisit_start_dt();
+            // До запису початку поточного візиту перевіряємо лише, чи розпочато пріоритетний.
+            boolean priorityViolated = currentStart == 0 ? priorityStart == 0 : currentStart <= priorityStart;
+            if (!currentIsNew && launch != null && launch.isAfter(cutoff) && priorityViolated) {
                 note = "Клієнт: " + name(customer, row) + " є новим (запущеним " + DISPLAY.format(launch)
                         + "), і роботи з ним потрібно виконувати у першу чергу.";
             }

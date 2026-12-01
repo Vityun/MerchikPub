@@ -1,39 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="white">#FFFFFF</color>
-    <color name="black">#000000</color>
-
     <color name="whiteP">#00FFFFFF</color>
 
-    <color name="colorPrimary">#3F51B5</color>
-    <color name="colorPrimaryDark">#303F9F</color>
-    <color name="colorAccent">#FF4081</color>
     <color name="colorDescription">#555555</color>
     <color name="colorToolbar">#D8D8D8</color>
 
     <!--Цвета для теста инета-->
-    <color name="green_default">#00FF00</color>
     <color name="green_default_petrov">#00A800</color>
-    <color name="colorInetGreen">#16B91B</color>
     <color name="greenCol">#66BB6A</color>
     <color name="colorInetGreenDark">#0C630E</color>
-    <color name="colorInetYellow">#FFF200</color>
     <color name="yellow">#FAF7BB</color>
     <color name="colorInetYellowDark">#996809</color>
 
-    <color name="maps_green">#FF4CAF50</color>
     <color name="maps_blue">#FF9BDAF1</color>
-    <color name="maps_dark_blue">#FF1565C0</color>
 
-    <color name="colorInetRed">#FF1100</color>
-    <color name="red_error">#EF5350</color>
     <color name="colorInetRedDark">#990600</color>
-    <color name="errorLightColor">#FFC4C4</color>
 
     <color name="textBG">#CDF5F4F4</color>
     <color name="colotSelectedTab">#CDF5F4F4</color>
     <color name="colotSelectedTab2">#DDDDDD</color>
-    <color name="colorUnselectedTab">#B1B1B1</color>
     <color name="shadow">#888888</color>
 
     <!-- APP COLOR -->
@@ -46,21 +31,14 @@
     <color name="TabS">#000000</color>
     <color name="TabE">#B1B1B1</color>
 
-    <color name="inActive">#DBDBDB</color>
-    <color name="active">#AAAAAA</color>
     <color name="gray_50">#80000000</color>
 
     <color name="hintColorDefault">#808080</color>
-    <color name="blue">#008ced</color>
-    <color name="orange">#fa6600</color>
 
-    <color name="main_form">#D7D5D5</color>
     <color name="main_form_not_trans">#FFD7D5D5</color>
-    <color name="main_form_list">#EAE8E8</color>
     <color name="background_item_filter">#EAE8E8</color>
     <color name="background_item_filter_button">#B8B7B7</color>
     <color name="scrollbar">#9E9D9D</color>
-    <color name="selected_item">#FAF7BB</color>
     <color name="selected_item_old">#A3B2FF</color>
     <color name="borderContextMenu">#CAC8C8</color>
     <color name="borderToolTip">#FF9900</color>
@@ -68,7 +46,6 @@
     <color name="black70">#4D000000</color>
 
     <color name="ufmd_accept">#00FF77</color>
-    <color name="ufmd_accept_t">#A9FFD5</color>
 
 
     <color name="defaultTextColor">#FFFFFF</color>
