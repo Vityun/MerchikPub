@@ -63,6 +63,9 @@
     <string name="ok">Ok</string>
     <string name="yes">Так</string>
     <string name="no">Ні</string>
+    <string name="rp_future_copy_question">Изменить это значение СРАЗУ ВО ВСЕХ последующих визитах:</string>
+    <string name="rp_future_copy_remember">Застосовувати до всіх змін у цьому звіті</string>
+    <string name="rp_future_copy_error">Не вдалося перенести зміни. Дані поточного звіту збережено.</string>
     <string name="stock_photo_application_label">Застосунок:</string>
     <string name="stock_photo_application_missing">Не визначено</string>
 

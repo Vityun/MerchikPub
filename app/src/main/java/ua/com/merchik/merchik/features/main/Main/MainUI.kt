@@ -235,12 +235,15 @@ fun MainUI(modifier: Modifier, viewModel: MainViewModel, context: Context) {
         }
         counts
     } else emptyMap()
+    val transfer = (viewModel as? TovarDBViewModel)?.productTransfer()
     CompositionLocalProvider(
+        LocalProductTransfer provides transfer,
         LocalProductCodePhotoTitle provides photoTitle,
         LocalProductCodePhotoCounts provides photoCounts,
         LocalProductCodePhotoVisible provides (viewModel !is TovarDBViewModel || viewModel.showProductCodePhoto)
     ) {
         InlinePriceEditorHost(viewModel, context) { MainUIContent(modifier, viewModel, context) }
+        if (transfer != null) FutureVisitProductEditDialog(transfer)
     }
 }
 
@@ -3801,11 +3804,16 @@ fun ProductCodeInlineEditor(
         rows.forEachIndexed { index, row ->
             key(itemId, row.rowId) {
                 val rowBackground = if (index % 2 == 0) Color.Transparent else oddRowColor
+                val typing = when (row.kind) {
+                    InlineEditorKind.NUMBER, InlineEditorKind.TEXT, InlineEditorKind.TEXT_AND_SELECT ->
+                        productTypingModifier(itemId, row.rowId)
+                    else -> Modifier
+                }
 
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .background(rowBackground)
+                        .background(rowBackground).then(typing)
                 ) {
                     when (row.kind) {
                         InlineEditorKind.NUMBER -> {

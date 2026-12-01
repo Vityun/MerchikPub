@@ -818,6 +818,8 @@ fun NumberInput(
     faceInputLimit: Int = FaceValue.MAX_INPUT
 ) {
     val context = LocalContext.current
+    val transfer = LocalProductTransfer.current
+    val focus = androidx.compose.ui.platform.LocalFocusManager.current
     var inputState by remember { mutableStateOf(InlineNumberInputState()) }
     var localValue by rememberInlineInputValue(value, numeric = true, roundFace = true)
 
@@ -842,6 +844,7 @@ fun NumberInput(
         keyboardActions = KeyboardActions(onDone = {
             localValue = FaceValue.display(localValue)
             defaultKeyboardAction(ImeAction.Done)
+            if (transfer != null) focus.clearFocus()
         }),
         modifier = Modifier
             .width(74.dp)

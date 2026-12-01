@@ -117,7 +117,9 @@ fun MessageDialog(
     fontSizeOffsetSp: Float = 0f,
     numberInput: MessageDialogNumberInput? = null,
     onDialogClosed: ((DialogCloseReason) -> Unit)? = null,
-    showCloseButton: Boolean = true
+    showCloseButton: Boolean = true,
+    checkboxLabel: String? = null,
+    compactLayout: Boolean = false
 ) {
     Log.e("additionalEarningsDialogData", "MessageDialog ++")
     val scrollState = rememberScrollState()
@@ -132,6 +134,7 @@ fun MessageDialog(
         disabledContentColor = Color(0xFF616161)
     )
     val context = LocalContext.current
+    val statusIconSize = if (compactLayout) 48.dp else 68.dp
     // Disabled buttons ignore onClick; only the hint overlay handles these taps.
     val disabledConfirmHint = if (numberInput?.canConfirm == false) {
         numberInput.validationError ?: numberInput.validationMessage
@@ -248,7 +251,7 @@ fun MessageDialog(
                     verticalArrangement = Arrangement.Center,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(16.dp)
+                        .padding(horizontal = 16.dp, vertical = if (compactLayout) 8.dp else 16.dp)
                 ) {
 
                     title?.takeIf { it.isNotEmpty() }?.let {
@@ -256,7 +259,7 @@ fun MessageDialog(
                             text = it,
                             style = MaterialTheme.typography.titleMedium.withDialogFontSize(),
                             modifier = Modifier
-                                .padding(horizontal = 16.dp, vertical = 8.dp)
+                                .padding(horizontal = 16.dp, vertical = if (compactLayout) 4.dp else 8.dp)
                                 .scale(1.1f),
                             textAlign = TextAlign.Center,
                             fontWeight = FontWeight.Bold
@@ -266,7 +269,7 @@ fun MessageDialog(
                     if (status == DialogStatus.LOADING) {
                         Box(
                             modifier = Modifier
-                                .size(68.dp)
+                                .size(statusIconSize)
                                 .padding(bottom = 4.dp),
                             contentAlignment = Alignment.Center
                         ) {
@@ -283,13 +286,13 @@ fun MessageDialog(
                             contentDescription = null,
                             tint = colorResource(R.color.blue),
                             modifier = Modifier
-                                .size(68.dp)
+                                .size(statusIconSize)
                                 .padding(bottom = 4.dp)
                         )
                     } else if (status != DialogStatus.EMPTY) {
                         LottieAnimation(
                             modifier = Modifier
-                                .size(68.dp)
+                                .size(statusIconSize)
                                 .padding(bottom = 4.dp),
                             composition = composition,
                             progress = { progress }
@@ -309,7 +312,7 @@ fun MessageDialog(
 
                     val messageStyle = MaterialTheme.typography.titleSmall.withDialogFontSize().copy(
                         color = Color(0xCC1E201D),
-                        textAlign = TextAlign.Justify
+                        textAlign = if (compactLayout) TextAlign.Center else TextAlign.Justify
                     )
                     val messageModifier = Modifier
                         .padding(vertical = 4.dp)
@@ -406,7 +409,7 @@ fun MessageDialog(
                             verticalAlignment = Alignment.CenterVertically,
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .padding(top = 12.dp, start = 8.dp)
+                                .padding(top = if (compactLayout) 0.dp else 12.dp, start = 8.dp)
                         ) {
                             Checkbox(
                                 checked = isChecked,
@@ -416,7 +419,7 @@ fun MessageDialog(
                                 }
                             )
                             Text(
-                                text = stringResource(id = R.string.not_show_again),
+                                text = checkboxLabel ?: stringResource(id = R.string.not_show_again),
                                 modifier = Modifier.padding(start = 4.dp),
                                 style = MaterialTheme.typography.bodySmall.withDialogFontSize()
                             )
@@ -424,7 +427,7 @@ fun MessageDialog(
                     }
 
                     if (confirmAction != null || cancelAction != null) {
-                        Spacer(modifier = Modifier.padding(4.dp))
+                        Spacer(modifier = Modifier.height(if (compactLayout) 4.dp else 8.dp))
 
                         when {
                             confirmAction != null && cancelAction != null -> {

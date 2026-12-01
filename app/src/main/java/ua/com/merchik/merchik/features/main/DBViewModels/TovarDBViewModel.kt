@@ -176,6 +176,20 @@ class TovarDBViewModel @Inject constructor(
     private var openedDefaultProductCodeRows = false
 
     private var inlinePriceSession: Pair<String, InlinePriceDrafts>? = null
+    private var transferSession: Pair<String, ProductEditTransferSession>? = null
+
+    internal fun productTransfer(): ProductEditTransferSession? {
+        if (contextUI != ContextUI.TOVAR_FROM_TOVAR_TABS) return null
+        val dad2 = getCodeDad2String().toLongOrNull()?.takeIf { it > 0 } ?: return null
+        val key = "${Globals.getCurrentUserId()}_$dad2"
+        transferSession?.takeIf { it.first == key }?.let { return it.second }
+        val app = getApplication<Application>()
+        val prefs = app.getSharedPreferences("rp_copy_to_future", Context.MODE_PRIVATE)
+        return ProductEditTransferSession(dad2, { prefs.getBoolean(key, false) },
+            { prefs.edit().putBoolean(key, true).apply() }) {
+            Toast.makeText(app, R.string.rp_future_copy_error, Toast.LENGTH_LONG).show()
+        }.also { transferSession = key to it }
+    }
 
     private fun linkedPriceProducts(): Set<String> {
         val cache = getOrCreateProductCodeSessionCache()
@@ -231,6 +245,7 @@ class TovarDBViewModel @Inject constructor(
             savePrice = { field, value -> saveInlinePrice(dad2, field, value) },
             saveConfirmedPrice = { field, value, prices -> saveInlinePrice(dad2, field, value, prices) },
             onInputFinished = { field -> finishInlinePrice(dad2, field) },
+            onInputDiscarded = { field -> productTransfer()?.takeIf { it.dad2.toString() == dad2 }?.discard(field.itemId, field.rowId) },
             store = { drafts ->
                 val entries = JSONArray()
                 drafts.forEach { (field, value) ->
@@ -251,9 +266,15 @@ class TovarDBViewModel @Inject constructor(
         return try {
             val wp = RealmManager.getWorkPlanRowByCodeDad2(dad2.toLong()) ?: return false
             val rp = RealmManager.getTovarReportPrepare(dad2, field.tovarId) ?: createNewRPRow(field.tovarId, wp)
+            val transfer = productTransfer()
+            val before = transfer?.let { RpField.snapshot(rp) }
             // The guard validates against the current row inside the Realm transaction.
             if (!PriceSaveGuard.saveInlinePrice(context, rp, value, field.beforePromotion,
                     approval?.discountCheck(), approval?.averageSalary ?: 0, linkedPriceProducts())) return false
+            if (transfer != null && before != null) {
+                transfer.begin(field.itemId, field.rowId)
+                transfer.typing(field.itemId, field.rowId)?.record(field.tovarId, before, rp)
+            }
             invalidateProductCodeItemCache(field.itemId, field.tovarId)
             onInlineRowPersisted(field.itemId, field.rowId)
             true
@@ -264,15 +285,21 @@ class TovarDBViewModel @Inject constructor(
     }
 
     private fun finishInlinePrice(dad2: String, field: InlinePriceField) {
-        if (field.beforePromotion || dad2 != getCodeDad2String()) return
+        if (dad2 != getCodeDad2String()) return
+        val transfer = productTransfer()
         try {
+            if (field.beforePromotion) return
             val rp = RealmManager.getTovarReportPrepare(dad2, field.tovarId) ?: return
+            val before = transfer?.let { RpField.snapshot(rp) }
             if (PriceSaveGuard.fillMissingPricesForNoPromotion(rp)) {
+                if (before != null) transfer.typing(field.itemId, field.rowId)?.record(field.tovarId, before, rp)
                 invalidateProductCodeItemCache(field.itemId, field.tovarId)
                 onInlineRowPersisted(field.itemId, field.rowId)
             }
         } catch (e: Exception) {
             Globals.writeToMLOG("ERROR", "InlinePriceDrafts/finish", "dad2=$dad2, tovar=${field.tovarId}: $e")
+        } finally {
+            transfer?.finish(field.itemId, field.rowId)
         }
     }
 
@@ -618,6 +645,9 @@ class TovarDBViewModel @Inject constructor(
             val codeDad2 = getCodeDad2String()
             val wpDataDB = RealmManager.getWorkPlanRowByCodeDad2(codeDad2.toLong()) ?: return false
             val rp = getCachedReportPrepare(codeDad2, tovar.getiD())
+            val transfer = productTransfer()
+            val typing = transfer?.typing(itemId, row.rowId)
+            val edits = typing ?: transfer?.let { ProductEdits() }
 
             val saved = operetionSaveRPToDB(
                 tpl = row.option,
@@ -625,12 +655,14 @@ class TovarDBViewModel @Inject constructor(
                 data = newValue,
                 data2 = newValue2 ?: row.value2,
                 tovarId = tovar.getiD(),
-                wpDataDB = wpDataDB
+                wpDataDB = wpDataDB,
+                edits = edits
             )
 
             if (!saved) {
                 return false
             }
+            if (typing == null && edits != null) transfer?.submit(edits)
 
             invalidateProductCodeItemCache(
                 stableId = itemId,
@@ -2285,8 +2317,13 @@ class TovarDBViewModel @Inject constructor(
         val tovarIds = extractTovars(targetItems).mapNotNull { it.getiD() }.toSet()
         if (tovarIds.isEmpty()) return
 
+        val transfer = productTransfer()
+        val dad2 = getCodeDad2String()
+        val before = if (transfer == null) emptyMap() else tovarIds.mapNotNull { id ->
+            RealmManager.getTovarReportPrepare(dad2, id)?.let { id to RpField.snapshot(it) }
+        }.toMap()
         val result = try {
-            ReportPrepareRealm.clearVisitProducts(getCodeDad2String().toLong(), tovarIds)
+            ReportPrepareRealm.clearVisitProducts(dad2.toLong(), tovarIds)
         } catch (e: Exception) {
             Globals.writeToMLOG("ERROR", "TovarDBViewModel.clearSelectedTovarData",
                 "dad2=${getCodeDad2String()}: $e")
@@ -2305,6 +2342,14 @@ class TovarDBViewModel @Inject constructor(
             else -> Unit
         }
         getInlinePriceDrafts().discardProducts(result.tovarIds)
+        if (transfer != null) {
+            val edits = ProductEdits()
+            for (id in result.tovarIds) {
+                val old = before[id] ?: continue
+                RealmManager.getTovarReportPrepare(dad2, id)?.let { edits.record(id, old, it) }
+            }
+            transfer.submit(edits)
+        }
         if (productCodeSessionCache?.reportPrepareSnapshot == null) updateContent()
         else refreshReportPrepare(result.tovarIds)
         Toast.makeText(context,
@@ -2800,13 +2845,13 @@ class TovarDBViewModel @Inject constructor(
                     createExpandableAdapter(dialog.context, groupPos),
                     DialogClickListener {
                         if (!dialog.getOperationResult().isNullOrBlank()) {
-                            val changed = saveDialogResultForItems(
+                            saveDialogResultForItems(
                                 tovars = tovars,
                                 tpl = tpl,
                                 dialog = dialog,
-                                wpDataDB = wpDataDB
-                            )
-                            onSaved?.invoke(tpl, changed)
+                                wpDataDB = wpDataDB,
+                                dismissOnSave = false
+                            ) { changed -> onSaved?.invoke(tpl, changed) }
                         }
                     }
                 )
@@ -2851,17 +2896,12 @@ class TovarDBViewModel @Inject constructor(
                                         dialogBadData.dismiss()
 //                                        onSkipped?.invoke()
 
-                                        val changed = saveDialogResultForItems(
+                                        saveDialogResultForItems(
                                             tovars = tovars,
                                             tpl = tpl,
                                             dialog = dialog,
                                             wpDataDB = wpDataDB
-                                        )
-
-                                        if (changed) {
-                                            dialog.dismiss()
-                                            onSaved?.invoke(tpl, true)
-                                        }
+                                        ) { changed -> if (changed) onSaved?.invoke(tpl, true) }
 
                                     })
                                     dialogBadData.setClose(DialogClickListener { dialogBadData.dismiss() })
@@ -2872,17 +2912,12 @@ class TovarDBViewModel @Inject constructor(
                         }
 
                         if (!dialog.getOperationResult().isNullOrBlank()) {
-                            val changed = saveDialogResultForItems(
+                            saveDialogResultForItems(
                                 tovars = tovars,
                                 tpl = tpl,
                                 dialog = dialog,
                                 wpDataDB = wpDataDB
-                            )
-
-                            if (changed) {
-                                dialog.dismiss()
-                                onSaved?.invoke(tpl, true)
-                            }
+                            ) { changed -> if (changed) onSaved?.invoke(tpl, true) }
                         } else {
                             Toast.makeText(
                                 dialog.context,
@@ -2957,11 +2992,15 @@ class TovarDBViewModel @Inject constructor(
         tovars: List<TovarDB>,
         tpl: TovarOptions,
         dialog: DialogData,
-        wpDataDB: WpDataDB
-    ): Boolean {
+        wpDataDB: WpDataDB,
+        dismissOnSave: Boolean = true,
+        onResult: (Boolean) -> Unit
+    ) {
         val value1 = dialog.getOperationResult()
         val value2 = dialog.getOperationResult2()
         val cd2 = wpDataDB.code_dad2.toString()
+        val transfer = productTransfer()
+        val edits = transfer?.let { ProductEdits() }
 
         var changedAny = false
 
@@ -2985,7 +3024,8 @@ class TovarDBViewModel @Inject constructor(
                 data = value1,
                 data2 = value2,
                 tovarId = tovar.getiD(),
-                wpDataDB = wpDataDB
+                wpDataDB = wpDataDB,
+                edits = edits
             )
 
             if (saved) {
@@ -3005,7 +3045,9 @@ class TovarDBViewModel @Inject constructor(
             ).show()
         }
 
-        return changedAny
+        if (changedAny && dismissOnSave) dialog.dismiss()
+        if (changedAny && transfer != null && edits != null) transfer.submit(edits) { onResult(true) }
+        else onResult(changedAny)
     }
 
     private fun isTovarOptionChanged(
@@ -3431,7 +3473,8 @@ class TovarDBViewModel @Inject constructor(
         data: String?,
         data2: String?,
         tovarId: String,
-        wpDataDB: WpDataDB
+        wpDataDB: WpDataDB,
+        edits: ProductEdits?
     ): Boolean {
         val optionName = tpl.getOptionControlName()
 
@@ -3455,6 +3498,7 @@ class TovarDBViewModel @Inject constructor(
             return false
         }
         val snapshot = rp ?: current
+        val before = edits?.let { RpField.snapshot(current, optionName) }
         val quantity = try {
             if (optionName == OptionControlName.AMOUNT || optionName == OptionControlName.UP) {
                 ua.com.merchik.merchik.Utils.CountValue.nonNegative(data)
@@ -3467,12 +3511,12 @@ class TovarDBViewModel @Inject constructor(
         when (tpl.getOptionControlName()) {
             OptionControlName.PRICE -> {
                 Log.e("SAVE_TO_REPORT_OPT", "PRICE: " + data)
-                return PriceSaveGuard.savePrice(context, snapshot, data, false)
+                saved = PriceSaveGuard.savePrice(context, snapshot, data, false)
             }
 
             OptionControlName.PRICE_BEFORE_PROMOTION -> {
                 Log.e("SAVE_TO_REPORT_OPT", "PRICE_BEFORE_PROMOTION: " + data)
-                return PriceSaveGuard.savePrice(context, snapshot, data, true)
+                saved = PriceSaveGuard.savePrice(context, snapshot, data, true)
             }
 
             OptionControlName.FACE -> {
@@ -3571,7 +3615,12 @@ class TovarDBViewModel @Inject constructor(
         }
 
         if (!saved) {
-            Toast.makeText(context, "Запись товара не найдена. Обновите список товаров.", Toast.LENGTH_LONG).show()
+            if (optionName != OptionControlName.PRICE && optionName != OptionControlName.PRICE_BEFORE_PROMOTION)
+                Toast.makeText(context, "Запись товара не найдена. Обновите список товаров.", Toast.LENGTH_LONG).show()
+        } else if (edits != null && !before.isNullOrEmpty()) {
+            RealmManager.getTovarReportPrepare(wpDataDB.code_dad2.toString(), tovarId)?.let {
+                edits.record(tovarId, before, it)
+            }
         }
         return saved
     }

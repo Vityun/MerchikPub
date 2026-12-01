@@ -42,7 +42,8 @@ class InlinePriceDrafts(
     private val savePrice: (InlinePriceField, String) -> Boolean,
     private val store: (Map<InlinePriceField, String>) -> Unit,
     private val saveConfirmedPrice: (InlinePriceField, String, InlinePriceValues) -> Boolean = { field, value, _ -> savePrice(field, value) },
-    private val onInputFinished: (InlinePriceField) -> Unit = {}
+    private val onInputFinished: (InlinePriceField) -> Unit = {},
+    private val onInputDiscarded: (InlinePriceField) -> Unit = {}
 ) {
     private val _drafts = MutableStateFlow(restored.mapValues { (field, value) -> draft(field, value) })
     val drafts = _drafts.asStateFlow()
@@ -126,6 +127,7 @@ class InlinePriceDrafts(
 
     fun discardProducts(tovarIds: Set<String>) {
         if (tovarIds.isEmpty()) return
+        edited.filter { it.tovarId in tovarIds }.forEach(onInputDiscarded)
         _drafts.value = _drafts.value.filterKeys { it.tovarId !in tovarIds }
         pending.removeAll { it.tovarId in tovarIds }
         edited.removeAll { it.tovarId in tovarIds }
@@ -184,6 +186,7 @@ class InlinePriceDrafts(
     fun refuseDiscount(error: InlinePriceError) {
         // Discard only the value the user was asked about, never a newer edit.
         if (_drafts.value[error.field]?.value != error.draft.value) return
+        onInputDiscarded(error.field)
         _drafts.value = _drafts.value - error.field
         pending.remove(error.field)
         reported.remove(error.field)
