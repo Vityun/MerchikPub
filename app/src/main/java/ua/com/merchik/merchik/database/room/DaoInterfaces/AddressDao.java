@@ -24,6 +24,9 @@ public interface AddressDao {
     @Query("SELECT * FROM address WHERE id = :id")
     AddressSDB getById(int id);
 
+    @Query("SELECT EXISTS(SELECT 1 FROM address WHERE id = :id)")
+    kotlinx.coroutines.flow.Flow<Boolean> observeExists(int id);
+
     @Query("SELECT * FROM address WHERE id IN (:ids)")
     List<AddressSDB> getByIds(List<Integer> ids);
 

@@ -163,6 +163,11 @@ public class DialogFullPhoto {
         if (dialog != null) dialog.show();
     }
 
+    private boolean catalogGallery;
+
+    public void setCatalogGallery(boolean value) { catalogGallery = value; }
+    public boolean isShowing() { return dialog != null && dialog.isShowing(); }
+
     public void dismiss() {
         if (dialog != null) dialog.dismiss();
     }
@@ -170,6 +175,7 @@ public class DialogFullPhoto {
     public void setOnDismissListener(Clicks.clickVoid listener) {
         dialog.setOnDismissListener(ignored -> {
             timer.cancel();
+            if (catalogGallery) recycler.setAdapter(null);
             listener.click();
         });
     }
@@ -348,6 +354,7 @@ public class DialogFullPhoto {
 
             return result;
         }, mOnPhotoClickListener, clickVoid);
+        adapter.setCatalogGallery(catalogGallery, pos);
 
         LinearLayoutManager manager = new LinearLayoutManager(context, RecyclerView.HORIZONTAL, false);
 
@@ -368,12 +375,16 @@ public class DialogFullPhoto {
             @Override
             public void onScrollStateChanged(@NonNull RecyclerView recyclerView, int newState) {
                 super.onScrollStateChanged(recyclerView, newState);
+                adapter.selectCatalogPosition(recyclerView, newState == RecyclerView.SCROLL_STATE_IDLE
+                        ? manager.findFirstCompletelyVisibleItemPosition() : RecyclerView.NO_POSITION);
             }
 
             @Override
             public void onScrolled(@NonNull RecyclerView recyclerView, int dx, int dy) {
                 super.onScrolled(recyclerView, dx, dy);
                 int visiblePosition = manager.findFirstCompletelyVisibleItemPosition();
+                if (recyclerView.getScrollState() == RecyclerView.SCROLL_STATE_IDLE && visiblePosition >= 0)
+                    adapter.selectCatalogPosition(recyclerView, visiblePosition);
 
                 POSITION_ADAPTER = visiblePosition;
 
@@ -681,6 +692,7 @@ public class DialogFullPhoto {
     }
 
     private void recyclerScroll(MoveTo move) {
+        if (photoLogData == null || photoLogData.isEmpty()) return;
 
         Log.e("recyclerScroll", "ONE.PRESSED.MOVE: " + move);
 

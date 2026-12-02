@@ -4,21 +4,21 @@ import static ua.com.merchik.merchik.database.room.RoomManager.SQL_DB;
 
 import android.content.Context;
 
-import java.text.SimpleDateFormat;
+import java.time.LocalDate;
+import java.time.format.DateTimeFormatter;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Calendar;
 import java.util.Collections;
-import java.util.Date;
 import java.util.List;
 import java.util.Locale;
-import java.util.Objects;
 
 import ua.com.merchik.merchik.Globals;
 import ua.com.merchik.merchik.Options.OptionControl;
 import ua.com.merchik.merchik.Options.Options;
 import ua.com.merchik.merchik.ServerExchange.QuestionAnswerAckPolicy;
 import ua.com.merchik.merchik.ServerExchange.TablesExchange.QuestionExchange;
+import ua.com.merchik.merchik.data.ComplaintReportPeriod;
 import ua.com.merchik.merchik.data.Database.Room.UsersSDB;
 import ua.com.merchik.merchik.data.OptionMassageType;
 import ua.com.merchik.merchik.data.QuestionAnswerDB;
@@ -51,9 +51,8 @@ public class OptionControlQuestionAnswer<T> extends OptionControl {
     private int userId;
     private int theme;
 
-    private long documentDateSec;
-    private long dateFromSec;
-    private long dateToSec;
+    private static final DateTimeFormatter PERIOD_DATE = DateTimeFormatter.ofPattern("dd.MM.yyyy", Locale.ROOT);
+    private ComplaintReportPeriod period;
 
     private String controlledUserText = "";
     private String periodText = "";
@@ -121,14 +120,13 @@ public class OptionControlQuestionAnswer<T> extends OptionControl {
                 this.theme = wpDataDB.getTheme_id();
                 this.userId = wpDataDB.getUser_id();
 
-                this.documentDateSec = getDocumentDateSec(wpDataDB);
-                this.dateFromSec = documentDateSec - 30L * 24L * 60L * 60L;
-                this.dateToSec = documentDateSec + 3 * 24L * 60L * 60L;
+                long documentDateSec = getDocumentDateSec(wpDataDB);
+                this.period = new ComplaintReportPeriod(documentDateSec);
 
                 this.periodText = "За период с "
-                        + formatDateSec(dateFromSec)
+                        + period.firstDay.format(PERIOD_DATE)
                         + " по "
-                        + formatDateSec(dateToSec);
+                        + period.lastDay.format(PERIOD_DATE);
 
                 this.user = SQL_DB.usersDao().getById(userId);
                 this.controlledUserText = user != null ? user.fio : wpDataDB.getUser_txt();
@@ -138,7 +136,8 @@ public class OptionControlQuestionAnswer<T> extends OptionControl {
                         + ", userId=" + userId + ", userFound=" + (user != null)
                         + ", reportDate20=" + (user != null ? user.reportDate20 : null)
                         + ", theme=" + theme + ", documentDate=" + documentDateSec
-                        + ", from=" + dateFromSec + ", to=" + dateToSec
+                        + ", from=" + period.startSec() + ", secondHalfFrom=" + period.secondHalfStartSec()
+                        + ", endExclusive=" + period.endExclusiveSec()
                         + ", uploadedThrough=" + uploadedThrough);
 
             }
@@ -318,8 +317,8 @@ public class OptionControlQuestionAnswer<T> extends OptionControl {
 
             return SQL_DB.questionAnswerDao().getComplaintsByUserAndPeriod(
                     userId,
-                    dateFromSec,
-                    dateToSec,
+                    period.startSec(),
+                    period.endExclusiveSec(),
                     themeIds
             );
 
@@ -334,12 +333,12 @@ public class OptionControlQuestionAnswer<T> extends OptionControl {
         }
     }
 
-    private List<QuestionAnswerDB> getNoComplaintsAnswers(long fromSec, long toSec) {
+    private List<QuestionAnswerDB> getNoComplaintsAnswers(long fromSec, long endExclusiveSec) {
         try {
             return SQL_DB.questionAnswerDao().getComplaintsByUserAndPeriod(
                     userId,
                     fromSec,
-                    toSec,
+                    endExclusiveSec,
                     Collections.singletonList(THEME_NO_COMPLAINTS)
             );
 
@@ -383,15 +382,6 @@ public class OptionControlQuestionAnswer<T> extends OptionControl {
         }
     }
 
-    private String formatDateSec(long dateSec) {
-        try {
-            SimpleDateFormat format = new SimpleDateFormat("dd.MM.yyyy", Locale.getDefault());
-            return format.format(new Date(dateSec * 1000L));
-        } catch (Exception e) {
-            return String.valueOf(dateSec);
-        }
-    }
-
     private boolean isBeforeTemporaryExceptionEndDate() {
         try {
             Calendar now = Calendar.getInstance();
@@ -420,27 +410,12 @@ public class OptionControlQuestionAnswer<T> extends OptionControl {
 
     private void applyNoComplaintsTemporaryWindowException() {
         try {
-            long periodFromSec = normalizeDateSecToDay(dateFromSec);
-            long periodToSec = normalizeDateSecToDay(dateToSec);
-
-            if (periodToSec < periodFromSec) {
-                return;
-            }
-
-            long periodDays = Math.round((periodToSec - periodFromSec) / (double) DAY_SEC);
-            long deltaDays = Math.round(periodDays / 2.0);
-
-            long firstPartFromSec = periodFromSec;
-            long firstPartToSec = periodFromSec + deltaDays * DAY_SEC;
-
-            long secondPartFromSec = periodFromSec + (deltaDays + 1L) * DAY_SEC;
-            long secondPartToSec = periodToSec;
-
+            long secondPartFromSec = period.secondHalfStartSec();
             List<QuestionAnswerDB> firstPartAnswers =
-                    getNoComplaintsAnswers(firstPartFromSec, firstPartToSec);
+                    getNoComplaintsAnswers(period.startSec(), secondPartFromSec);
 
             List<QuestionAnswerDB> secondPartAnswers =
-                    getNoComplaintsAnswers(secondPartFromSec, secondPartToSec);
+                    getNoComplaintsAnswers(secondPartFromSec, period.endExclusiveSec());
             logAnswers("no_complaints_first_half", firstPartAnswers);
             logAnswers("no_complaints_second_half", secondPartAnswers);
 
@@ -461,23 +436,21 @@ public class OptionControlQuestionAnswer<T> extends OptionControl {
                     return;
                 }
 
-                long documentDateSec = normalizeDateSecToDay(getDocumentDateSec(wpDataDB));
-
                 /*
                  * Аналог 1С:
                  * ДатИск = Дат + (ДатЗап - (ДатС + Дельта + 1));
                  */
-                long exceptionDateSec = documentDateSec + (answerDateSec - secondPartFromSec);
+                LocalDate exceptionDate = period.exceptionUntil(answerDateSec);
 
                 stringBuilderMsg
                         .append(", але до ")
-                        .append(formatDateSec(exceptionDateSec))
+                        .append(exceptionDate.format(PERIOD_DATE))
                         .append(", зроблено виключення.");
 
                 signal = false;
                 decisionReason = "no_complaints_temporary_window";
                 releasingAnswers = secondPartAnswers;
-                log("exception", "until=" + exceptionDateSec);
+                log("exception", "until=" + exceptionDate);
             }
 
         } catch (Exception e) {
@@ -506,7 +479,7 @@ public class OptionControlQuestionAnswer<T> extends OptionControl {
                 }
             }
 
-            return normalizeDateSecToDay(latestDateSec);
+            return latestDateSec;
 
         } catch (Exception e) {
             Globals.writeToMLOG(

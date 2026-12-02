@@ -122,6 +122,12 @@ import com.google.gson.Gson
 import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import kotlinx.coroutines.Dispatchers
+import ua.com.merchik.merchik.dialogs.CatalogPhotoLoader
+import androidx.compose.ui.layout.boundsInWindow
+import androidx.compose.ui.layout.onGloballyPositioned
+import androidx.compose.ui.platform.LocalWindowInfo
+import ua.com.merchik.merchik.features.main.DBViewModels.StackPhotoDBViewModel
+import ua.com.merchik.merchik.data.RealmModels.StackPhotoDB
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
@@ -214,6 +220,7 @@ import kotlin.math.roundToInt
 private val LocalProductCodePhotoTitle = staticCompositionLocalOf { "Фото остатков товара" }
 private val LocalProductCodePhotoCounts = compositionLocalOf<Map<String, Int>> { emptyMap() }
 private val LocalProductCodePhotoVisible = compositionLocalOf { true }
+private val LocalReportPhotos = compositionLocalOf { false }
 
 @SuppressLint("StateFlowValueCalledInComposition")
 @OptIn(ExperimentalFoundationApi::class)
@@ -237,6 +244,7 @@ fun MainUI(modifier: Modifier, viewModel: MainViewModel, context: Context) {
     } else emptyMap()
     val transfer = (viewModel as? TovarDBViewModel)?.productTransfer()
     CompositionLocalProvider(
+        LocalReportPhotos provides (viewModel is StackPhotoDBViewModel),
         LocalProductTransfer provides transfer,
         LocalProductCodePhotoTitle provides photoTitle,
         LocalProductCodePhotoCounts provides photoCounts,
@@ -1361,6 +1369,10 @@ private fun MainUIContent(modifier: Modifier, viewModel: MainViewModel, context:
                         .clip(RoundedCornerShape(8.dp))
                         .background(colorResource(id = R.color.main_form_list))
                 ) {
+                    if (viewModel is ua.com.merchik.merchik.features.main.DBViewModels.CatalogPhotoScreen &&
+                        viewModel.catalogLoading.collectAsState().value) {
+                        androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+                    }
                     LazyColumnScrollbar(
                         modifier = Modifier
                             .padding(start = 2.dp, top = 10.dp, bottom = 10.dp)
@@ -2985,6 +2997,15 @@ fun ItemUI(
 //        setting?.isEnabled == true
 //    }
     val rawObj = item.rawObj.firstOrNull()
+    val reportPhotos = LocalReportPhotos.current
+    val photoId = CatalogPhotoLoader.id(rawObj, reportPhotos)
+    var inViewport by remember(photoId) { mutableStateOf(false) }
+    val trackPhoto = if (photoId == null) Modifier else Modifier.onGloballyPositioned {
+        inViewport = !it.boundsInWindow().isEmpty
+    }
+    val visiblePhoto = photoId != null && inViewport && LocalWindowInfo.current.isWindowFocused
+    val photoPath = (if (reportPhotos) (rawObj as? StackPhotoDB)?.photo_num else null)
+        ?: item.images?.firstOrNull()
     val imageCommentKeys = rawObj?.getCommentsForImageKeys().orEmpty()
 
     val visibleFields = item.fields.filter { field ->
@@ -3025,7 +3046,7 @@ fun ItemUI(
             )
 
     Box(
-        modifier = Modifier
+        modifier = trackPhoto
             .combinedClickable(
                 onClick = { onClickItem(item) },
                 onLongClick = { onLongClickItem(item) }
@@ -3171,9 +3192,11 @@ fun ItemUI(
                     onLongClickProductCode = onLongClickProductCode
                 )
             } else if (appliedImageDisplayMode != ImageDisplayMode.DEFAULT) {
+                val (path, fetching) = catalogThumbnail(photoId, photoPath, visiblePhoto)
                 ImageOnlyItemContent(
                     item = item,
-                    loadingImageIndexes = loadingImageIndexes,
+                    path = path,
+                    loadingImageIndexes = if (fetching) setOf(0) else loadingImageIndexes,
                     imageOverlayTextKeys = imageOverlayTextKeys,
                     checkboxVisible = checkboxVisible,
                     onClickItemImage = onClickItemImage
@@ -3202,11 +3225,13 @@ fun ItemUI(
                                     .clipToBounds(),
                                 contentAlignment = Alignment.Center
                             ) {
+                                val (catalogPath, fetching) = catalogThumbnail(photoId, photoPath, visiblePhoto)
                                 val images = mutableListOf<Painter>()
-                                if (item.images.isNullOrEmpty()) {
+                                val paths = if (catalogPath != null) listOf(catalogPath) else item.images
+                                if (paths.isNullOrEmpty()) {
                                     images.add(painterResource(idResImage))
                                 } else {
-                                    item.images.forEach { pathImage ->
+                                    paths.forEach { pathImage ->
                                         val file = File(pathImage)
                                         if (file.exists()) {
                                             images.add(
@@ -3227,7 +3252,7 @@ fun ItemUI(
                                         contentScale = ContentScale.FillWidth,
                                         contentDescription = null
                                     )
-                                    if (0 in loadingImageIndexes) {
+                                    if (fetching || 0 in loadingImageIndexes) {
                                         PhotoLoadingOverlay(
                                             modifier = Modifier
                                                 .padding(2.dp)
@@ -3342,8 +3367,34 @@ fun ItemUI(
 }
 
 @Composable
+private fun catalogThumbnail(id: String?, path: String?, visible: Boolean): Pair<String?, Boolean> {
+    if (id == null) return null to false
+    return androidx.compose.runtime.key(id, path) {
+        var preview by remember { mutableStateOf(path?.takeIf(CatalogPhotoLoader::usable)) }
+        var fetching by remember { mutableStateOf(false) }
+        LaunchedEffect(visible) {
+            if (visible && preview == null) {
+                try {
+                    delay(150) // Ignore rows that merely pass through during a fling.
+                    fetching = true
+                    preview = CatalogPhotoLoader.load(id, false).photo_num
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    android.util.Log.w("CatalogPhoto", "Preview $id: ${e.message}")
+                } finally {
+                    fetching = false
+                }
+            }
+        }
+        preview to fetching
+    }
+}
+
+@Composable
 private fun ImageOnlyItemContent(
     item: DataItemUI,
+    path: String?,
     loadingImageIndexes: Set<Int>,
     imageOverlayTextKeys: List<String>,
     checkboxVisible: Boolean,
@@ -3353,7 +3404,7 @@ private fun ImageOnlyItemContent(
         it.key.equals("id_res_image", ignoreCase = true)
     }?.value?.rawValue as? Int) ?: R.drawable.merchik
     val painter = imagePainterForPath(
-        pathImage = item.images?.firstOrNull(),
+        pathImage = path ?: item.images?.firstOrNull(),
         idResImage = idResImage
     )
     val overlayText = item.primaryImageOverlayText(imageOverlayTextKeys)

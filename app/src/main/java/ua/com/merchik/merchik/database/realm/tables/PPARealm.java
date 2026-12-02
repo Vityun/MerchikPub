@@ -6,6 +6,8 @@ import ua.com.merchik.merchik.data.RealmModels.PPADB;
 
 import static ua.com.merchik.merchik.database.realm.RealmManager.INSTANCE;
 
+import android.util.Log;
+
 public class PPARealm {
 
     /**
@@ -13,6 +15,7 @@ public class PPARealm {
      * СОхранение ППА
      */
     public static void setPPA(List<PPADB> list) {
+        Log.e("!!!setPPA!!!", "size: " + list.size());
         INSTANCE.beginTransaction();
         INSTANCE.delete(PPADB.class);
         INSTANCE.copyToRealmOrUpdate(list);

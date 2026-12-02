@@ -113,6 +113,22 @@ public final class VisitUploadBatch {
 
     public boolean tracks(Kind kind, Object id) { return rows.containsKey(kind + ":" + id); }
 
+    boolean needsAnswer(String objectId) {
+        // Older answers made outside a visit have no object_id.
+        return objectId == null || objectId.isEmpty() || "0".equals(objectId) || String.valueOf(dad2).equals(objectId);
+    }
+
+    void reconcileAnswers(long uploadedThrough) {
+        rows.values().removeIf(row -> row.kind == Kind.ANSWER
+                && ((row.acknowledgement == null && !needsAnswer(string(row.data, "object_id")))
+                || Long.parseLong(row.id) <= uploadedThrough));
+    }
+
+    boolean hasAnswerReceipt(String id, JsonObject data) {
+        Row row = rows.get(Kind.ANSWER + ":" + id);
+        return row != null && row.acknowledgement != null && row.data.equals(data);
+    }
+
     void discardUnavailablePhoto(int localId) {
         for (Kind kind : new Kind[]{Kind.PHOTO_COMMENT, Kind.PHOTO_DVI, Kind.PHOTO_SCORE}) {
             rows.remove(kind + ":" + localId);
@@ -228,6 +244,7 @@ public final class VisitUploadBatch {
 
     public static JsonObject request(List<Row> rows) {
         Kind kind = rows.get(0).kind;
+        if (kind == Kind.ANSWER) throw new IllegalStateException("Answers are sent by QuestionExchange");
         JsonObject request = new JsonObject();
         request.addProperty("mod", kind.mod);
         request.addProperty("act", kind.act);

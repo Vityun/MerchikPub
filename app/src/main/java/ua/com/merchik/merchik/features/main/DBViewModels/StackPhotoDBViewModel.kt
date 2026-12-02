@@ -7,30 +7,22 @@ import android.util.Log
 import android.widget.Toast
 import androidx.compose.runtime.mutableStateOf
 import androidx.lifecycle.SavedStateHandle
-import androidx.lifecycle.viewModelScope
 import com.google.gson.Gson
 import com.google.gson.JsonObject
 import dagger.hilt.android.lifecycle.HiltViewModel
 import io.realm.Realm
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.StateFlow
-import kotlinx.coroutines.flow.asStateFlow
-import kotlinx.coroutines.launch
 import ua.com.merchik.merchik.Activities.PhotoLogActivity.PhotoLog
 import ua.com.merchik.merchik.Globals
 import ua.com.merchik.merchik.MakePhoto.MakePhoto
 import ua.com.merchik.merchik.MakePhoto.ProductPhotoCapture
 import ua.com.merchik.merchik.ServerExchange.ExchangeInterface.UploadPhotoReports
-import ua.com.merchik.merchik.ServerExchange.PhotoDownload
-import ua.com.merchik.merchik.ViewHolders.Clicks
+import ua.com.merchik.merchik.dialogs.CatalogPhotoLoader
 import ua.com.merchik.merchik.WorkPlan
 import ua.com.merchik.merchik.data.Database.Room.DynamicAchievementSDB
 import ua.com.merchik.merchik.data.Database.Room.ShowcaseSDB
 import ua.com.merchik.merchik.data.RealmModels.ImagesTypeListDB
 import ua.com.merchik.merchik.data.RealmModels.StackPhotoDB
 import ua.com.merchik.merchik.data.RealmModels.WpDataDB
-import ua.com.merchik.merchik.data.TestJsonUpload.PhotoFromSite.PhotoTableRequest
 import ua.com.merchik.merchik.data.WPDataObj
 import ua.com.merchik.merchik.dataLayer.ContextUI
 import ua.com.merchik.merchik.dataLayer.DataObjectUI
@@ -50,8 +42,6 @@ import ua.com.merchik.merchik.dialogs.DialogFullPhotoR
 import ua.com.merchik.merchik.features.main.Main.Filters
 import ua.com.merchik.merchik.features.main.Main.ItemFilter
 import ua.com.merchik.merchik.features.main.Main.MainViewModel
-import java.io.File
-import java.util.concurrent.ConcurrentHashMap
 import javax.inject.Inject
 import kotlin.math.abs
 import kotlin.reflect.KClass
@@ -78,10 +68,6 @@ class StackPhotoDBViewModel @Inject constructor(
     private val EXAMPLE_ID = "id_1c"
     private val EXAMPLE_IMG_ID = "photo_id"
     private val DYNAMIC_ACHIEVEMENT_SELECT_ID_FILTER_KEY = "dynamic_achievement_select_id"
-    private val stackPhotoDownloadsInProgress = ConcurrentHashMap.newKeySet<String>()
-    private val stackPhotoDownloadFailures = ConcurrentHashMap.newKeySet<String>()
-    private val _stackPhotoLoadingIds = MutableStateFlow<Set<String>>(emptySet())
-    val stackPhotoLoadingIds: StateFlow<Set<String>> = _stackPhotoLoadingIds.asStateFlow()
 
     override val table: KClass<out DataObjectUI>
         get() = StackPhotoDB::class
@@ -93,29 +79,26 @@ class StackPhotoDBViewModel @Inject constructor(
     }
 
 
-    override fun onClickItemImage(clickedDataItemUI: DataItemUI, context: Context) {
-        val stackPhoto = clickedDataItemUI.rawObj
-            .filterIsInstance<StackPhotoDB>()
-            .firstOrNull()
-        if (stackPhoto != null && !stackPhoto.hasLocalPhotoFile()) {
-            requestStackPhotoIfNeeded(stackPhoto.photoServerId)
-            Toast.makeText(context, "Фото завантажується", Toast.LENGTH_SHORT).show()
-            return
+    override fun onClickItemImage(clickedDataItemUI: DataItemUI, context: Context, index: Int) {
+        openCatalogGallery(clickedDataItemUI, context, index, reportPhotos = true) { target ->
+            target.setCamera { openCamera(null) { target.dismiss() } }
         }
+    }
 
-        super.onClickItemImage(clickedDataItemUI, context)
-        dialog?.setCamera {
-            openCamera(null) {
-                dialog?.dismiss()
-            }
-        }
+    override fun resolvePhotoDbForItem(obj: Any, index: Int): StackPhotoDB? {
+        if (obj !is StackPhotoDB) return super.resolvePhotoDbForItem(obj, index)
+        if (obj.id > 0) return obj
+        // Dynamic achievements may initially contain only an ID. Never edit their synthetic row.
+        return CatalogPhotoLoader.id(obj, reportPhotos = true)?.let { RealmManager.getPhotoById(null, it) }
     }
 
     override fun onClickFullImage(stackPhotoDB: StackPhotoDB, comment: String?) {
         Log.e("onClickFullImage", "!!!!!!!!!")
         try {
             val dialogFullPhoto = DialogFullPhotoR(context)
-            dialogFullPhoto.setPhoto(stackPhotoDB)
+            val serverId = CatalogPhotoLoader.id(stackPhotoDB, reportPhotos = true)
+            if (serverId == null) dialogFullPhoto.setPhoto(stackPhotoDB)
+            else dialogFullPhoto.setCatalogPhotoWithDownload(stackPhotoDB, serverId)
             comment?.let { dialogFullPhoto.setComment(it) }
 
             dialogFullPhoto.setClose { dialogFullPhoto.dismiss() }
@@ -554,7 +537,6 @@ class StackPhotoDBViewModel @Inject constructor(
                         }
                     }
 
-                    scheduleMissingStackPhotoFiles(data)
                     data.reverse()
 
                     repository
@@ -702,12 +684,7 @@ class StackPhotoDBViewModel @Inject constructor(
         }
 
         val result = photoIds.map { photoServerId ->
-            val stackPhoto = photosByServerId[photoServerId]
-            if (stackPhoto == null || !stackPhoto.hasLocalPhotoFile()) {
-                requestStackPhotoIfNeeded(photoServerId)
-            }
-
-            stackPhoto ?: createLoadingStackPhotoPlaceholder(photoServerId)
+            photosByServerId[photoServerId] ?: createLoadingStackPhotoPlaceholder(photoServerId)
         }
         val missingIds = photoIds.filterNot { photosByServerId.containsKey(it) }
         if (missingIds.isNotEmpty()) {
@@ -728,152 +705,6 @@ class StackPhotoDBViewModel @Inject constructor(
         return result
     }
 
-    fun getLoadingImageIndexes(itemUI: DataItemUI, loadingPhotoIds: Set<String>): Set<Int> {
-        val stackPhoto = itemUI.rawObj.firstOrNull { it is StackPhotoDB } as? StackPhotoDB
-            ?: return emptySet()
-        val photoServerId = stackPhoto.photoServerId.normalizePhotoServerId()
-            ?: return emptySet()
-
-        return if (photoServerId in loadingPhotoIds) setOf(0) else emptySet()
-    }
-
-    private fun scheduleMissingStackPhotoFiles(data: List<StackPhotoDB>) {
-        data.forEach { stackPhoto ->
-            if (!stackPhoto.hasLocalPhotoFile()) {
-                requestStackPhotoIfNeeded(stackPhoto.photoServerId)
-            }
-        }
-    }
-
-    private fun requestStackPhotoIfNeeded(rawPhotoServerId: String?) {
-        val photoServerId = rawPhotoServerId.normalizePhotoServerId() ?: return
-        if (stackPhotoDownloadFailures.contains(photoServerId)) return
-
-        val localPhoto = getLocalStackPhotoByServerId(photoServerId)
-        if (localPhoto?.hasLocalPhotoFile() == true) return
-        if (!stackPhotoDownloadsInProgress.add(photoServerId)) return
-        updateStackPhotoLoadingState()
-
-        scheduleStackPhotoDownloadTimeout(photoServerId)
-
-        if (localPhoto != null) {
-            if (localPhoto.photoServerURL.isNullOrBlank()) {
-                finishStackPhotoDownload(
-                    photoServerId = photoServerId,
-                    success = false,
-                    error = "StackPhotoDB exists without photoServerURL"
-                )
-            } else {
-                downloadStackPhotoFile(photoServerId, localPhoto)
-            }
-            return
-        }
-
-        val request = PhotoTableRequest().apply {
-            mod = "images_view"
-            act = "list_image"
-            nolimit = "1"
-            id_list = photoServerId
-        }
-
-        PhotoDownload().getPhotoInfoAndSaveItToDB(
-            request,
-            object : Clicks.clickObjectAndStatus<StackPhotoDB> {
-                override fun onSuccess(data: StackPhotoDB) {
-                    if (data.photoServerURL.isNullOrBlank()) {
-                        finishStackPhotoDownload(
-                            photoServerId = photoServerId,
-                            success = false,
-                            error = "images_view.list_image returned empty photoServerURL"
-                        )
-                    } else {
-                        downloadStackPhotoFile(photoServerId, data)
-                    }
-                }
-
-                override fun onFailure(error: String) {
-                    finishStackPhotoDownload(photoServerId, success = false, error = error)
-                }
-            }
-        )
-    }
-
-    private fun downloadStackPhotoFile(photoServerId: String, stackPhotoDB: StackPhotoDB) {
-        PhotoDownload().downloadPhoto(
-            true,
-            stackPhotoDB,
-            STACK_PHOTO_DOWNLOAD_FOLDER,
-            object : PhotoDownload.downloadPhotoInterface {
-                override fun onSuccess(data: StackPhotoDB) {
-                    finishStackPhotoDownload(photoServerId, success = true)
-                }
-
-                override fun onFailure(s: String) {
-                    finishStackPhotoDownload(photoServerId, success = false, error = s)
-                }
-            }
-        )
-    }
-
-    private fun finishStackPhotoDownload(
-        photoServerId: String,
-        success: Boolean,
-        error: String? = null
-    ) {
-        viewModelScope.launch {
-            stackPhotoDownloadsInProgress.remove(photoServerId)
-            if (success) {
-                stackPhotoDownloadFailures.remove(photoServerId)
-            } else {
-                stackPhotoDownloadFailures.add(photoServerId)
-                Globals.writeToMLOG(
-                    "ERROR",
-                    "StackPhotoDBViewModel/downloadStackPhoto",
-                    "photoServerId=$photoServerId, error=$error"
-                )
-            }
-            updateStackPhotoLoadingState()
-            if (success) updateContent()
-        }
-    }
-
-    private fun scheduleStackPhotoDownloadTimeout(photoServerId: String) {
-        viewModelScope.launch {
-            delay(STACK_PHOTO_DOWNLOAD_TIMEOUT_MS)
-            if (stackPhotoDownloadsInProgress.remove(photoServerId)) {
-                stackPhotoDownloadFailures.add(photoServerId)
-                updateStackPhotoLoadingState()
-                Globals.writeToMLOG(
-                    "ERROR",
-                    "StackPhotoDBViewModel/downloadStackPhoto",
-                    "photoServerId=$photoServerId, timeout=${STACK_PHOTO_DOWNLOAD_TIMEOUT_MS}ms"
-                )
-            }
-        }
-    }
-
-    private fun updateStackPhotoLoadingState() {
-        _stackPhotoLoadingIds.value = stackPhotoDownloadsInProgress.toSet()
-    }
-
-    private fun getLocalStackPhotoByServerId(photoServerId: String): StackPhotoDB? {
-        val realm = Realm.getDefaultInstance()
-        return try {
-            realm.where(StackPhotoDB::class.java)
-                .equalTo("photoServerId", photoServerId)
-                .findFirst()
-                ?.let { realm.copyFromRealm(it) }
-        } catch (e: Exception) {
-            Globals.writeToMLOG(
-                "ERROR",
-                "StackPhotoDBViewModel/getLocalStackPhotoByServerId",
-                "photoServerId=$photoServerId, error=$e"
-            )
-            null
-        } finally {
-            realm.close()
-        }
-    }
 
     private fun createLoadingStackPhotoPlaceholder(photoServerId: String): StackPhotoDB {
         return StackPhotoDB().apply {
@@ -888,10 +719,6 @@ class StackPhotoDBViewModel @Inject constructor(
         return -(if (positiveHash == 0) 1 else positiveHash)
     }
 
-    private fun StackPhotoDB.hasLocalPhotoFile(): Boolean {
-        val path = photo_num?.takeIf { it.isNotBlank() } ?: return false
-        return File(path).exists()
-    }
 
     private fun String?.normalizePhotoServerId(): String? {
         return this
@@ -905,13 +732,10 @@ class StackPhotoDBViewModel @Inject constructor(
         return "$preview$suffix"
     }
 
-    private companion object {
-        private const val STACK_PHOTO_DOWNLOAD_FOLDER = "/StackPhoto"
-        private const val STACK_PHOTO_DOWNLOAD_TIMEOUT_MS = 45_000L
-    }
 
     override fun onSelectedItemsUI(itemsUI: List<DataItemUI>) {
-        (itemsUI.first().rawObj.firstOrNull { it is StackPhotoDB } as? StackPhotoDB)?.let {
+        val row = itemsUI.firstOrNull()?.rawObj?.filterIsInstance<StackPhotoDB>()?.firstOrNull() ?: return
+        (StackPhotoRealm.getById(row.id) ?: resolvePhotoDbForItem(row, 0))?.let {
             when (contextUI) {
                 ContextUI.STACK_PHOTO_TO_FROM_ACHIEVEMENT_YDERZHANIE,
                 ContextUI.STACK_PHOTO_TO_FROM_ACHIEVEMENT -> {

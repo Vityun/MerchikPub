@@ -230,6 +230,8 @@ public class RecycleViewDRAdapter<T> extends RecyclerView.Adapter<RecycleViewDRA
             try {
                 final int POS = getAdapterPosition();
                 boolean describedOption = true;
+                textInteger2.setOnClickListener(null);
+                textInteger2.setClickable(false);
 
 //                if (optionsButtons.getOptionId().equals("80976")) // убрал кнопку провсти отчет из опций
 //                    return;
@@ -352,7 +354,7 @@ public class RecycleViewDRAdapter<T> extends RecyclerView.Adapter<RecycleViewDRA
                     textInteger2.setVisibility(View.VISIBLE);
                     if (optionId == 135412) {
                         textInteger2.setText(counter2Text(optionId, optionsButtons));
-                        textInteger2.setOnClickListener(null);
+                        textInteger2.setOnClickListener(v -> setCheck(POS, optionsButtons, CHECK_CLICK));
                     } else if (optionsButtons.getIsSignal().equals("1") && !optionsButtons.getBlockPns().equals("1")) {
                         if (optionId == 132666 || optionId == 132812)
                             textInteger2.setVisibility(View.INVISIBLE);
@@ -1056,10 +1058,9 @@ public class RecycleViewDRAdapter<T> extends RecyclerView.Adapter<RecycleViewDRA
                                     THEME_NO_COMPLAINTS       // 600
                             );
 
-                            List<QuestionAnswerDB> answerDBSList = SQL_DB.questionAnswerDao().getComplaintsByUserAndPeriod(
+                            List<QuestionAnswerDB> answerDBSList = SQL_DB.questionAnswerDao().getComplaintsForReport(
                                     Globals.userId,
-                                    wp.getDt().getTime() / 1000 - 30 * 24L * 60L * 60L,
-                                    wp.getDt().getTime() / 1000 + 3 * 24L * 60L * 60L,
+                                    wp.getDt().getTime() / 1000,
                                     themeIds
                             );
 

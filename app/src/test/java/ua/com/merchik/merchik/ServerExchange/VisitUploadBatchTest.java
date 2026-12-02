@@ -252,6 +252,43 @@ public class VisitUploadBatchTest {
         assertNotNull(VisitUploadBatch.accepted(row(ANSWER, "1794565326123"), json("{state:true,list:[{element_id:'1794565326123'}]}")));
         assertNull(VisitUploadBatch.accepted(row(ANSWER, "1794565326123"), json("{state:true,list:[{element_id:'1794565326123',error:'denied'}]}")));
     }
+
+    @Test public void oldVisitJournalsCannotResendAnotherVisitsComplaint() {
+        VisitUploadBatch own = new VisitUploadBatch();
+        own.dad2 = 1021226021537061816L;
+        VisitUploadBatch other = new VisitUploadBatch();
+        other.dad2 = 1211026021537061432L;
+        String id = "1796210356457";
+        JsonObject payload = json("{element_id:'1796210356457',object_id:'1021226021537061816'}");
+        for (VisitUploadBatch batch : Arrays.asList(own, other)) {
+            batch.merge(Collections.singletonList(new VisitUploadBatch.Row(ANSWER, id, payload)));
+            batch.reconcileAnswers(1796025652074L);
+        }
+        assertTrue(other.allAcknowledged());
+        assertFalse(own.allAcknowledged());
+        own.reconcileAnswers(1796210356457L);
+        assertTrue(own.allAcknowledged());
+        assertTrue(own.needsAnswer(""));
+    }
+
+    @Test(expected = IllegalStateException.class)
+    public void visitCannotBuildAnAddRowRequestForAnAnswer() {
+        VisitUploadBatch.request(Collections.singletonList(row(ANSWER, "1796210356457")));
+    }
+
+    @Test public void receiptFromAnOlderVisitSurvivesUntilSharedCheckpoint() {
+        VisitUploadBatch batch = new VisitUploadBatch();
+        batch.dad2 = 99;
+        VisitUploadBatch.Row answer = new VisitUploadBatch.Row(ANSWER, "1796210356457",
+                json("{element_id:'1796210356457',object_id:'88',answer:'1'}"));
+        batch.merge(Collections.singletonList(answer));
+        batch.acknowledge(answer, json("{element_id:'1796210356457',state:true}"));
+        batch.reconcileAnswers(1796025652074L);
+        assertTrue(batch.hasAnswerReceipt(answer.id, answer.data));
+        assertFalse(batch.hasAnswerReceipt(answer.id, json("{answer:'2'}")));
+        batch.reconcileAnswers(1796210356457L);
+        assertFalse(batch.tracks(ANSWER, answer.id));
+    }
     @Test public void eklUsesReturnedId() {
         assertNotNull(VisitUploadBatch.accepted(row(EKL, "7"), json("{state:true,list:[{id:7,state:true}]}")));
         assertNull(VisitUploadBatch.accepted(row(EKL, "7"), json("{state:true,list:[{id:7,state:false}]}")));

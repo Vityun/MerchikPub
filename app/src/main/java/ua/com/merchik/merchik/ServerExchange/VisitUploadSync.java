@@ -23,6 +23,7 @@ import ua.com.merchik.merchik.Activities.MyApplication;
 import ua.com.merchik.merchik.Globals;
 import ua.com.merchik.merchik.Options.ReportConductManager;
 import ua.com.merchik.merchik.PhotoReports;
+import ua.com.merchik.merchik.ServerExchange.TablesExchange.QuestionExchange;
 import ua.com.merchik.merchik.data.Database.Room.AchievementsSDB;
 import ua.com.merchik.merchik.data.RealmModels.StackPhotoDB;
 import ua.com.merchik.merchik.data.RealmModels.WpDataDB;
@@ -64,6 +65,17 @@ public final class VisitUploadSync {
     static VisitUploadBatch achievementReceipts(int user, long dad2) {
         // The visit journal commits the HTTP receipt before applying it to Room.
         return read(user, dad2);
+    }
+
+    /** Previous versions could record an answer receipt in any pending visit of this user. */
+    public static boolean hasLegacyAnswerReceipt(int user, String id, JsonObject payload) {
+        String needle = "\"ANSWER:" + id + "\"";
+        for (Map.Entry<String, ?> entry : prefs().getAll().entrySet()) {
+            if (!entry.getKey().startsWith(user + ":") || !(entry.getValue() instanceof String)) continue;
+            String json = (String) entry.getValue();
+            if (json.contains(needle) && JSON.fromJson(json, VisitUploadBatch.class).hasAnswerReceipt(id, payload)) return true;
+        }
+        return false;
     }
 
     private static void save(VisitUploadBatch batch) {
@@ -274,7 +286,6 @@ public final class VisitUploadSync {
                         fail("unconfirmed_queues=" + deferred + ", photos=" + photosBlocked);
                         return;
                     }
-                    VisitUploadRows.acknowledgeAnswers(batch);
                     batch.complete = true;
                     batch.retryAfter = 0;
                     save(batch);
@@ -285,6 +296,14 @@ public final class VisitUploadSync {
                     return;
                 }
                 VisitUploadBatch.Kind kind = sent.get(0).kind;
+                if (kind == VisitUploadBatch.Kind.ANSWER) {
+                    long before = QuestionExchange.uploadedThrough();
+                    new QuestionExchange().uploadQuestionAnswers(() -> guarded(() -> {
+                        if (QuestionExchange.uploadedThrough() > before) sendNext();
+                        else defer(kind, "shared_upload_unconfirmed");
+                    }));
+                    return;
+                }
                 if (kind == VisitUploadBatch.Kind.TAR
                         && !VisitUploadBatch.positiveId(sent.get(0).data.get("code_dad2"))) {
                     defer(kind, "task_server_identity_missing");

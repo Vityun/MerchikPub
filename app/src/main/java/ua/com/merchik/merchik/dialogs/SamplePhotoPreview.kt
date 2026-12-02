@@ -1,15 +1,9 @@
 package ua.com.merchik.merchik.dialogs
 
 import android.content.Context
-import android.util.Log
-import android.widget.Toast
-import ua.com.merchik.merchik.ServerExchange.PhotoDownload
-import ua.com.merchik.merchik.ViewHolders.Clicks
 import ua.com.merchik.merchik.data.Database.Room.SamplePhotoSDB
 import ua.com.merchik.merchik.data.RealmModels.StackPhotoDB
-import ua.com.merchik.merchik.data.TestJsonUpload.PhotoFromSite.PhotoTableRequest
 import ua.com.merchik.merchik.database.realm.RealmManager
-import java.io.File
 
 object SamplePhotoPreview {
     private const val HIDE_INFORMATION_ON_OPEN = "hide_information_on_open"
@@ -61,46 +55,6 @@ object SamplePhotoPreview {
         dialog.setClose { dialog.dismiss() }
         dialog.show()
 
-        fun showLoadError(error: String) {
-            Log.e("SamplePhotoPreview", "sampleId=$sampleId, photoId=$photoId: $error")
-            if (dialog.isShowing) {
-                Toast.makeText(context, "Не вдалося завантажити фото зразка", Toast.LENGTH_SHORT).show()
-            }
-        }
-
-        fun displayPhoto(data: StackPhotoDB) {
-            if (!dialog.isShowing) return
-            val hasLocalFile = data.photo_num?.takeIf { it.isNotBlank() }
-                ?.let { File(it).isFile } == true
-            if (hasLocalFile) dialog.setPhoto(data)
-            if (!hasLocalFile || data.photo_size == "Small") {
-                PhotoDownload().downloadPhoto(true, data,
-                    object : PhotoDownload.downloadPhotoInterface {
-                        override fun onSuccess(data: StackPhotoDB) {
-                            if (dialog.isShowing) dialog.setPhoto(data)
-                        }
-
-                        override fun onFailure(error: String) = showLoadError(error)
-                    })
-            }
-        }
-
-        if (photo != null) {
-            displayPhoto(photo)
-        } else if (!photoId.isNullOrBlank() && photoId != "0") {
-            val request = PhotoTableRequest().apply {
-                mod = "images_view"
-                act = "list_image"
-                nolimit = "1"
-                id_list = photoId
-            }
-            PhotoDownload().getPhotoInfoAndSaveItToDB(request,
-                object : Clicks.clickObjectAndStatus<StackPhotoDB> {
-                    override fun onSuccess(data: StackPhotoDB) = displayPhoto(data)
-                    override fun onFailure(error: String) = showLoadError(error)
-                })
-        } else {
-            showLoadError("Sample has no photo ID")
-        }
+        dialog.setCatalogPhotoWithDownload(photo, photoId)
     }
 }

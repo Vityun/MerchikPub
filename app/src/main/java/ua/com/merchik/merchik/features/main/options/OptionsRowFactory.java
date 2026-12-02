@@ -282,6 +282,7 @@ public final class OptionsRowFactory<T> {
                 if (optionId == 135412) {
                     textInteger2.monetary = true;
                     textInteger2.text = counter2Text(optionId, optionsButtons);
+                    textInteger2.onClick = (v, origin) -> setCheck(optionsButtons, CHECK_CLICK);
                 } else if (optionsButtons.getIsSignal().equals("1") && !optionsButtons.getBlockPns().equals("1")) {
                     if (optionId == 132666 || optionId == 132812)
                         textInteger2.visibility = View.INVISIBLE;
@@ -946,10 +947,9 @@ public final class OptionsRowFactory<T> {
                                 THEME_NO_COMPLAINTS
                         );
 
-                        List<QuestionAnswerDB> answerDBSList = SQL_DB.questionAnswerDao().getComplaintsByUserAndPeriod(
+                        List<QuestionAnswerDB> answerDBSList = SQL_DB.questionAnswerDao().getComplaintsForReport(
                                 Globals.userId,
-                                wp.getDt().getTime() / 1000 - 30 * 24L * 60L * 60L,
-                                wp.getDt().getTime() / 1000 + 3 * 24L * 60L * 60L,
+                                wp.getDt().getTime() / 1000,
                                 themeIds
                         );
 

@@ -141,7 +141,7 @@ class DownloadImagesWorker(
     }
 
 
-    private val maxParallel = if (Runtime.getRuntime().availableProcessors() < 4) 2 else 6
+    private val maxParallel = if (Runtime.getRuntime().availableProcessors() < 4) 1 else 2
     private val downloadSemaphore = Semaphore(maxParallel)
 
     private suspend fun downloadPhoto(photo: TovarImgList): Boolean {

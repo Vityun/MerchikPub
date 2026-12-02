@@ -272,9 +272,23 @@ public class Options {
                 return;
             }
 
-            int optionControlId = Integer.parseInt(mode == NNKMode.RECHECK_ROW
+            if (mode == NNKMode.CHECK_CLICK && "135412".equals(optionsDB.getOptionId())
+                    && !"135061".equals(optionsDB.getOptionControlId())) {
+                // Use the visit's control row when the button has no direct link to it.
+                optionsDB = OptionsRealm.getOption(optionsDB.getCodeDad2(), "135061");
+                if (optionsDB == null) {
+                    Toast.makeText(context, "У цьому звіті немає контролю відсотка преміальних.", Toast.LENGTH_SHORT).show();
+                    return;
+                }
+            }
+
+            String controlId = mode == NNKMode.RECHECK_ROW
                     ? OptionUnlockPolicy.controlId(optionsDB.getOptionId(), optionsDB.getOptionControlId(), optionsDB.getOptionGroup())
-                    : optionsDB.getOptionControlId());
+                    : optionsDB.getOptionControlId();
+            if (mode == NNKMode.CHECK_CLICK && "135061".equals(optionsDB.getOptionId())) {
+                controlId = optionsDB.getOptionId();
+            }
+            int optionControlId = Integer.parseInt(controlId);
             if (mode == NNKMode.NULL_AND_COLLUM_A_B && optionControlId == 0)
                 optionControlId = Integer.parseInt(optionsDB.getOptionId());
 
@@ -1545,15 +1559,16 @@ public class Options {
                 // Если опция описана - добавляю ещё и ДЕНЬГИ в скобочку и считаю итоговую сумму
                 if (ArrayUtils.contains(describedOptions, Integer.parseInt(item.getOptionControlId())) && controlResult[0] != 1) {
                     if (item.getIsSignal().equals("1")) {
-                        StringBuffer msg = new StringBuffer();
-                        optionsSum.append(createLinkedString(dialog,
-                                msg.append("* ").append(item.getOptionControlTxt()), item, click)).append(" ").append(Html.fromHtml("<font color='" + CustomString.errorColorHtml(context) + "'>(" + counter2Text(context, wp, item) + "грн.)</font>")).append("\n");
-                        if (item.getOptionControlId().equals("135061"))
+                        String label = "* " + item.getOptionControlTxt();
+                        String amount = "(" + counter2Text(context, wp, item) + "грн.)";
+                        if (item.getOptionControlId().equals("135061")) {
+                            optionsSum.append(createLinkedString(dialog, label + " " + amount, item, click)).append("\n");
                             optionSumRes += PremiumPercentagePolicy.amount(wp.getCash_zakaz(), item.getAmountMax()).doubleValue();
-                        else if (item.getOptionControlId().equals("84006"))
-                            optionSumRes += wp.getCash_zakaz() * 0.16;
-                        else
-                            optionSumRes += wp.getCash_zakaz() * Globals.OPTION_CONTROL_PENALTY_RATE;
+                        } else {
+                            optionsSum.append(createLinkedString(dialog, label, item, click)).append(" ")
+                                    .append(Html.fromHtml("<font color='" + CustomString.errorColorHtml(context) + "'>" + amount + "</font>")).append("\n");
+                            optionSumRes += wp.getCash_zakaz() * (item.getOptionControlId().equals("84006") ? 0.16 : Globals.OPTION_CONTROL_PENALTY_RATE);
+                        }
                         optionConductWithPenalty.add(item);
                     }
                 }
@@ -1837,7 +1852,7 @@ public class Options {
     }
 
 
-    private SpannableString createLinkedString(DialogData dialogData, StringBuffer msg, OptionsDB item, Clicks.click click) {
+    private SpannableString createLinkedString(DialogData dialogData, CharSequence msg, OptionsDB item, Clicks.click click) {
         SpannableString res = new SpannableString(msg);
         ClickableSpan clickableSpan = new ClickableSpan() {
             @Override
@@ -2098,14 +2113,7 @@ public class Options {
                 return optionControlAvailabilityControlPhotoRemainingGoods.isBlockOption2() ? 1 : 0;
 
             case 135412:
-//                new OptionButtonPercentageOfThePrize<>(context, dataDB, option, type, mode);
-
-                DialogData dialogData = new DialogData(context);
-                dialogData.setTitle(option.getOptionTxt());
-                dialogData.setText(option.getOptionDescr());
-                dialogData.setClose(dialogData::dismiss);
-                dialogData.show();
-
+                optionControl(context, dataDB, option, null, NNKMode.CHECK_CLICK, unlockCodeResultListener);
                 break;
 
             case 1455:
@@ -2119,13 +2127,10 @@ public class Options {
                 return optionControlCheckingPercentageOfShelfSpaceDPPO.isBlockOption2() ? 1 : 0;
 
             case 135061:
-//
-//                OptionControlCheckingPercentageOfShelfSpaceDPPO<?> test = new OptionControlCheckingPercentageOfShelfSpaceDPPO<>(context, dataDB, option, type, mode);
-//                test.showOptionMassage();
-
                 OptionControlPercentageOfThePrize<?> optionControlPercentageOfThePrize =
                         new OptionControlPercentageOfThePrize<>(context, dataDB, option, type, mode, unlockCodeResultListener);
-                if (mode.equals(NNKMode.MAKE) || (mode.equals(NNKMode.CHECK) && optionControlPercentageOfThePrize.isBlockOption()))
+                if (mode == NNKMode.MAKE || (mode == NNKMode.CHECK &&
+                        (optionControlPercentageOfThePrize.isBlockOption() || (type != null && type.type == DIALOG))))
                     optionControlPercentageOfThePrize.showOptionMassage(block);
                 if (mode.equals(NNKMode.BLOCK) && optionControlPercentageOfThePrize.signal && optionControlPercentageOfThePrize.isBlockOption()) {
                     optionControlPercentageOfThePrize.showOptionMassage(block);

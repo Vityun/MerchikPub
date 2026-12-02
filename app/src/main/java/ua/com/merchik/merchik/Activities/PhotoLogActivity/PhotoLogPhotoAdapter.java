@@ -29,6 +29,7 @@ import ua.com.merchik.merchik.ServerExchange.PhotoDownload;
 import ua.com.merchik.merchik.ViewHolders.Clicks;
 import ua.com.merchik.merchik.data.Database.Room.FragmentSDB;
 import ua.com.merchik.merchik.data.RealmModels.StackPhotoDB;
+import ua.com.merchik.merchik.dialogs.CatalogPhotoLoader;
 
 /**
  * Журнал фото(Длинная рука) после клика по фотке
@@ -39,6 +40,28 @@ public class PhotoLogPhotoAdapter extends RecyclerView.Adapter<PhotoLogPhotoAdap
 
     private OnPhotoClickListener mOnPhotoClickListener;
     private Clicks.clickVoid clickVoid;
+    private boolean catalogGallery;
+    private int catalogPosition = RecyclerView.NO_POSITION;
+
+    public void setCatalogGallery(boolean value, int position) {
+        catalogGallery = value;
+        catalogPosition = position;
+    }
+
+    public void selectCatalogPosition(RecyclerView recycler, int position) {
+        if (!catalogGallery || catalogPosition == position) return;
+        RecyclerView.ViewHolder old = recycler.findViewHolderForAdapterPosition(catalogPosition);
+        if (old instanceof TouchPhotoVH) ((TouchPhotoVH) old).cancelOriginal();
+        catalogPosition = position;
+        if (position < 0 || position >= data.size()) return;
+        RecyclerView.ViewHolder current = recycler.findViewHolderForAdapterPosition(position);
+        if (current instanceof TouchPhotoVH) ((TouchPhotoVH) current).bind(data.get(position), true);
+    }
+
+    @Override public void onViewRecycled(@NonNull TouchPhotoVH holder) {
+        holder.cancelOriginal();
+        super.onViewRecycled(holder);
+    }
 
     public interface OnPhotoClickListener {
         void onPhotoClicked(Context context, StackPhotoDB photoDB);
@@ -62,7 +85,7 @@ public class PhotoLogPhotoAdapter extends RecyclerView.Adapter<PhotoLogPhotoAdap
 /*        int c = getItemCount() - position - 1; // Отобразить снизу вверх
         StackPhotoDB photoLogDat = data.get(c);
         holder.bind(photoLogDat);*/
-        holder.bind(data.get(position));
+        holder.bind(data.get(position), position == catalogPosition);
     }
 
     @Override
@@ -74,6 +97,12 @@ public class PhotoLogPhotoAdapter extends RecyclerView.Adapter<PhotoLogPhotoAdap
     public class TouchPhotoVH extends RecyclerView.ViewHolder {
 
         private final TouchImageView image;
+        private kotlinx.coroutines.Job original;
+
+        private void cancelOriginal() {
+            if (original != null) original.cancel(null);
+            original = null;
+        }
 
         public TouchPhotoVH(@NonNull View itemView) {
             super(itemView);
@@ -105,7 +134,7 @@ public class PhotoLogPhotoAdapter extends RecyclerView.Adapter<PhotoLogPhotoAdap
             });
         }
 
-        public void bind(StackPhotoDB photo) {
+        public void bind(StackPhotoDB photo, boolean selected) {
 
             Log.e("FULL_PHOTO", "HERE");
 
@@ -115,7 +144,7 @@ public class PhotoLogPhotoAdapter extends RecyclerView.Adapter<PhotoLogPhotoAdap
 
 
             // Отображение фото
-            setImage(photo);
+            setImage(photo, selected);
 
 
 //            // Попытка отрисовать отрисовать фото.
@@ -155,9 +184,29 @@ public class PhotoLogPhotoAdapter extends RecyclerView.Adapter<PhotoLogPhotoAdap
          * Первый(основной) - человек делал фото самостоятельно и надо его отобразить с памяти.
          * Второй - Отоб
          */
-        private void setImage(StackPhotoDB photo) {
+        private void setImage(StackPhotoDB photo, boolean selected) {
             try {
-                if (photo.getPhoto_size() == null) { // Отображение фотографии с памяти телефона
+                if (catalogGallery) {
+                    cancelOriginal();
+                    boolean cached = CatalogPhotoLoader.INSTANCE.usable(photo.getPhoto_num());
+                    image.setImageDrawable(null);
+                    if (cached) image.setImageURI(Uri.fromFile(new java.io.File(photo.getPhoto_num())));
+                    if (selected &&
+                            CatalogPhotoLoader.INSTANCE.id(photo, true) != null &&
+                            !CatalogPhotoLoader.INSTANCE.canDisplay(photo, true)) {
+                        original = CatalogPhotoLoader.INSTANCE.original(photo.getPhotoServerId(), new Clicks.clickObjectAndStatus<StackPhotoDB>() {
+                            @Override public void onSuccess(StackPhotoDB loaded) {
+                                photo.setPhoto_num(loaded.getPhoto_num());
+                                photo.setPhoto_size(loaded.getPhoto_size());
+                                image.setImageURI(Uri.fromFile(new java.io.File(loaded.getPhoto_num())));
+                            }
+                            @Override public void onFailure(String error) {
+                                Log.w("CatalogPhoto", "Original " + photo.getPhotoServerId() + ": " + error);
+                                if (image.isShown()) Toast.makeText(image.getContext(), "Не вдалося завантажити оригінал", Toast.LENGTH_SHORT).show();
+                            }
+                        });
+                    }
+                } else if (photo.getPhoto_size() == null) { // Отображение фотографии с памяти телефона
                     Log.e("FULL_PHOTO", "Фото было выполенно на телефоне и загружается с памяти");
 //                    Toast.makeText(image.getContext(), "Фото было выполенно на телефоне и загружается с памяти", Toast.LENGTH_LONG).show();
 

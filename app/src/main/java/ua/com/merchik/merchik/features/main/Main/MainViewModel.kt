@@ -539,7 +539,45 @@ abstract class MainViewModel(
 
     open fun onClickItemImage(clickedDataItemUI: DataItemUI, context: Context, index: Int) {
         dialog = DialogFullPhoto(context)
+        bindPhotoGallery(clickedDataItemUI, index)
+    }
 
+    protected fun openCatalogGallery(item: DataItemUI, context: Context, index: Int,
+                                     reportPhotos: Boolean = false, ready: (DialogFullPhoto) -> Unit) {
+        val obj = item.rawObj.firstOrNull() ?: return
+        val id = ua.com.merchik.merchik.dialogs.CatalogPhotoLoader.id(obj, reportPhotos)
+        val localOnly = reportPhotos && obj is StackPhotoDB && obj.id > 0 &&
+            ua.com.merchik.merchik.dialogs.CatalogPhotoLoader.usable(obj.photo_num)
+        if (id == null && !localOnly) {
+            android.widget.Toast.makeText(context, "Фото не призначено", android.widget.Toast.LENGTH_SHORT).show()
+            return
+        }
+        val target = DialogFullPhoto(context)
+        target.setCatalogGallery(true)
+        dialog = target
+        target.setClose { target.dismiss() }
+        target.setTextInfo("Завантажуємо фото…")
+        target.show()
+        val job = viewModelScope.launch {
+            try {
+                if (id != null && resolvePhotoDbForItem(obj, index) == null) {
+                    ua.com.merchik.merchik.dialogs.CatalogPhotoLoader.metadata(id)
+                }
+                if (dialog !== target || !target.isShowing) return@launch
+                val current = uiState.value.items.firstOrNull { it.stableId == item.stableId }
+                if (current != null && bindPhotoGallery(current, index)) ready(target)
+                else target.setTextInfo("Фото недоступне")
+            } catch (e: Exception) {
+                if (dialog === target && target.isShowing) target.setTextInfo("Не вдалося завантажити фото")
+            }
+        }
+        target.setOnDismissListener {
+            job.cancel()
+            if (dialog === target) dialog = null
+        }
+    }
+
+    private fun bindPhotoGallery(clickedDataItemUI: DataItemUI, index: Int): Boolean {
         val photoLogData = mutableListOf<StackPhotoDB>()
         var selectedIndex = -1
 
@@ -590,6 +628,7 @@ abstract class MainViewModel(
 
             dialog?.show()
         }
+        return selectedIndex >= 0
     }
 
     protected open fun resolvePhotoDbForItem(obj: Any, index: Int): StackPhotoDB? {

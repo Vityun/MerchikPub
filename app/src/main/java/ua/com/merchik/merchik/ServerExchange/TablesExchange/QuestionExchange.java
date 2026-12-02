@@ -10,6 +10,7 @@ import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 import retrofit2.Call;
@@ -18,6 +19,7 @@ import retrofit2.Response;
 import ua.com.merchik.merchik.Globals;
 import ua.com.merchik.merchik.Options.ReportConductManager;
 import ua.com.merchik.merchik.ServerExchange.QuestionAnswerAckPolicy;
+import ua.com.merchik.merchik.ServerExchange.VisitUploadSync;
 import ua.com.merchik.merchik.data.QuestionAnswerDB;
 import ua.com.merchik.merchik.data.RealmModels.SynchronizationTimetableDB;
 import ua.com.merchik.merchik.data.TestJsonUpload.StandartData;
@@ -35,6 +37,7 @@ public class QuestionExchange {
     private static long generation;
     private static boolean uploading;
     private static long retryAfter;
+    private static final List<Runnable> waiters = new ArrayList<>();
 
     public void downloadQuestionAnswer() {
         ReferenceDataExchange.questions();
@@ -47,40 +50,67 @@ public class QuestionExchange {
     }
 
     public void uploadQuestionAnswers() {
+        uploadQuestionAnswers(null);
+    }
+
+    public void uploadQuestionAnswers(Runnable afterAttempt) {
         int user = Globals.getCurrentUserId();
         AppDatabase db = SQL_DB;
         if (Looper.myLooper() != Looper.getMainLooper()) {
             MAIN.post(() -> {
-                if (user == Globals.getCurrentUserId() && db == SQL_DB) uploadQuestionAnswers();
+                if (user == Globals.getCurrentUserId() && db == SQL_DB) uploadQuestionAnswers(afterAttempt);
+                else if (afterAttempt != null) afterAttempt.run();
             });
             return;
         }
-        if (user <= 0 || db == null) return;
+        if (user <= 0 || db == null) {
+            if (afterAttempt != null) MAIN.post(afterAttempt);
+            return;
+        }
         if (sessionUser != user || sessionDb != db) {
+            wakeWaiters();
             sessionUser = user;
             sessionDb = db;
             generation++;
             uploading = false;
             retryAfter = 0;
         }
-        if (uploading || SystemClock.elapsedRealtime() < retryAfter) return;
+        if (afterAttempt != null) waiters.add(afterAttempt);
+        if (uploading) return;
+        if (SystemClock.elapsedRealtime() < retryAfter) {
+            wakeWaiters();
+            return;
+        }
         uploading = true;
         long token = ++generation;
         try {
-            List<QuestionAnswerDB> rows = db.questionAnswerDao().getPendingForUpload(
+            QuestionAnswerDB row = db.questionAnswerDao().getNextForUpload(
                     Math.max(uploadedThrough(), QuestionAnswerAckPolicy.LOCAL_ID_MIN - 1), user);
-            if (rows.isEmpty()) {
+            if (row == null) {
                 uploading = false;
+                wakeWaiters();
                 return;
             }
-            List<QuestionAnswerUpload> sent = new ArrayList<>();
-            for (QuestionAnswerDB row : rows) sent.add(QuestionAnswerUpload.fromDb(row));
+            // One append per request: an ambiguous partial batch must not replay its accepted suffix.
+            QuestionAnswerUpload answer = QuestionAnswerUpload.fromDb(row);
+            List<QuestionAnswerUpload> sent = Collections.singletonList(answer);
+            boolean downloaded = db.questionAnswerDao().hasDownloadedAnswer(QuestionAnswerAckPolicy.LOCAL_ID_MIN,
+                    user, answer.elementId, answer.objectId);
+            if (downloaded || VisitUploadSync.hasLegacyAnswerReceipt(user, answer.elementId, new Gson().toJsonTree(answer).getAsJsonObject())) {
+                SynchronizationTimetableDB table = RealmManager.getSynchronizationTimetableRowByTable("question_answer");
+                table.setVpo_app(row.getId());
+                RealmManager.setToSynchronizationTimetableDB(table);
+                Globals.writeToMLOG("INFO", "QuestionAnswerSync/existingAck", "element_id=" + answer.elementId
+                        + ", source=" + (downloaded ? "quest_data/list" : "visit_journal"));
+                continueAfterAck(user, db);
+                return;
+            }
             StandartData data = new StandartData();
             data.mod = "quest_data";
             data.act = "add_row";
             data.data = sent;
             JsonObject request = new Gson().toJsonTree(data).getAsJsonObject();
-            Globals.writeToMLOG("INFO", "uploadQuestionAnswersTest", "request: " + request);
+            Globals.writeToMLOG("INFO", "QuestionAnswerSync/send", "user=" + user + ", element_id=" + answer.elementId);
             RetrofitBuilder.getRetrofitInterface().QUESTION_ANSWER_UPLOAD(RetrofitBuilder.contentType, request)
                     .enqueue(new Callback<QuestionAnswerUploadResponse>() {
                         @Override public void onResponse(Call<QuestionAnswerUploadResponse> call,
@@ -104,7 +134,7 @@ public class QuestionExchange {
     private static void acknowledge(int user, AppDatabase db, long token,
                                     List<QuestionAnswerUpload> sent,
                                     Response<QuestionAnswerUploadResponse> response) {
-        if (!owns(user, db, token)) return;
+        if (!owns(user, db, token)) { releaseStale(token); return; }
         try {
             QuestionAnswerUploadResponse body = response.body();
             Globals.writeToMLOG("INFO", "uploadQuestionAnswersTest/onResponse",
@@ -122,23 +152,45 @@ public class QuestionExchange {
                 RealmManager.setToSynchronizationTimetableDB(table);
             }
             boolean complete = through >= Long.parseLong(sent.get(sent.size() - 1).elementId);
-            uploading = false;
-            retryAfter = complete ? 0 : SystemClock.elapsedRealtime() + RETRY_MS;
             Globals.writeToMLOG(complete ? "INFO" : "WARNING", "QuestionAnswerSync/ack",
                     "user=" + user + ", sent=" + sent.size() + ", previous=" + previous
                             + ", uploadedThrough=" + through + ", complete=" + complete);
             // The queued commands re-read the persisted acknowledgement, not the request snapshot.
-            if (through > previous) MAIN.post(ReportConductManager::flushPending);
+            if (complete) continueAfterAck(user, db);
+            else failed(user, db, token, "missing_row_ack");
         } catch (Exception e) {
             failed(user, db, token, e.toString());
         }
     }
 
     private static void failed(int user, AppDatabase db, long token, String error) {
-        if (!owns(user, db, token)) return;
+        if (!owns(user, db, token)) { releaseStale(token); return; }
         uploading = false;
         retryAfter = SystemClock.elapsedRealtime() + RETRY_MS;
+        wakeWaiters();
         Globals.writeToMLOG("ERROR", "QuestionAnswerSync/upload",
                 "user=" + user + ", error=" + error + ", keptPending=true, retryMs=" + RETRY_MS);
+    }
+
+    private static void continueAfterAck(int user, AppDatabase db) {
+        uploading = false;
+        retryAfter = 0;
+        wakeWaiters();
+        MAIN.post(() -> {
+            if (user != Globals.getCurrentUserId() || db != SQL_DB) return;
+            ReportConductManager.flushPending();
+            new QuestionExchange().uploadQuestionAnswers();
+        });
+    }
+
+    private static void wakeWaiters() {
+        for (Runnable waiter : waiters) MAIN.post(waiter);
+        waiters.clear();
+    }
+
+    private static void releaseStale(long token) {
+        if (token != generation) return;
+        uploading = false;
+        wakeWaiters();
     }
 }

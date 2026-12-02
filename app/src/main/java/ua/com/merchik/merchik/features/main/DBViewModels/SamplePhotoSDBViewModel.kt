@@ -3,6 +3,7 @@ package ua.com.merchik.merchik.features.main.DBViewModels
 import android.app.Activity
 import android.app.Application
 import android.content.Context
+import ua.com.merchik.merchik.ServerExchange.TablesExchange.ReferenceDataExchange
 import android.util.Log
 import android.widget.Toast
 import androidx.lifecycle.SavedStateHandle
@@ -61,7 +62,7 @@ class SamplePhotoSDBViewModel @Inject constructor(
     repository: MainRepository,
     nameUIRepository: NameUIRepository,
     savedStateHandle: SavedStateHandle
-) : MainViewModel(application, repository, nameUIRepository, savedStateHandle) {
+) : MainViewModel(application, repository, nameUIRepository, savedStateHandle), CatalogPhotoScreen {
 
     private val EXAMPLE_ID = "id_1c"
     private val EXAMPLE_IMG_ID = "photo_id"
@@ -212,6 +213,9 @@ class SamplePhotoSDBViewModel @Inject constructor(
         return "abbr, grp_id, ID, photo_id, photo_tp, column_name, showcaseName, showcaseId, statusShowcase, mainOption".split(",")
     }
 
+    private val catalogRows by lazy { CatalogRowsRefresh(viewModelScope, ::updateContent) }
+    override val catalogLoading get() = catalogRows.loading
+
     override suspend fun getItems(): List<DataItemUI> {
         if (isProductCapture || isProductGallery) {
             val photoType = resolvePhotoTypeId() ?: return emptyList()
@@ -219,6 +223,7 @@ class SamplePhotoSDBViewModel @Inject constructor(
             val samples = withContext(Dispatchers.IO) {
                 ProductPhotoCapture.getSamples(photoType, tradeMarkId)
             }
+            if (samples.isEmpty()) catalogRows.request("samples", ReferenceDataExchange::samplePhotos)
             return repository.toItemUIList(SamplePhotoSDB::class, samples, contextUI, 35)
         }
         val data = if (isReferenceSelection) {
@@ -228,6 +233,7 @@ class SamplePhotoSDBViewModel @Inject constructor(
                 )
             }
         } else RoomManager.SQL_DB.samplePhotoDao().getPhotoLogActive(1)
+        if (data.isEmpty()) catalogRows.request("samples", ReferenceDataExchange::samplePhotos)
         // Оновлюємо назви виключених зразків з актуального набору для відображення.
         buildWarehouseSampleFilter(data)?.let { warehouseFilter ->
             val currentFilters = filters ?: Filters()
@@ -269,11 +275,9 @@ class SamplePhotoSDBViewModel @Inject constructor(
             }
             return
         }
-        val photo = prepareSamplePhoto(sample, context, index) ?: return
-        val comment = listOfNotNull(sample.nm, sample.about)
-            .filter { it.isNotBlank() }
-            .joinToString("\n\n")
-        onClickFullImage(photo, comment, sample.id)
+        SamplePhotoPreview.showSample(context, sample) { onStarted ->
+            prepareSamplePhoto(sample, context, index)?.let { openCamera(it, sample.id, onStarted) }
+        }
     }
 
     override fun onSelectedItemsUI(itemsUI: List<DataItemUI>) {

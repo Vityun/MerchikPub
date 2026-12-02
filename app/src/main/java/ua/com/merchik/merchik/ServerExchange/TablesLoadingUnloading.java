@@ -4330,17 +4330,18 @@ id_exclude - иди товаров которые есть в приложени
 //                    .enqueue(new Callback<JsonObject>() {
 //                        @Override
 //                        public void onResponse(Call<JsonObject> call, Response<JsonObject> response) {
-//                            Log.e("!!!!!!!!","+++++++++++");
+//                            Log.e("!!!!!!!!","+++++++++++1");
+//                            Log.e("!!!!!!!!","response: " + response.body());
 //                        }
 //
 //                        @Override
 //                        public void onFailure(Call<JsonObject> call, Throwable t) {
-//                            Log.e("!!!!!!!!","+++++++++++");
+//                            Log.e("!!!!!!!!","+++++++++++1");
 //
 //                        }
 //                    });
 
-
+            Globals.writeToMLOG("INFO", "downloadPPA","convertedObject: " + convertedObject);
             Call<PPAonResponse> call = RetrofitBuilder.getRetrofitInterface().GET_TABLE_PPA(RetrofitBuilder.contentType, convertedObject);
             call.enqueue(new Callback<PPAonResponse>() {
                 @Override

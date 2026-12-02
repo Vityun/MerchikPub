@@ -47,6 +47,7 @@ public class DialogFullPhotoR {
     private TouchImageView photo;
     private ImageButton camera;
     private PhotoPreviewLoader<StackPhotoDB> photoLoader;
+    private kotlinx.coroutines.Job catalogOriginal;
     private boolean cameraPulseEnabled;
     private YoYo.YoYoString cameraPulse;
     private final Runnable cameraPulseTask = new Runnable() {
@@ -119,7 +120,7 @@ public class DialogFullPhotoR {
         });
         dialog.setOnDismissListener(ignored -> {
             stopCameraPulse();
-            if (photoLoader != null) photoLoader.close();
+            closePhotoRequest();
         });
 
         // Pika
@@ -266,15 +267,42 @@ public class DialogFullPhotoR {
     }
 
     public void setPhotoWithDownload(StackPhotoDB preview, String serverId) {
+        setPhotoWithDownload(preview, serverId, false);
+    }
+
+    public void setCatalogPhotoWithDownload(StackPhotoDB preview, String serverId) {
+        setPhotoWithDownload(preview, serverId, true);
+    }
+
+    private void closePhotoRequest() {
         if (photoLoader != null) photoLoader.close();
+        if (catalogOriginal != null) catalogOriginal.cancel(null);
+        catalogOriginal = null;
+    }
+
+    private void setPhotoWithDownload(StackPhotoDB preview, String serverId, boolean catalog) {
+        closePhotoRequest();
         View status = dialog.findViewById(R.id.photoLoadStatus);
         View progress = dialog.findViewById(R.id.photoLoadProgress);
         TextView message = dialog.findViewById(R.id.photoLoadMessage);
         Button retry = dialog.findViewById(R.id.photoLoadRetry);
         photoLoader = new PhotoPreviewLoader<>(new PhotoPreviewLoader.Source<StackPhotoDB>() {
-            @Override public boolean isReady(StackPhotoDB value) { return hasOriginal(value); }
+            @Override public boolean isReady(StackPhotoDB value) {
+                return catalog ? CatalogPhotoLoader.INSTANCE.canDisplay(value, true) : hasOriginal(value);
+            }
 
             @Override public void download(StackPhotoDB value, PhotoPreviewLoader.Callback<StackPhotoDB> callback) {
+                if (catalog) {
+                    if (serverId == null || !serverId.matches("[1-9][0-9]*")) {
+                        callback.onFailure("No catalog photo ID");
+                        return;
+                    }
+                    catalogOriginal = CatalogPhotoLoader.INSTANCE.original(serverId, new Clicks.clickObjectAndStatus<StackPhotoDB>() {
+                        @Override public void onSuccess(StackPhotoDB data) { callback.onSuccess(data); }
+                        @Override public void onFailure(String error) { callback.onFailure(error); }
+                    });
+                    return;
+                }
                 if (value != null && PhotoUrlUtils.isSafeDownloadUrl(value.getPhotoServerURL())) {
                     downloadOriginal(value, callback);
                     return;
@@ -299,7 +327,7 @@ public class DialogFullPhotoR {
         }, new PhotoPreviewLoader.Listener<StackPhotoDB>() {
             @Override public void showPhoto(StackPhotoDB value) {
                 if (localFile(value) != null) renderPhoto(value, hasOriginal(value));
-                setComment(value.getComment());
+                if (!catalog) setComment(value.getComment());
             }
 
             @Override public void setLoading(boolean loading) {

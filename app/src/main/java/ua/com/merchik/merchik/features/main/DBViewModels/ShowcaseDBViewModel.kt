@@ -4,6 +4,8 @@ import MessageDialogData
 import android.app.Activity
 import android.app.Application
 import android.content.Context
+import androidx.lifecycle.viewModelScope
+import ua.com.merchik.merchik.ServerExchange.TablesExchange.CatalogDataExchange
 import android.graphics.BitmapFactory
 import android.os.Build
 import android.os.Environment
@@ -70,7 +72,7 @@ class ShowcaseDBViewModel @Inject constructor(
     repository: MainRepository,
     nameUIRepository: NameUIRepository,
     savedStateHandle: SavedStateHandle
-) : MainViewModel(application, repository, nameUIRepository, savedStateHandle) {
+) : MainViewModel(application, repository, nameUIRepository, savedStateHandle), CatalogPhotoScreen {
 
     private var contextForPhotoAction: WeakReference<Context>? = null
     private val loggedShowcaseDiagnostics = mutableSetOf<String>()
@@ -445,16 +447,12 @@ class ShowcaseDBViewModel @Inject constructor(
     }
 
     override fun onClickItemImage(clickedDataItemUI: DataItemUI, context: Context, index: Int) {
-        val photo = clickedDataItemUI.rawAs<StackPhotoDB>()
-        if (photo == null || resolvePhotoDbForItem(photo, index) == null) {
-            Toast.makeText(context, "Фото вітрини ще не завантажено.", Toast.LENGTH_LONG).show()
-            return
+        openCatalogGallery(clickedDataItemUI, context, index) { photoDialog ->
+            if (isPhotoCapture) configureShowcaseGallery(photoDialog, context)
         }
+    }
 
-        super.onClickItemImage(clickedDataItemUI, context, index)
-        if (!isPhotoCapture) return
-
-        val photoDialog = dialog ?: return
+    private fun configureShowcaseGallery(photoDialog: ua.com.merchik.merchik.dialogs.DialogFullPhoto, context: Context) {
         photoDialog.setClose {
             photoDialog.dismiss()
             if (dialog === photoDialog) dialog = null
@@ -1073,6 +1071,9 @@ class ShowcaseDBViewModel @Inject constructor(
         }.getOrDefault(0)
     }
 
+    private val catalogRows by lazy { CatalogRowsRefresh(viewModelScope, ::updateContent) }
+    override val catalogLoading get() = catalogRows.loading
+
     private fun getShowcaseDataList(wpDataDB: WpDataDB, stage: String): List<ShowcaseSDB> =
         getShowcaseDataList(PhotoReferenceContext.fromVisit(wpDataDB), stage)
 
@@ -1117,6 +1118,12 @@ class ShowcaseDBViewModel @Inject constructor(
                 )
             }
         }.onSuccess { showcases ->
+            if (showcases.isEmpty() || showcases.any { (it.photoId ?: 0) <= 0 }) {
+                catalogRows.request("showcases/$clientId/${reference.addressId}", { callback ->
+                    val visit = WpDataDB().apply { client_id = clientId; addr_id = reference.addressId }
+                    CatalogDataExchange.showcases(listOf(visit), callback)
+                })
+            }
             if (showcases.isEmpty()) {
                 logShowcaseDiagnosticOnce(
                     key = "${stage}_empty_showcases_${reference.codeDad2}_${clientId}_${reference.addressId}",

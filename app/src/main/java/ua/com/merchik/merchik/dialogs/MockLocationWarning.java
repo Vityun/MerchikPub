@@ -42,7 +42,7 @@ public final class MockLocationWarning {
             MessageDialogBuilder dialog = new MessageDialogBuilder(activity)
                     .setTitle("Фіктивне місцеположення")
                     .setStatus(DialogStatus.ERROR)
-                    .setMessage("У вас увімкнено фіктивне місцеположення. Вимкніть його, інакше інформацію буде передано керівництву.</b></b>"
+                    .setMessage("У вас увімкнено фіктивне місцеположення. Вимкніть його, інакше інформацію буде передано керівництву. </b></b>"
                             + MockLocationGuard.MESSAGE + "</b></b>" + MockLocationGuard.INSTRUCTIONS)
                     .setShowCloseButton(true)
                     .setOnConfirmAction("Виправити", () -> {

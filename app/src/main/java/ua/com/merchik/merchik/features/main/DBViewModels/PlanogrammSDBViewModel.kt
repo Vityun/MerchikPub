@@ -3,6 +3,12 @@ package ua.com.merchik.merchik.features.main.DBViewModels
 import android.app.Activity
 import android.app.Application
 import android.content.Context
+import androidx.lifecycle.viewModelScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.launch
+import ua.com.merchik.merchik.database.room.RoomManager
+import ua.com.merchik.merchik.ServerExchange.TablesExchange.CatalogDataExchange
 import android.widget.Toast
 import androidx.lifecycle.SavedStateHandle
 import com.google.gson.JsonObject
@@ -60,7 +66,7 @@ class PlanogrammSDBViewModel @Inject constructor(
     repository: MainRepository,
     nameUIRepository: NameUIRepository,
     savedStateHandle: SavedStateHandle
-) : MainViewModel(application, repository, nameUIRepository, savedStateHandle) {
+) : MainViewModel(application, repository, nameUIRepository, savedStateHandle), CatalogPhotoScreen {
 
     private val isPhotoCapture: Boolean
         get() = contextUI == ContextUI.PLANOGRAM_MAKE_PHOTO
@@ -68,6 +74,8 @@ class PlanogrammSDBViewModel @Inject constructor(
     private var menuContext: WeakReference<Context>? = null
     private val previewPlanograms = IdentityHashMap<StackPhotoDB, Int>()
     private var selectionContext: PlanogramPhotoSelection? = null
+    private var waitingAddress: Int? = null
+    private var addressJob: Job? = null
 
     override val table: KClass<out DataObjectUI>
         get() = PlanogrammSDB::class
@@ -95,6 +103,18 @@ class PlanogrammSDBViewModel @Inject constructor(
 
         try {
             val reference = currentReferenceContext()
+            val addresses = RoomManager.SQL_DB.addressDao()
+            if (addresses.getById(reference.addressId) == null) {
+                if (waitingAddress != reference.addressId || addressJob?.isActive != true) {
+                    addressJob?.cancel()
+                    waitingAddress = reference.addressId
+                    addressJob = viewModelScope.launch {
+                        addresses.observeExists(reference.addressId).first { it }
+                        updateContent()
+                    }
+                }
+                return
+            }
             val selection = PlanogramPhotoSelection.forContext(reference, captureData().text("showcaseId"))
             val now = System.currentTimeMillis() / 1000
             val date = selection.date
@@ -123,8 +143,13 @@ class PlanogrammSDBViewModel @Inject constructor(
         }
     }
 
+    private val catalogRows by lazy { CatalogRowsRefresh(viewModelScope, ::updateContent) }
+    override val catalogLoading get() = catalogRows.loading
+
     override suspend fun getItems(): List<DataItemUI> {
-        if (!isPhotoCapture) return repository.getAllRoom(table, contextUI, null)
+        if (!isPhotoCapture) return repository.getAllRoom(table, contextUI, null).also {
+            if (it.isEmpty()) catalogRows.request("plans", CatalogDataExchange::planograms)
+        }
 
         return try {
             val selection = selectionContext ?: run {
@@ -135,6 +160,11 @@ class PlanogrammSDBViewModel @Inject constructor(
             val photoType = captureData().text("photoType").toInt()
             // Keep the old selector's client/address/network and current-date restrictions.
             val plans = selection.getPlans()
+            if (plans.isEmpty() || plans.any { (it.planogrammPhotoId ?: 0) <= 0 }) {
+                catalogRows.request("plans/${reference.clientId}/${reference.addressId}",
+                    CatalogDataExchange::planograms, CatalogDataExchange::addresses, CatalogDataExchange::groups,
+                    CatalogDataExchange::images, CatalogDataExchange::types)
+            }
             val counts = StackPhotoRealm.getPhotosByDAD2(reference.codeDad2, photoType)
                 .groupingBy { it.planogram_id?.toIntOrNull() }.eachCount()
             val rows = plans.map { it.toPlanogramItem(counts[it.id] ?: 0) }
@@ -219,12 +249,12 @@ class PlanogrammSDBViewModel @Inject constructor(
             }
         } else null
         previewPlanograms.clear()
-        if (resolvePhotoDbForItem(plan, index) == null) {
-            Toast.makeText(context, "Фото планограми ще не завантажено.", Toast.LENGTH_LONG).show()
-            return
+        openCatalogGallery(clickedDataItemUI, context, index) { photoDialog ->
+            configurePlanGallery(photoDialog, visit, context)
         }
-        super.onClickItemImage(clickedDataItemUI, context, index)
-        val photoDialog = dialog ?: return
+    }
+
+    private fun configurePlanGallery(photoDialog: DialogFullPhoto, visit: WpDataDB?, context: Context) {
         visit?.let { photoDialog.setWpDataDB(it) }
         photoDialog.setRatingType(DialogFullPhoto.RatingType.PLANOGRAM)
         photoDialog.setRating()

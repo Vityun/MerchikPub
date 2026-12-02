@@ -121,10 +121,9 @@ class QuestionAnswerSDBViewModel @Inject constructor(
                 OptionControlQuestionAnswer.THEME_NO_COMPLAINTS  // 600
             )
 
-            val data  = RoomManager.SQL_DB.questionAnswerDao().getComplaintsByUserAndPeriod(
+            val data  = RoomManager.SQL_DB.questionAnswerDao().getComplaintsForReport(
                 Globals.userId.toLong(),
-                wpDataDB.dt.time / 1000 - 30 * 24L * 60L * 60L,
-                wpDataDB.dt.time / 1000 + 3 * 24L * 60L * 60L,
+                visitDateSeconds,
                 themeIds
             )
 

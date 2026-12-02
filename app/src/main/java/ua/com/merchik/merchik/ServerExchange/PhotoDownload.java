@@ -942,6 +942,13 @@ public class PhotoDownload {
      */
     public void downloadPhoto(boolean photoSize, StackPhotoDB dbRow, String
             folderName, downloadPhotoInterface downloadPhotoInterface) {
+        downloadPhoto(photoSize, dbRow, folderName, Runnable::run, downloadPhotoInterface);
+    }
+
+    public void downloadPhoto(boolean photoSize, StackPhotoDB dbRow, String folderName,
+                              java.util.concurrent.Executor fileExecutor, downloadPhotoInterface downloadPhotoInterface) {
+        final String serverId = dbRow.getPhotoServerId();
+        final int user = Globals.getCurrentUserId();
         String size;   // Думаю это стоит на енумчик зменить
 
         if (photoSize) {
@@ -971,19 +978,31 @@ public class PhotoDownload {
                     downloadPhotoInterface.onFailure("Photo HTTP " + response.code() + ": empty or unsuccessful response");
                     return;
                 }
+                fileExecutor.execute(() -> {
+                    final String path;
+                    try (ResponseBody body = response.body()) {
+                        Bitmap bmp = BitmapFactory.decodeStream(body.byteStream());
+                        if (bmp == null) throw new IllegalStateException("Response is not an image");
+                        try {
+                            path = Globals.savePhotoToPhoneMemory(folderName, serverId + "_" + size, bmp);
+                        } finally {
+                            if (!bmp.isRecycled()) bmp.recycle();
+                        }
+                        if (path == null || !new File(path).isFile() || new File(path).length() == 0) {
+                            throw new IllegalStateException("Cannot save downloaded photo");
+                        }
+                    } catch (Exception | OutOfMemoryError error) {
+                        onPhotoMain(() -> downloadPhotoInterface.onFailure(error.toString()));
+                        return;
+                    }
+                    onPhotoMain(() -> finish(path));
+                });
+            }
+
+            private void finish(String path) {
                 StackPhotoDB loaded;
-                try (ResponseBody body = response.body()) {
-                    Bitmap bmp = BitmapFactory.decodeStream(body.byteStream());
-                    if (bmp == null) throw new IllegalStateException("Response is not an image");
-                    String path;
-                    try {
-                        path = Globals.savePhotoToPhoneMemory(folderName, dbRow.getPhotoServerId() + "_" + size, bmp);
-                    } finally {
-                        if (!bmp.isRecycled()) bmp.recycle();
-                    }
-                    if (path == null || !new File(path).isFile() || new File(path).length() == 0) {
-                        throw new IllegalStateException("Cannot save downloaded photo");
-                    }
+                try {
+                    if (user != Globals.getCurrentUserId()) throw new IllegalStateException("Photo account changed");
                     RealmManager.INSTANCE.executeTransaction(realm -> {
                         StackPhotoDB current = realm.where(StackPhotoDB.class).equalTo("id", dbRow.getId()).findFirst();
                         if (!StackPhotoSyncPolicy.samePhoto(current, dbRow)) {
@@ -1011,6 +1030,10 @@ public class PhotoDownload {
         });
     }
 
+    private static void onPhotoMain(Runnable action) {
+        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) action.run();
+        else new android.os.Handler(android.os.Looper.getMainLooper()).post(action);
+    }
 
     /**
      * 27.07.2021

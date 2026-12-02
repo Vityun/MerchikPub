@@ -9,6 +9,7 @@ import androidx.room.Transaction;
 
 import java.util.List;
 
+import ua.com.merchik.merchik.data.ComplaintReportPeriod;
 import ua.com.merchik.merchik.data.QuestionAnswerDB;
 
 @Dao
@@ -42,7 +43,7 @@ public abstract class QuestionAnswerDao {
             "SELECT * FROM question_answers " +
                     "WHERE user_id = :userId " +
                     "AND dt >= :dateFrom " +
-                    "AND dt <= :dateTo " +
+                    "AND dt < :endExclusive " +
                     "AND (" +
                     "   id_quest IN (:themeIds) " +
                     "   OR id_quest_com IN (:themeIds)" +
@@ -52,9 +53,14 @@ public abstract class QuestionAnswerDao {
     public abstract List<QuestionAnswerDB> getComplaintsByUserAndPeriod(
             long userId,
             long dateFrom,
-            long dateTo,
+            long endExclusive,
             List<Integer> themeIds
     );
+
+    public List<QuestionAnswerDB> getComplaintsForReport(long userId, long documentSec, List<Integer> themeIds) {
+        ComplaintReportPeriod period = new ComplaintReportPeriod(documentSec);
+        return getComplaintsByUserAndPeriod(userId, period.startSec(), period.endExclusiveSec(), themeIds);
+    }
 
     @Transaction
     public void replaceAll(List<QuestionAnswerDB> list) {
@@ -70,6 +76,15 @@ public abstract class QuestionAnswerDao {
 
     @Query("SELECT * FROM question_answers WHERE ID > :minId AND user_id = :userId ORDER BY ID ASC")
     public abstract List<QuestionAnswerDB> getPendingForUpload(long minId, long userId);
+
+    @Query("SELECT * FROM question_answers WHERE ID > :minId AND user_id = :userId ORDER BY ID ASC LIMIT 1")
+    public abstract QuestionAnswerDB getNextForUpload(long minId, long userId);
+
+    static final String HAS_DOWNLOADED_ANSWER = "SELECT EXISTS(SELECT 1 FROM question_answers WHERE ID > 0 AND ID < :localIdMin " +
+            "AND user_id = :userId AND element_id = :elementId AND ifnull(object_id, '') = ifnull(:objectId, ''))";
+
+    @Query(HAS_DOWNLOADED_ANSWER)
+    public abstract boolean hasDownloadedAnswer(long localIdMin, long userId, String elementId, String objectId);
 
 
     @Query(

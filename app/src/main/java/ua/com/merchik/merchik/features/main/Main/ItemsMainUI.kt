@@ -63,7 +63,6 @@ import ua.com.merchik.merchik.dataLayer.model.SettingsItemUI
 import ua.com.merchik.merchik.dataLayer.model.TextField
 import ua.com.merchik.merchik.features.main.DBViewModels.AchievementsSDBViewModel
 import ua.com.merchik.merchik.features.main.DBViewModels.DynamicAchievementSDBViewModel
-import ua.com.merchik.merchik.features.main.DBViewModels.StackPhotoDBViewModel
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
 import java.util.Locale
@@ -1516,11 +1515,6 @@ private fun rememberPhotoLoadingIds(viewModel: MainViewModel): Set<String> {
             loadingIds
         }
 
-        is StackPhotoDBViewModel -> {
-            val loadingIds by viewModel.stackPhotoLoadingIds.collectAsState()
-            loadingIds
-        }
-
         else -> emptySet()
     }
 }
@@ -1532,7 +1526,6 @@ private fun MainViewModel.getLoadingImageIndexes(
     return when (this) {
         is AchievementsSDBViewModel -> getLoadingImageIndexes(item, loadingPhotoIds)
         is DynamicAchievementSDBViewModel -> getLoadingImageIndexes(item, loadingPhotoIds)
-        is StackPhotoDBViewModel -> getLoadingImageIndexes(item, loadingPhotoIds)
         else -> emptySet()
     }
 }

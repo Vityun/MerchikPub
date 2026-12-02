@@ -131,10 +131,14 @@ final class VisitUploadRows {
                     + ":" + VisitUploadBatch.string(queued.data, "element_id"));
             if (latest != null) add(result, AR, latest.getId(), mark(latest));
         }
+        SynchronizationTimetableDB answers = RealmManager.getSynchronizationTimetableRowByTable("question_answer");
+        long uploadedThrough = answers == null ? 0 : QuestionAnswerAckPolicy.uploadedThrough(answers.getVpi_app(), answers.getVpo_app());
+        batch.reconcileAnswers(uploadedThrough);
         for (QuestionAnswerDB row : SQL_DB.questionAnswerDao().getPendingForUpload(
-                Math.max(answerCursor(), QuestionAnswerAckPolicy.LOCAL_ID_MIN - 1),
-                Globals.getCurrentUserId())) {
-            add(result, ANSWER, row.getId(), object(QuestionAnswerUpload.fromDb(row)));
+                Math.max(uploadedThrough, QuestionAnswerAckPolicy.LOCAL_ID_MIN - 1), batch.userId)) {
+            if (batch.needsAnswer(row.getObjectId())) {
+                add(result, ANSWER, row.getId(), object(QuestionAnswerUpload.fromDb(row)));
+            }
         }
         for (WPDataAdditional row : SQL_DB.wpDataAdditionalDao().getByCodeDad2Sync(dad2)) {
             if (row.uploadStatus == 1 || batch.tracks(PLAN_BUDGET, row.ID)) add(result, PLAN_BUDGET, row.ID,
@@ -375,7 +379,7 @@ final class VisitUploadRows {
                 });
                 break;
             case ANSWER:
-                // Per-row ACK stays in this journal; never advance the global cursor over other rows.
+                // Receipt from an older visit journal; QuestionExchange owns the upload checkpoint.
                 break;
             default:
                 SQL_DB.runInTransaction(() -> acknowledgeRoom(sent, ack, now));
@@ -478,25 +482,4 @@ final class VisitUploadRows {
         }
     }
 
-    static void acknowledgeAnswers(VisitUploadBatch batch) {
-        SynchronizationTimetableDB table = RealmManager.getSynchronizationTimetableRowByTable("question_answer");
-        if (table == null) return; // Per-row acknowledgements are already durable in this journal.
-        long previous = answerCursor();
-        long through = previous;
-        for (QuestionAnswerDB answer : SQL_DB.questionAnswerDao().getPendingForUpload(
-                Math.max(previous, QuestionAnswerAckPolicy.LOCAL_ID_MIN - 1), batch.userId)) {
-            VisitUploadBatch.Row row = batch.rows.get(ANSWER + ":" + answer.getId());
-            if (row == null || row.acknowledgement == null || !row.data.equals(object(QuestionAnswerUpload.fromDb(answer)))) break;
-            through = answer.getId();
-        }
-        if (through > previous) {
-            table.setVpo_app(through);
-            RealmManager.setToSynchronizationTimetableDB(table);
-        }
-    }
-
-    private static long answerCursor() {
-        SynchronizationTimetableDB table = RealmManager.getSynchronizationTimetableRowByTable("question_answer");
-        return table == null ? 0 : QuestionAnswerAckPolicy.uploadedThrough(table.getVpi_app(), table.getVpo_app());
-    }
 }
