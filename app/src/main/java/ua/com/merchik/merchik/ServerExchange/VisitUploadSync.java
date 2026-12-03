@@ -1,5 +1,7 @@
 package ua.com.merchik.merchik.ServerExchange;
 
+import ua.com.merchik.merchik.Utils.RpFaceAudit;
+
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Handler;
@@ -333,6 +335,7 @@ public final class VisitUploadSync {
                     }
                 }
                 Call<JsonObject> call;
+                JsonObject request = null;
                 if (kind == VisitUploadBatch.Kind.LOCATION) {
                     HashMap<String, String> map = new HashMap<>();
                     for (VisitUploadBatch.Row row : sent) {
@@ -350,7 +353,8 @@ public final class VisitUploadSync {
                     }
                     call = RetrofitBuilder.getRetrofitInterface().LOG("log", "save", logs);
                 } else {
-                    call = RetrofitBuilder.getRetrofitInterface().TEST_JSON_UPLOAD(RetrofitBuilder.contentType, VisitUploadBatch.request(sent));
+                    request = VisitUploadBatch.request(sent);
+                    call = RetrofitBuilder.getRetrofitInterface().TEST_JSON_UPLOAD(RetrofitBuilder.contentType, request);
                 }
                 log("SEND " + kind + ", rows=" + sent.size());
                 if (kind == VisitUploadBatch.Kind.TAR_COMMENT) {
@@ -389,6 +393,7 @@ public final class VisitUploadSync {
                         defer(kind, "transport_" + error.getClass().getSimpleName());
                     }
                 });
+                if (kind == VisitUploadBatch.Kind.RP) RpFaceAudit.upload(request, "visit");
             } catch (Exception error) { fail("send_" + error.getClass().getSimpleName()); }
         }
 

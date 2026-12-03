@@ -1,6 +1,7 @@
 package ua.com.merchik.merchik.features.main.DBViewModels
 
 import ua.com.merchik.merchik.Utils.FaceValue
+import ua.com.merchik.merchik.Utils.RpFaceAudit
 
 import MessageDialogData
 import android.app.Activity
@@ -638,7 +639,8 @@ class TovarDBViewModel @Inject constructor(
         itemId: Long,
         row: ProductCodeEditorRowUi,
         newValue: String,
-        newValue2: String?
+        newValue2: String?,
+        source: RpFaceAudit.Source
     ): Boolean {
         return try {
             val tovar = findTovarByStableId(itemId) ?: return false
@@ -656,7 +658,8 @@ class TovarDBViewModel @Inject constructor(
                 data2 = newValue2 ?: row.value2,
                 tovarId = tovar.getiD(),
                 wpDataDB = wpDataDB,
-                edits = edits
+                edits = edits,
+                source = source
             )
 
             if (!saved) {
@@ -3474,7 +3477,8 @@ class TovarDBViewModel @Inject constructor(
         data2: String?,
         tovarId: String,
         wpDataDB: WpDataDB,
-        edits: ProductEdits?
+        edits: ProductEdits?,
+        source: RpFaceAudit.Source = RpFaceAudit.Source.MANUAL
     ): Boolean {
         val optionName = tpl.getOptionControlName()
 
@@ -3527,7 +3531,7 @@ class TovarDBViewModel @Inject constructor(
                 if (result.isError) {
                     return false
                 }
-                saved = ReportPrepareRealm.updateFields(snapshot) { table ->
+                saved = ReportPrepareRealm.updateFaceFields(snapshot, source) { table ->
                     table.setFace(FaceValue.input(data))
                     table.uploadStatus = 1
                     table.setDtChange(System.currentTimeMillis() / 1000)

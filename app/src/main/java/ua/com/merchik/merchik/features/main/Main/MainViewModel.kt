@@ -44,6 +44,7 @@ import ua.com.merchik.merchik.Activities.WorkPlanActivity.feature.helpers.Scroll
 import ua.com.merchik.merchik.Clock
 import ua.com.merchik.merchik.Globals
 import ua.com.merchik.merchik.Utils.FaceValue
+import ua.com.merchik.merchik.Utils.RpFaceAudit
 import ua.com.merchik.merchik.Activities.DetailedReportActivity.tovarHelpers.FaceSaveGuard
 import ua.com.merchik.merchik.Globals.APP_OFFSET_DISTANCE_METERS
 import ua.com.merchik.merchik.Globals.APP_OFFSET_SIZE_FONTS
@@ -424,7 +425,8 @@ abstract class MainViewModel(
         itemId: Long,
         row: ProductCodeEditorRowUi,
         newValue: String,
-        newValue2: String? = null
+        newValue2: String? = null,
+        source: RpFaceAudit.Source = RpFaceAudit.Source.MANUAL
     ): Boolean = false
 
 
@@ -890,7 +892,8 @@ abstract class MainViewModel(
             itemId = itemId,
             rowId = rowId,
             newValue = next,
-            newValue2 = row.value2
+            newValue2 = row.value2,
+            source = RpFaceAudit.Source.PLUS
         )
     }
 
@@ -902,7 +905,8 @@ abstract class MainViewModel(
             itemId = itemId,
             rowId = rowId,
             newValue = next,
-            newValue2 = row.value2
+            newValue2 = row.value2,
+            source = RpFaceAudit.Source.MINUS
         )
     }
 
@@ -993,7 +997,8 @@ abstract class MainViewModel(
         itemId: Long,
         rowId: String,
         newValue: String,
-        newValue2: String? = null
+        newValue2: String? = null,
+        source: RpFaceAudit.Source = RpFaceAudit.Source.MANUAL
     ) {
         val row = findEditorRow(itemId, rowId) ?: return
 
@@ -1003,7 +1008,8 @@ abstract class MainViewModel(
             itemId = itemId,
             row = row,
             newValue = newValue,
-            newValue2 = finalValue2
+            newValue2 = finalValue2,
+            source = source
         )
 
         if (!persisted) return

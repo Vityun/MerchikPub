@@ -19,6 +19,7 @@ import static org.junit.Assert.*;
 public class ReportPrepareCountJsonTest {
     static Gson gson() {
         return new GsonBuilder()
+                .registerTypeAdapterFactory(new RpDownloadFaceCapture())
                 .registerTypeAdapter(String.class, new CleanStringAdapter())
                 .registerTypeAdapter(int.class, new FlexibleIntegerTypeAdapter(0))
                 .registerTypeAdapter(Integer.class, new FlexibleIntegerTypeAdapter(null))

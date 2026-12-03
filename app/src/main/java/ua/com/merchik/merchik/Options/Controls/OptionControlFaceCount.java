@@ -1,6 +1,7 @@
 package ua.com.merchik.merchik.Options.Controls;
 
 import ua.com.merchik.merchik.Utils.FaceValue;
+import ua.com.merchik.merchik.Utils.RpFaceAudit;
 import ua.com.merchik.merchik.Utils.TrustedTime;
 
 import static ua.com.merchik.merchik.database.room.RoomManager.SQL_DB;
@@ -234,7 +235,7 @@ public class OptionControlFaceCount<T> extends OptionControl {
             ReportPrepareDB latest = RealmManager.getTovarReportPrepare(String.valueOf(dad2), productId);
             WpDataDB visit = WpDataRealm.getWpDataRowByDad2Id(dad2);
             if (FaceSaveGuard.canSaveFace(editorContext, visit, latest, rawValue).isError()) return;
-            boolean saved = ReportPrepareRealm.updateFields(latest, row -> {
+            boolean saved = ReportPrepareRealm.updateFaceFields(latest, RpFaceAudit.Source.MANUAL, row -> {
                 row.setFace(value);
                 row.setUploadStatus(1);
                 row.setDtChange(System.currentTimeMillis() / 1000);

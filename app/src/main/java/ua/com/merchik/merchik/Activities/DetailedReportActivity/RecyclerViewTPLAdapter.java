@@ -1,6 +1,7 @@
 package ua.com.merchik.merchik.Activities.DetailedReportActivity;
 
 import ua.com.merchik.merchik.Utils.FaceValue;
+import ua.com.merchik.merchik.Utils.RpFaceAudit;
 import ua.com.merchik.merchik.Activities.DetailedReportActivity.tovarHelpers.FaceSaveGuard;
 
 import static ua.com.merchik.merchik.Globals.OptionControlName.AKCIYA_ID;
@@ -80,7 +81,11 @@ public class RecyclerViewTPLAdapter extends RecyclerView.Adapter<RecyclerView.Vi
     private Clicks.clickVoid clickAR;
 
     public interface ClickTPL {
-        void getData(TovarOptions tpl, String data, String data2);
+        void getData(TovarOptions tpl, String data, String data2, RpFaceAudit.Source source);
+
+        default void getData(TovarOptions tpl, String data, String data2) {
+            getData(tpl, data, data2, RpFaceAudit.Source.MANUAL);
+        }
     }
 
     public RecyclerViewTPLAdapter(List<TovarOptions> requiredOptionsTPL, ReportPrepareDB data, ClickTPL click) {
@@ -192,6 +197,16 @@ public class RecyclerViewTPLAdapter extends RecyclerView.Adapter<RecyclerView.Vi
         private TextWatcher valueWatcher;
         private boolean updatingDisplay;
         private String rawPriceValue;
+        private RpFaceAudit.Source faceSource = RpFaceAudit.Source.MANUAL;
+
+        private void stepFace(int delta, RpFaceAudit.Source source) {
+            faceSource = source;
+            try {
+                editText.setText(FaceValue.step(editText.getText().toString(), delta));
+            } finally {
+                faceSource = RpFaceAudit.Source.MANUAL;
+            }
+        }
 
         public ViewHolder(@NonNull View itemView) {
             super(itemView);
@@ -249,7 +264,7 @@ public class RecyclerViewTPLAdapter extends RecyclerView.Adapter<RecyclerView.Vi
                         }
                         editText.setError(null);
                     }
-                    click.getData(item, savedValue, null);
+                    click.getData(item, savedValue, null, faceSource);
                     if (item.getOptionControlName().equals(Globals.OptionControlName.FACE) ||
                             item.getOptionControlName().equals(Globals.OptionControlName.UP) && !editText.getText().toString().equals("")) {
 
@@ -309,7 +324,7 @@ public class RecyclerViewTPLAdapter extends RecyclerView.Adapter<RecyclerView.Vi
                 subtraction.setOnClickListener(view -> {
                     try {
                         if (face) {
-                            editText.setText(FaceValue.step(editText.getText().toString(), -1));
+                            stepFace(-1, RpFaceAudit.Source.MINUS);
                             return;
                         }
                         int data = Integer.parseInt(editText.getText().toString());
@@ -322,7 +337,7 @@ public class RecyclerViewTPLAdapter extends RecyclerView.Adapter<RecyclerView.Vi
                 additions.setOnClickListener(view -> {
                     try {
                         if (face) {
-                            editText.setText(FaceValue.step(editText.getText().toString(), 1));
+                            stepFace(1, RpFaceAudit.Source.PLUS);
                             return;
                         }
                         if (!editText.getText().toString().equals("")) {

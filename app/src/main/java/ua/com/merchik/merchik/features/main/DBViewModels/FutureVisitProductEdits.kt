@@ -1,6 +1,7 @@
 package ua.com.merchik.merchik.features.main.DBViewModels
 
 import io.realm.Realm
+import ua.com.merchik.merchik.Utils.RpFaceAudit
 import ua.com.merchik.merchik.Globals.OptionControlName
 import ua.com.merchik.merchik.ServerExchange.ReportPrepareSync
 import ua.com.merchik.merchik.data.RealmModels.ReportPrepareDB
@@ -103,6 +104,7 @@ internal object FutureVisitProductEdits {
     fun apply(sourceDad2: Long, edits: ProductEdits, offered: List<ProductEditTarget>) {
         val approved = offered.associateBy { it.dad2 }
         val changed = mutableListOf<Long>()
+        val faceEvents = mutableListOf<String>()
         RealmManager.INSTANCE.executeTransaction { realm ->
             // A visit may have started or its product list changed while the dialog was open.
             val now = System.currentTimeMillis() / 1000
@@ -113,7 +115,10 @@ internal object FutureVisitProductEdits {
                 if (products.isEmpty()) continue
                 val rows = realm.where(ReportPrepareDB::class.java).equalTo("codeDad2", target.dad2.toString())
                     .`in`("tovarId", products.toTypedArray()).findAll()
-                for (row in rows) if (edits.applyTo(row)) {
+                for (row in rows) {
+                    val oldFace = row.getFace()
+                    if (!edits.applyTo(row)) continue
+                    RpFaceAudit.change(row, oldFace, RpFaceAudit.Source.TRANSFER, sourceDad2)?.let(faceEvents::add)
                     row.setUploadStatus(1)
                     row.setDtChange(now)
                     changed.add(row.getID())
@@ -121,5 +126,6 @@ internal object FutureVisitProductEdits {
             }
         }
         changed.forEach { ReportPrepareSync.localEdit(it) }
+        faceEvents.forEach(RpFaceAudit::write)
     }
 }

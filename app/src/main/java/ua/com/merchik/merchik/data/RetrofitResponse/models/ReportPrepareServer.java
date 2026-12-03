@@ -4,6 +4,8 @@ import com.google.gson.annotations.Expose;
 import com.google.gson.annotations.SerializedName;
 
 import java.util.List;
+import java.util.Collections;
+import java.util.Map;
 
 import ua.com.merchik.merchik.data.RealmModels.ReportPrepareDB;
 
@@ -18,6 +20,16 @@ public class ReportPrepareServer {
     @SerializedName("list")
     @Expose
     private List<ReportPrepareDB> list = null;
+
+    private transient Map<Integer, String> rawFaceCandidates = Collections.emptyMap();
+
+    public Map<Integer, String> getRawFaceCandidates() {
+        return rawFaceCandidates;
+    }
+
+    public void setRawFaceCandidates(Map<Integer, String> candidates) {
+        rawFaceCandidates = candidates;
+    }
 
     public Boolean getState() {
         return state;

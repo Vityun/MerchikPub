@@ -12,6 +12,8 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 
+import ua.com.merchik.merchik.Utils.FaceValue;
+
 /** Field-only adapter: do not register globally for String or Integer. */
 public final class RoundedCountAdapterFactory implements TypeAdapterFactory {
     @Override
@@ -46,6 +48,7 @@ public final class RoundedCountAdapterFactory implements TypeAdapterFactory {
                 }
                 try {
                     int rounded = round(value);
+                    if (string && rounded >= FaceValue.MAX_INPUT) RpDownloadFaceCapture.observe(in, raw);
                     return string ? (T) Integer.toString(rounded) : (T) Integer.valueOf(rounded);
                 } catch (NumberFormatException | ArithmeticException e) {
                     throw new IOException("Invalid count at " + in.getPath() + ": " + raw, e);

@@ -1,6 +1,7 @@
 package ua.com.merchik.merchik.Activities.DetailedReportActivity;
 
 import ua.com.merchik.merchik.Utils.FaceValue;
+import ua.com.merchik.merchik.Utils.RpFaceAudit;
 
 import static java.lang.System.out;
 import static ua.com.merchik.merchik.Globals.OptionControlName.AKCIYA;
@@ -768,7 +769,7 @@ public class RecycleViewDRAdapterTovar extends RecyclerView.Adapter<RecycleViewD
                         RecyclerViewTPLAdapter recyclerViewTPLAdapter = new RecyclerViewTPLAdapter(
                                 requiredOptionsTPL,
                                 finalReportPrepareTovar1,
-                                (tpl, data, data2) -> {
+                                (tpl, data, data2, source) -> {
                                     OptionsDB option = OptionsRealm.getOptionControl(String.valueOf(codeDad2), "165276");
                                     if (option != null && operationType(tpl).equals(Date)) {
                                         long tovExpirationDate = list.expirePeriod * 86400;         // термін придатності товару. (дни перевожу в секунды)
@@ -812,7 +813,7 @@ public class RecycleViewDRAdapterTovar extends RecyclerView.Adapter<RecycleViewD
                                             operetionSaveRPToDB(tpl, finalReportPrepareTovar1, data, data2, list);
                                         }
                                     } else {
-                                        operetionSaveRPToDB(tpl, finalReportPrepareTovar1, data, data2, list);
+                                        operetionSaveRPToDB(tpl, finalReportPrepareTovar1, data, data2, list, source);
                                     }
                                 }
                         );
@@ -826,7 +827,7 @@ public class RecycleViewDRAdapterTovar extends RecyclerView.Adapter<RecycleViewD
                         RecyclerViewTPLAdapter recyclerViewTPLAdapter = new RecyclerViewTPLAdapter(
                                 requiredOptionsTPL,
                                 finalReportPrepareTovar1,
-                                (tpl, data, data2) -> {
+                                (tpl, data, data2, source) -> {
                                     OptionsDB option = OptionsRealm.getOptionControl(String.valueOf(codeDad2), "165276");
                                     if (option != null && operationType(tpl).equals(Date)) {
                                         long tovExpirationDate = list.expirePeriod * 86400;         // термін придатності товару. (дни перевожу в секунды)
@@ -858,7 +859,7 @@ public class RecycleViewDRAdapterTovar extends RecyclerView.Adapter<RecycleViewD
                                             operetionSaveRPToDB(tpl, finalReportPrepareTovar1, data, data2, list);
                                         }
                                     } else {
-                                        operetionSaveRPToDB(tpl, finalReportPrepareTovar1, data, data2, list);
+                                        operetionSaveRPToDB(tpl, finalReportPrepareTovar1, data, data2, list, source);
                                     }
                                 }
                         );
@@ -1946,6 +1947,10 @@ public class RecycleViewDRAdapterTovar extends RecyclerView.Adapter<RecycleViewD
          * Функционал в зависимости от операции
          */
         private boolean operetionSaveRPToDB(TovarOptions tpl, ReportPrepareDB rp, String data, String data2, TovarDB tovarDB) {
+            return operetionSaveRPToDB(tpl, rp, data, data2, tovarDB, RpFaceAudit.Source.MANUAL);
+        }
+
+        private boolean operetionSaveRPToDB(TovarOptions tpl, ReportPrepareDB rp, String data, String data2, TovarDB tovarDB, RpFaceAudit.Source source) {
             if (rp == null && tovarDB != null) {
                 rp = RealmManager.getTovarReportPrepare(String.valueOf(wpDataDB.getCode_dad2()), tovarDB.getiD());
                 if (rp == null) rp = createNewRPRow(tovarDB);
@@ -1995,7 +2000,7 @@ public class RecycleViewDRAdapterTovar extends RecyclerView.Adapter<RecycleViewD
 //                                .show();
                         return false;
                     }
-                    saved = ReportPrepareRealm.updateFields(snapshot, table -> {
+                    saved = ReportPrepareRealm.updateFaceFields(snapshot, source, table -> {
                         table.setFace(FaceValue.input(data));
                         table.setUploadStatus(1);
                         table.setDtChange(System.currentTimeMillis() / 1000);

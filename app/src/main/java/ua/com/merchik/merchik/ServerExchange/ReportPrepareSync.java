@@ -1,5 +1,7 @@
 package ua.com.merchik.merchik.ServerExchange;
 
+import ua.com.merchik.merchik.Utils.RpFaceAudit;
+
 import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -202,6 +204,7 @@ public final class ReportPrepareSync {
                             }
                         }
                     });
+            RpFaceAudit.upload(request, force ? "forced" : "exchange");
         } catch (RuntimeException e) {
             retryAfter = SystemClock.elapsedRealtime() + 30_000L;
             fail(callback, "Cannot send RP: " + e);
@@ -262,10 +265,15 @@ public final class ReportPrepareSync {
                             ReportPrepareServer body = response.body();
                             if (response.isSuccessful() && body != null && Boolean.TRUE.equals(body.getState())
                                     && body.getList() != null) {
-                                beforeSave.accept(body.getList());
-                                boolean merged = refreshDad2 == null
-                                        ? ReportPrepareRealm.mergeServerRows(body.getList())
-                                        : ReportPrepareRealm.reconcileUnstartedVisit(refreshDad2, body.getList());
+                                boolean merged;
+                                try {
+                                    beforeSave.accept(body.getList());
+                                    merged = refreshDad2 == null
+                                            ? ReportPrepareRealm.mergeServerRows(body.getList())
+                                            : ReportPrepareRealm.reconcileUnstartedVisit(refreshDad2, body.getList());
+                                } finally {
+                                    ReportPrepareRealm.logDownloadedFaces(body);
+                                }
                                 afterMerge.accept(merged);
                                 log("DOWNLOAD rows=" + body.getList().size() + ", fullyMerged=" + merged);
                                 // Do not advance past rows deferred because of local edits.

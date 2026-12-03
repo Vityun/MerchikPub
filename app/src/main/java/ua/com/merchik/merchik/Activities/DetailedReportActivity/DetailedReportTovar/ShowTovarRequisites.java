@@ -1,6 +1,7 @@
 package ua.com.merchik.merchik.Activities.DetailedReportActivity.DetailedReportTovar;
 
 import ua.com.merchik.merchik.Utils.FaceValue;
+import ua.com.merchik.merchik.Utils.RpFaceAudit;
 
 import static ua.com.merchik.merchik.Globals.OptionControlName.AKCIYA;
 import static ua.com.merchik.merchik.Globals.OptionControlName.AKCIYA_ID;
@@ -831,7 +832,7 @@ public class ShowTovarRequisites {
 //                            .show();
                     return false;
                 }
-                saved = ReportPrepareRealm.updateFields(snapshot, table -> {
+                saved = ReportPrepareRealm.updateFaceFields(snapshot, RpFaceAudit.Source.MANUAL, table -> {
                     table.setFace(FaceValue.input(data));
                     table.setUploadStatus(1);
                     table.setDtChange(System.currentTimeMillis() / 1000);

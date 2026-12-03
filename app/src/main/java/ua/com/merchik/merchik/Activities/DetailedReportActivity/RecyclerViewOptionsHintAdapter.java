@@ -18,6 +18,7 @@ import ua.com.merchik.merchik.Activities.DetailedReportActivity.tovarHelpers.Pri
 import ua.com.merchik.merchik.Activities.DetailedReportActivity.tovarHelpers.PriceDisplay;
 import ua.com.merchik.merchik.Activities.DetailedReportActivity.tovarHelpers.FaceSaveGuard;
 import ua.com.merchik.merchik.Utils.FaceValue;
+import ua.com.merchik.merchik.Utils.RpFaceAudit;
 import ua.com.merchik.merchik.R;
 import ua.com.merchik.merchik.Globals;
 import ua.com.merchik.merchik.data.RealmModels.ReportPrepareDB;
@@ -66,7 +67,7 @@ public class RecyclerViewOptionsHintAdapter extends RecyclerView.Adapter<Recycle
                             Toast.makeText(mContext, "Вкажіть коректну кількість фейсів.", Toast.LENGTH_LONG).show();
                             return;
                         }
-                        saved = ReportPrepareRealm.updateFields(reportPrepareTovar, current -> {
+                        saved = ReportPrepareRealm.updateFaceFields(reportPrepareTovar, RpFaceAudit.Source.HISTORY, current -> {
                             current.setFace(face);
                             current.setUploadStatus(1);
                             current.setDtChange(currentTime);

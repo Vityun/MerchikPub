@@ -1,6 +1,7 @@
 package ua.com.merchik.merchik.database.realm.tables;
 
 import ua.com.merchik.merchik.Utils.FaceValue;
+import ua.com.merchik.merchik.Utils.RpFaceAudit;
 
 import static ua.com.merchik.merchik.database.realm.RealmManager.INSTANCE;
 import static ua.com.merchik.merchik.database.room.RoomManager.SQL_DB;
@@ -27,6 +28,7 @@ import ua.com.merchik.merchik.data.UploadToServ.ReportPrepareServ;
 import ua.com.merchik.merchik.data.Database.Room.TovarGroupSDB;
 import ua.com.merchik.merchik.data.RealmModels.ReportPrepareDB;
 import ua.com.merchik.merchik.data.RealmModels.TovarDB;
+import ua.com.merchik.merchik.data.RetrofitResponse.models.ReportPrepareServer;
 import ua.com.merchik.merchik.data.RealmModels.WpDataDB;
 import ua.com.merchik.merchik.database.realm.RealmManager;
 
@@ -99,6 +101,22 @@ public class ReportPrepareRealm {
         return updateFields(snapshot, current -> true, update);
     }
 
+    public static boolean updateFaceFields(ReportPrepareDB snapshot, RpFaceAudit.Source source,
+                                           Consumer<ReportPrepareDB> update) {
+        String[] event = {null};
+        boolean saved = updateFields(snapshot, row -> {
+            if (RealmObject.isManaged(row)) {
+                String before = row.getFace();
+                update.accept(row);
+                event[0] = RpFaceAudit.change(row, before, source, null);
+            } else {
+                update.accept(row); // The detached UI mirror is not a second edit.
+            }
+        });
+        if (saved) RpFaceAudit.write(event[0]);
+        return saved;
+    }
+
     public static boolean updateFields(ReportPrepareDB snapshot, Predicate<ReportPrepareDB> canUpdate,
                                        Consumer<ReportPrepareDB> update) {
         boolean[] rejected = {false};
@@ -139,6 +157,13 @@ public class ReportPrepareRealm {
 
     public static void setAll(List<ReportPrepareDB> data) {
         mergeServerRows(data);
+    }
+
+    public static void logDownloadedFaces(ReportPrepareServer response) {
+        RpFaceAudit.downloaded(response, TovarRealm::getById,
+                (dad2, product) -> INSTANCE.where(ReportPrepareDB.class)
+                        .equalTo("codeDad2", dad2).equalTo("tovarId", product).findAll(),
+                RpFaceAudit::write);
     }
 
     // Call on the Realm owner's thread. Pending local values always win over a download.

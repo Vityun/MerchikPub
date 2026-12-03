@@ -1,6 +1,7 @@
 package ua.com.merchik.merchik.Options.Controls;
 
 import ua.com.merchik.merchik.Utils.FaceValue;
+import ua.com.merchik.merchik.Utils.RpFaceAudit;
 
 import android.app.Activity;
 import android.app.AlertDialog;
@@ -153,7 +154,7 @@ public final class ShelfLengthEntry {
                     }
                     if (face && FaceSaveGuard.canSaveFace(ctx, WpDataRealm.getWpDataRowByDad2Id(dad2),
                             latest, String.valueOf(value)).isError()) return;
-                    if (!ReportPrepareRealm.updateFields(latest, row -> {
+                    if (!ReportPrepareRealm.updateFaceFields(latest, RpFaceAudit.Source.MANUAL, row -> {
                         if (face) row.setFace(String.valueOf(value));
                         else row.setAmount(value);
                         row.setDtChange(System.currentTimeMillis() / 1000);
