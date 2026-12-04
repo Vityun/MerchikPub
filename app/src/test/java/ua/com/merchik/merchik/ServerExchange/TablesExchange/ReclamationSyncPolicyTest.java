@@ -9,6 +9,7 @@ import java.util.Collections;
 
 import ua.com.merchik.merchik.data.Database.Room.SynchronizationCursorSDB;
 import ua.com.merchik.merchik.data.Database.Room.TasksAndReclamationsSDB;
+import ua.com.merchik.merchik.database.room.DaoInterfaces.SynchronizationCursorDao;
 
 import static org.junit.Assert.*;
 
@@ -36,6 +37,37 @@ public class ReclamationSyncPolicyTest {
     @Test public void emptyDeltaDoesNotCreateOrAdvanceCheckpoint() {
         assertNull(FilteredSyncPolicy.savedCursor(ReclamationSyncPolicy.RESOURCE, "scope", 0, 1000L, 0, 0));
         assertNull(FilteredSyncPolicy.savedCursor(ReclamationSyncPolicy.RESOURCE, "scope", 880, 2000L, 136, 0));
+    }
+
+    @Test public void restartRecognizesPreviouslyCommittedHistoryOnlyForItsExecutor() {
+        StoredCursor db = new StoredCursor();
+        int executor = 176053;
+        assertFalse(ReclamationSyncPolicy.hasConfirmedHistory(db, executor, key -> false));
+        String scope = ReclamationSyncPolicy.historyScope(executor);
+        db.save(FilteredSyncPolicy.savedCursor("other/table", scope, 0, 1000L, 125, 125));
+        assertFalse(ReclamationSyncPolicy.hasConfirmedHistory(db, executor, key -> false));
+        db.save(FilteredSyncPolicy.savedCursor(ReclamationSyncPolicy.RESOURCE, scope, 0, 1000L, 125, 125));
+        assertTrue(ReclamationSyncPolicy.hasConfirmedHistory(db, executor, key -> false));
+        assertFalse(ReclamationSyncPolicy.hasConfirmedHistory(db, executor + 1, key -> false));
+    }
+
+    @Test public void successfulEmptyHistoryNeedsItsOwnAccountReceiptNotAWatermark() {
+        StoredCursor db = new StoredCursor();
+        String confirmed = ReclamationSyncPolicy.historyScope(176053);
+        assertTrue(ReclamationSyncPolicy.hasConfirmedHistory(db, 176053, confirmed::equals));
+        assertFalse(ReclamationSyncPolicy.hasConfirmedHistory(db, 189722, confirmed::equals));
+        assertFalse(ReclamationSyncPolicy.hasConfirmedHistory(db, 0, key -> true));
+        assertNull(db.get(ReclamationSyncPolicy.RESOURCE, confirmed));
+    }
+
+    private static final class StoredCursor implements SynchronizationCursorDao {
+        private SynchronizationCursorSDB row;
+        public SynchronizationCursorSDB get(String resource, String scope) {
+            return row != null && row.resource.equals(resource) && row.scope.equals(scope) ? row : null;
+        }
+        public void save(SynchronizationCursorSDB cursor) { row = cursor; }
+        public void clear() { row = null; }
+        public void deleteOtherScopes(String resource, String scope) { throw new UnsupportedOperationException(); }
     }
 
     @Test public void replayedNonemptyDeltaAdvancesCheckpoint() {
@@ -86,6 +118,7 @@ public class ReclamationSyncPolicyTest {
 
     @Test public void malformedResponseIsRejectedBeforePersistence() {
         for (Boolean state : new Boolean[]{null, false}) {
+            expectInvalid(() -> ReferenceSyncPolicy.rows(state, null, Collections.<TasksAndReclamationsSDB>emptyList(), r -> r.id));
             expectInvalid(() -> ReferenceSyncPolicy.rows(state, null, Collections.singletonList(row()), r -> r.id));
         }
         expectInvalid(() -> ReferenceSyncPolicy.rows(true, "failure", Collections.singletonList(row()), r -> r.id));

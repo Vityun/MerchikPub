@@ -61,6 +61,7 @@ import ua.com.merchik.merchik.data.RetrofitResponse.models.PotentialClientRespon
 import ua.com.merchik.merchik.data.RetrofitResponse.models.PremiumResponse;
 import ua.com.merchik.merchik.data.RetrofitResponse.models.PromoTableResponce;
 import ua.com.merchik.merchik.data.RetrofitResponse.models.QuestionAnswerResponse;
+import ua.com.merchik.merchik.data.RetrofitResponse.models.CoordOnMapResponse;
 import ua.com.merchik.merchik.data.RetrofitResponse.models.ReportHint;
 import ua.com.merchik.merchik.data.RetrofitResponse.models.ReportPrepareServer;
 import ua.com.merchik.merchik.data.RetrofitResponse.models.SMSLogResponse;
@@ -479,6 +480,9 @@ public interface RetrofitInterface {
     @POST("mobile_app.php?")
     Call<QuestionAnswerResponse> GET_QUESTION_LIST(@Header("ContentType") String content,
                                                    @Body JsonObject json);
+
+    @POST("mobile_app.php?")
+    Call<CoordOnMapResponse> getCoordOnMap(@Header("ContentType") String content, @Body JsonObject json);
 
 
 

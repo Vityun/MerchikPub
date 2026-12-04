@@ -23,6 +23,7 @@ import ua.com.merchik.merchik.data.Database.Room.BonusSDB
 import ua.com.merchik.merchik.data.Database.Room.CustomerSDB
 import ua.com.merchik.merchik.data.Database.Room.Chat.ChatListItem
 import ua.com.merchik.merchik.features.main.tar.TarListItem
+import ua.com.merchik.merchik.features.rno.WorkRequestItem
 import ua.com.merchik.merchik.features.main.tar.TarCommentItem
 import ua.com.merchik.merchik.data.Database.Room.DynamicAchievementSDB
 import ua.com.merchik.merchik.data.Database.Room.OpinionSDB
@@ -92,6 +93,7 @@ class MainRepository(
             is OptionsDB -> OptionsDBOverride.getFallbackTitle(key) ?: key
             is ChatListItem -> obj.fieldTitle(key)
             is TarListItem -> obj.fieldTitle(key)
+            is WorkRequestItem -> obj.fieldTitle(key)
             is TarCommentItem -> obj.fieldTitle(key)
             else -> key
         }
@@ -104,6 +106,7 @@ class MainRepository(
             UsersDB::class -> UsersRealm.getAll().firstOrNull() ?: UsersDB()
             ChatListItem::class -> ChatListItem()
             TarListItem::class -> TarListItem()
+            WorkRequestItem::class -> WorkRequestItem()
             TarCommentItem::class -> TarCommentItem()
             else -> null
         }

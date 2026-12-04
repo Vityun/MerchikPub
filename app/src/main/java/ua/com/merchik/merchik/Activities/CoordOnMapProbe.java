@@ -1,12 +1,8 @@
 package ua.com.merchik.merchik.Activities;
 
-import com.google.gson.Gson;
 import com.google.gson.JsonElement;
-import com.google.gson.JsonObject;
 import com.google.gson.JsonPrimitive;
 
-import java.util.ArrayList;
-import java.util.List;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.Map;
@@ -14,10 +10,7 @@ import java.util.Set;
 import java.util.function.BiConsumer;
 import java.util.regex.Pattern;
 
-import ua.com.merchik.merchik.data.Database.Room.CoordOnMapSDB;
-
 final class CoordOnMapProbe {
-    private static final Gson GSON = new Gson();
     private static final int SAMPLE = 100;
     private static final Pattern FIELD = Pattern.compile("[\\p{L}_][\\p{L}\\p{N}_-]{0,79}");
 
@@ -37,33 +30,9 @@ final class CoordOnMapProbe {
         } while (start < raw.length());
     }
 
-    static JsonObject request() {
-        JsonObject request = new JsonObject();
-        request.addProperty("mod", "data_list");
-        request.addProperty("act", "coord_on_map");
-        request.addProperty("dt_change_from", 0);
-        request.addProperty("dt_change_to", 0);
-        return request;
-    }
-
     static boolean failed(JsonElement body) {
         return body == null || !body.isJsonObject() || !Boolean.TRUE.equals(flag(body, "state"))
                 || Boolean.TRUE.equals(flag(body, "need_auth"));
-    }
-
-    static List<CoordOnMapSDB> readRows(JsonElement body) {
-        if (failed(body)) throw new IllegalArgumentException("Unsuccessful coord_on_map response");
-        JsonElement list = body.getAsJsonObject().get("list");
-        if (list == null || !list.isJsonArray()) throw new IllegalArgumentException("Missing coord_on_map list");
-        List<CoordOnMapSDB> rows = new ArrayList<>(list.getAsJsonArray().size());
-        for (JsonElement item : list.getAsJsonArray()) {
-            CoordOnMapSDB row = GSON.fromJson(item, CoordOnMapSDB.class);
-            if (row == null || row.id <= 0 || row.nm == null) {
-                throw new IllegalArgumentException("Invalid coord_on_map row");
-            }
-            rows.add(row);
-        }
-        return rows;
     }
 
     private static Boolean flag(JsonElement body, String key) {

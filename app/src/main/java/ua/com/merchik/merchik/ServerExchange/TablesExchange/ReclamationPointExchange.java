@@ -4,7 +4,6 @@ import com.google.gson.JsonObject;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
 
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
@@ -14,12 +13,12 @@ import retrofit2.Response;
 import ua.com.merchik.merchik.Globals;
 import ua.com.merchik.merchik.ServerExchange.ExchangeInterface;
 import ua.com.merchik.merchik.ServerExchange.ExchangeWork;
+import ua.com.merchik.merchik.ServerExchange.PremiumDataReadiness;
+import ua.com.merchik.merchik.ServerExchange.PremiumDataReadiness.Scope;
 import ua.com.merchik.merchik.Utils.TrustedTime;
 import ua.com.merchik.merchik.data.Database.Room.SynchronizationCursorSDB;
 import ua.com.merchik.merchik.data.Database.Room.TasksAndReclamationsSDB;
 import ua.com.merchik.merchik.data.RetrofitResponse.tables.TasksAndReclamationsSDBResponce;
-import ua.com.merchik.merchik.database.room.AppDatabase;
-import ua.com.merchik.merchik.database.room.RoomManager;
 import ua.com.merchik.merchik.retrofit.RetrofitBuilder;
 
 public class ReclamationPointExchange {
@@ -28,22 +27,25 @@ public class ReclamationPointExchange {
     /** The callback observes already persisted rows; it must not insert them again. */
     public void downloadTaR(ExchangeInterface.ExchangeResponseInterface exchange) {
         if (!RUNNING.compareAndSet(false, true)) return;
-        RequestContext context = new RequestContext();
+        Scope context = new Scope();
         Single.fromCallable(() -> download(context))
                 .subscribeOn(Schedulers.io())
                 .observeOn(AndroidSchedulers.mainThread())
                 .doFinally(() -> RUNNING.set(false))
                 .compose(ExchangeWork.track())
-                .subscribe(rows -> notifyCallback(context, exchange, rows, null), error -> {
+                .subscribe(rows -> {
+                    PremiumDataReadiness.historyLoaded(context);
+                    notifyCallback(context, exchange, rows, null);
+                }, error -> {
                     log("ERROR", "download failed; VPI unchanged: " + error);
                     notifyCallback(context, exchange, null, error);
                 });
     }
 
-    private List<TasksAndReclamationsSDB> download(RequestContext context) throws Exception {
+    private List<TasksAndReclamationsSDB> download(Scope context) throws Exception {
         context.requireCurrent();
         Long started = TrustedTime.nowServerSecOrLocalSec();
-        String scope = FilteredSyncPolicy.accountScope(context.userId, "all");
+        String scope = ReclamationSyncPolicy.historyScope(context.userId);
         SynchronizationCursorSDB cursor = context.db.synchronizationCursorDao().get(ReclamationSyncPolicy.RESOURCE, scope);
         long from = FilteredSyncPolicy.requestWatermark(cursor, started,
                 cursor != null && cursor.itemCount == context.db.tarDao().count());
@@ -61,6 +63,9 @@ public class ReclamationPointExchange {
                 ReclamationSyncPolicy.RESOURCE, scope, from, started, 0, rows.size());
         context.requireCurrent();
         if (saved == null) {
+            if (cursor == null && !ReclamationSyncPolicy.confirmEmptyHistory(scope)) {
+                log("ERROR", "could not persist empty history confirmation, userId=" + context.userId);
+            }
             log("INFO", "empty delta; VPI unchanged, userId=" + context.userId);
             return rows;
         }
@@ -79,7 +84,7 @@ public class ReclamationPointExchange {
         return merged;
     }
 
-    private static void notifyCallback(RequestContext context, ExchangeInterface.ExchangeResponseInterface exchange,
+    private static void notifyCallback(Scope context, ExchangeInterface.ExchangeResponseInterface exchange,
                                        List<TasksAndReclamationsSDB> rows, Throwable error) {
         if (exchange == null || !context.isCurrent()) return;
         try {
@@ -94,18 +99,4 @@ public class ReclamationPointExchange {
         Globals.writeToMLOG(level, "ReclamationPointExchange/postingHistory", message);
     }
 
-    private static final class RequestContext {
-        final AppDatabase db = RoomManager.SQL_DB;
-        final int userId = Globals.getCurrentUserId();
-        final String session = Globals.getCurrentSessionId();
-
-        boolean isCurrent() {
-            return db != null && db == RoomManager.SQL_DB && userId > 0
-                    && userId == Globals.getCurrentUserId() && Objects.equals(session, Globals.getCurrentSessionId());
-        }
-
-        void requireCurrent() {
-            if (!isCurrent()) throw new IllegalStateException("Account/session/database changed");
-        }
-    }
 }

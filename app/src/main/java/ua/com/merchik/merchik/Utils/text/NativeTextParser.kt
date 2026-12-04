@@ -7,7 +7,7 @@ data class NativeTextAction(val kind: Kind, val value: String) {
     enum class Kind {
         COPY_UNLOCK_CODE, VISIT_BY_NUMBER, VISIT_BY_DAD2, PHOTO_BY_SERVER_ID,
         TASK_BY_ID, RECLAMATION_BY_ID, TASK_BY_NUMBER, RECLAMATION_BY_NUMBER, DIAL,
-        ACHIEVEMENT_BY_SERVER_ID
+        ACHIEVEMENT_BY_SERVER_ID, WORK_REQUEST_BY_ID
     }
 }
 
@@ -48,6 +48,8 @@ object NativeTextParser {
     // Android's ICU regex engine requires the literal closing brace to be escaped too.
     private val markers = Regex("\\{+([^{}]*)\\}")
     private val positiveId = Regex("[0-9]+")
+    private const val WORK_REQUEST = "доп_заработок_фильтр"
+    private val requestResult = Regex("-?[0-9]+")
     private val documentNumber = Regex("[\\p{L}\\p{N}._-]+")
     private val phone = Regex("\\+?[0-9 ()-]+")
 
@@ -105,6 +107,15 @@ object NativeTextParser {
         val type = parts[0].trim().lowercase(Locale.ROOT)
         val id = parts[1].trim()
         val label = parts.getOrNull(2)?.takeIf { it.isNotBlank() } ?: id
+        if (type == WORK_REQUEST) {
+            val fields = id.split(',').map { it.split(':', limit = 2).map(String::trim) }
+            if (fields.any { it.size != 2 } || fields.map { it[0] }.distinct().size != fields.size) return null
+            if (fields.any { it[0] != "id" && !(it[0] == "wp_data_request_result" && requestResult.matches(it[1])) }) return null
+            val requestId = fields.singleOrNull { it[0] == "id" }?.get(1) ?: return null
+            if (!positiveId.matches(requestId) || (requestId.toLongOrNull() ?: 0L) <= 0L) return null
+            return Marker(parts.getOrNull(2)?.takeIf { it.isNotBlank() } ?: requestId,
+                NativeTextAction(NativeTextAction.Kind.WORK_REQUEST_BY_ID, requestId))
+        }
         // The optional web platform does not change native navigation.
         val style = when (type) {
             BOLD -> NativeTextStyle.Kind.BOLD

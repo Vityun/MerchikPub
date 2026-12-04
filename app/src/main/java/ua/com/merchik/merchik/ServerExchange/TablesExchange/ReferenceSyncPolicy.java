@@ -7,6 +7,8 @@ import java.util.List;
 import java.util.Set;
 import java.util.function.Function;
 import ua.com.merchik.merchik.ServerExchange.SyncResponsePolicy;
+import ua.com.merchik.merchik.data.Database.Room.CoordOnMapSDB;
+import ua.com.merchik.merchik.data.RetrofitResponse.models.CoordOnMapResponse;
 
 public final class ReferenceSyncPolicy {
     public enum Table {
@@ -15,6 +17,8 @@ public final class ReferenceSyncPolicy {
         LESSONS("lesson", "list", false),
         QUESTIONS("quest_data", "list", false),
         LOCATIONS("location", "list", false),
+        COORD_ON_MAP("data_list", "coord_on_map", false),
+        VISIT_ADDRESSES("data_list", "addr_list", false),
         ADDITIONAL_MATERIAL_GROUPS("additional_materials", "group_list", false),
         SAMPLE_PHOTOS("images_view", "list_example", false);
 
@@ -38,8 +42,17 @@ public final class ReferenceSyncPolicy {
         request.addProperty("mod", table.mod);
         request.addProperty("act", table.act);
         if (table.noLimit) request.addProperty("nolimit", "1");
-        request.addProperty("dt_change_from", Long.toString(Math.max(0, fromSeconds)));
+        if (table == Table.COORD_ON_MAP) {
+            request.addProperty("dt_change_from", Math.max(0, fromSeconds));
+            request.addProperty("dt_change_to", 0);
+        } else {
+            request.addProperty("dt_change_from", Long.toString(Math.max(0, fromSeconds)));
+        }
         return request;
+    }
+
+    public static List<CoordOnMapSDB> coordOnMapRows(CoordOnMapResponse response) {
+        return rows(response.successful(), response.error, response.list, row -> row.nm == null ? null : row.id);
     }
 
     public static <T> List<T> rows(Boolean state, String error, List<T> rows,

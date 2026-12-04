@@ -215,7 +215,8 @@ class WpDataDBViewModel @Inject constructor(
                 val dataUniqUser = data.distinctBy { it.user_id }
                     .let { list ->
                         if (contextUI == ContextUI.WP_DATA_IN_CONTAINER) {
-                            list.filterNot { it.user_id == 14041 }
+//                            list.filterNot { it.user_id == 14041 }
+                            list.filter { it.user_id == Globals.userId }
                         } else {
                             list
                         }

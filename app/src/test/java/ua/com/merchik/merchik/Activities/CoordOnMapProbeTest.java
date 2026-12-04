@@ -8,8 +8,6 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
 
-import ua.com.merchik.merchik.data.Database.Room.CoordOnMapSDB;
-
 import static org.junit.Assert.*;
 
 public class CoordOnMapProbeTest {
@@ -31,47 +29,6 @@ public class CoordOnMapProbeTest {
         assertEquals(Collections.singletonList(""), chunks);
     }
 
-    @Test public void requestsFullListWithNumericZeroFilters() {
-        JsonObject request = CoordOnMapProbe.request();
-        assertEquals("data_list", request.get("mod").getAsString());
-        assertEquals("coord_on_map", request.get("act").getAsString());
-        assertEquals("0", request.get("dt_change_from").toString());
-        assertEquals("0", request.get("dt_change_to").toString());
-    }
-
-    @Test public void readsServerIdsNamesReferencesAndZeroTimestamps() {
-        List<CoordOnMapSDB> rows = CoordOnMapProbe.readRows(JsonParser.parseString(
-                "{\"state\":true,\"list\":[{\"ID\":\"109\",\"nm\":\"Шулявка\",\"parent_id\":\"1\","
-                        + "\"supervisor_id\":\"63651\",\"city_id\":\"2\",\"operator_id\":\"263360\","
-                        + "\"author_id\":\"20376\",\"dt_update\":\"0\"},{\"ID\":513,\"nm\":\"Офис\"}]}"));
-        assertEquals(2, rows.size());
-        CoordOnMapSDB row = rows.get(0);
-        assertEquals(109L, row.id);
-        assertEquals("Шулявка", row.nm);
-        assertEquals(1L, row.parentId);
-        assertEquals(63651L, row.supervisorId);
-        assertEquals(2L, row.cityId);
-        assertEquals(263360L, row.operatorId);
-        assertEquals(20376L, row.authorId);
-        assertEquals(0L, row.dtUpdate);
-        assertEquals(513L, rows.get(1).id);
-        assertEquals(0L, rows.get(1).supervisorId);
-        assertEquals(0L, rows.get(1).operatorId);
-    }
-
-    @Test public void emptyListIsValidButInvalidBatchesAreNotImported() {
-        assertTrue(CoordOnMapProbe.readRows(JsonParser.parseString("{\"state\":true,\"list\":[]}")).isEmpty());
-        for (String invalid : new String[]{"{\"state\":false,\"list\":[]}", "{\"list\":[]}",
-                "{\"state\":true,\"need_auth\":1,\"list\":[]}", "{\"state\":true}",
-                "{\"state\":true,\"list\":[{\"ID\":109},{\"ID\":\"0\"}]}"}) {
-            try {
-                CoordOnMapProbe.readRows(JsonParser.parseString(invalid));
-                fail("Invalid response accepted: " + invalid);
-            } catch (IllegalArgumentException expected) {
-                // A malformed batch must never reach the DAO.
-            }
-        }
-    }
 
     @Test public void reportsMixedTypesAndNullWithoutLoggingValues() {
         String report = CoordOnMapProbe.describe(JsonParser.parseString(

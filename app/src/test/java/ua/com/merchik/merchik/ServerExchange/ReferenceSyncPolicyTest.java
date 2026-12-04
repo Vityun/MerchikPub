@@ -42,6 +42,7 @@ public class ReferenceSyncPolicyTest {
     @Test public void lessonsRequest() { request(Table.LESSONS, "lesson", "list", false); }
     @Test public void questionsRequest() { request(Table.QUESTIONS, "quest_data", "list", false); }
     @Test public void locationsRequest() { request(Table.LOCATIONS, "location", "list", false); }
+    @Test public void visitAddressesRequest() { request(Table.VISIT_ADDRESSES, "data_list", "addr_list", false); }
     @Test public void additionalMaterialGroupsRequest() { request(Table.ADDITIONAL_MATERIAL_GROUPS, "additional_materials", "group_list", false); }
     @Test public void samplePhotosRequest() { request(Table.SAMPLE_PHOTOS, "images_view", "list_example", false); }
 
@@ -68,6 +69,8 @@ public class ReferenceSyncPolicyTest {
                 case LESSONS: call = api.DOWNLOAD_VIDEO_LESSONS("application/json", json); break;
                 case QUESTIONS: call = api.GET_QUESTION_LIST("application/json", json); break;
                 case LOCATIONS: call = api.LOCATION_RESPONSE_CALL("application/json", json); break;
+                case COORD_ON_MAP: call = api.getCoordOnMap("application/json", json); break;
+                case VISIT_ADDRESSES: call = api.GET_ADDRESS_ROOM("application/json", json); break;
                 case ADDITIONAL_MATERIAL_GROUPS: call = api.AdditionalMaterialsGroupsResponse_JSON_UPLOAD("application/json", json); break;
                 case SAMPLE_PHOTOS: call = api.GET_SAMPLE_PHOTO("application/json", json); break;
                 default: throw new AssertionError(table);
@@ -83,7 +86,8 @@ public class ReferenceSyncPolicyTest {
     @Test public void eachEndpointHasIndependentCursorKey() {
         Set<String> resources = new HashSet<>();
         for (Table table : Table.values()) assertTrue(resources.add(table.resource()));
-        assertEquals(7, resources.size());
+        assertEquals(9, resources.size());
+        assertTrue(resources.contains("data_list/coord_on_map"));
         assertTrue(resources.contains("quest_data/list"));
         assertFalse(resources.contains("question_answer")); // Upload stores a local ID, not seconds.
     }

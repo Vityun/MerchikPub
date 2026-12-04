@@ -16,7 +16,6 @@ import ua.com.merchik.merchik.Globals;
 import ua.com.merchik.merchik.Options.OptionControl;
 import ua.com.merchik.merchik.Options.Options;
 import ua.com.merchik.merchik.data.Database.Room.AdditionalMaterialsSDB;
-import ua.com.merchik.merchik.data.Database.Room.CoordOnMapSDB;
 import ua.com.merchik.merchik.data.Database.Room.TasksAndReclamationsSDB;
 import ua.com.merchik.merchik.data.OptionMassageType;
 import ua.com.merchik.merchik.data.RealmModels.AdditionalRequirementsDB;
@@ -145,8 +144,21 @@ public class OptionControlOverTimelinessOfReporting<T> extends OptionControl {
 
         // ===== 5.0. исключение по дате (как в 1С) =====
         boolean dateException = signal && planDay.isBefore(EXCEPTION_BEFORE_DATE);
-        boolean replacementException = signal && !dateException && hasReplacementException(optionDB,
-                SQL_DB == null ? null : SQL_DB.coordOnMapDao(), wpDataDB.getAddr_id(), Globals.userId);
+        final boolean replacementException;
+        if (signal && !dateException) {
+            int addrId = wpDataDB.getAddr_id();
+            boolean indulgence = optionDB != null && optionDB.getIndulgence() == 1;
+            CoordOnMapDao.AddressOperator address = !indulgence && SQL_DB != null && addrId > 0
+                    ? SQL_DB.coordOnMapDao().getAddressOperator(addrId) : null;
+            replacementException = hasReplacementException(optionDB, address, Globals.userId);
+            Globals.writeToMLOG("INFO", "Option1474/replacement", "dad2=" + wpDataDB.getCode_dad2()
+                    + ", addr_id=" + addrId + ", user_id=" + Globals.userId + ", indulgence=" + indulgence
+                    + (indulgence ? "" : ", coord_id=" + (address == null ? null : address.coordId)
+                    + ", operator_id=" + (address == null ? null : address.operatorId))
+                    + ", replacement=" + replacementException);
+        } else {
+            replacementException = false;
+        }
         if (dateException) {
             massageToUser = massageToUser + " Але, до '29.12.2025' надане виключення.";
             signal = false;
@@ -189,15 +201,10 @@ public class OptionControlOverTimelinessOfReporting<T> extends OptionControl {
         Log.d("test", "spannableStringBuilder: " + spannableStringBuilder);
     }
 
-    static boolean hasReplacementException(OptionsDB option, CoordOnMapDao addresses, int addressId, int userId) {
+    static boolean hasReplacementException(OptionsDB option, CoordOnMapDao.AddressOperator address, int userId) {
         return (option != null && option.getIndulgence() == 1)
-                || (addresses != null && isAddressOperator(addresses, addressId, userId));
-    }
-
-    static boolean isAddressOperator(CoordOnMapDao addresses, int addressId, int userId) {
-        if (addressId <= 0 || userId <= 0) return false;
-        CoordOnMapSDB address = addresses.getById(addressId);
-        return address != null && address.operatorId == userId;
+                || (userId > 0 && address != null && address.coordId != null && address.coordId > 0
+                && address.operatorId != null && address.operatorId == (long) userId);
     }
 
     // ======== твой рабочий метод, только заполняем startWorkDocSec ========

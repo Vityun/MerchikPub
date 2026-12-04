@@ -80,6 +80,23 @@ class NativeTextParserTest {
     }
 
     @Test
+    fun workRequestLinksUseTheFilterIdNotTheResultOrLabel() {
+        val type = "доп_заработок_фильтр"
+        val parsed = NativeTextParser.parse("Замовлення № {$type|id:2975702,wp_data_request_result:-1|2975702}")
+        assertEquals("Замовлення № 2975702", parsed.text)
+        val link = parsed.links.single()
+        assertEquals("2975702", parsed.text.substring(link.start, link.end))
+        assertEquals(NativeTextAction(Kind.WORK_REQUEST_BY_ID, "2975702"), link.action)
+        val reversed = NativeTextParser.parse("{$type|wp_data_request_result:1, id:3000000000|123}")
+        assertEquals("3000000000", reversed.links.single().action.value)
+        assertEquals("123", reversed.text)
+        for (filter in listOf("wp_data_request_result:-1", "id:0", "id:-1", "id:1,id:2",
+            "id:999999999999999999999", "id:2,broken", "id:1,wp_data_request_result:x")) {
+            assertLiteral("{$type|$filter|2975702}")
+        }
+    }
+
+    @Test
     fun tasksAndReclamationsKeepIdAndDocumentNumberSeparate() {
         val cases = listOf(
             Triple(task, "2667429", Kind.TASK_BY_ID),

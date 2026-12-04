@@ -55,7 +55,6 @@ import ua.com.merchik.merchik.Clock;
 import ua.com.merchik.merchik.Globals;
 import ua.com.merchik.merchik.Options.ReportConductManager;
 import ua.com.merchik.merchik.ServerExchange.Constants.ReclamationPercentageExchange;
-import ua.com.merchik.merchik.ServerExchange.TablesExchange.AddressExchange;
 import ua.com.merchik.merchik.ServerExchange.TablesExchange.CityExchange;
 import ua.com.merchik.merchik.ServerExchange.TablesExchange.CustomerExchange;
 import ua.com.merchik.merchik.ServerExchange.TablesExchange.EKLExchange;
@@ -82,7 +81,6 @@ import ua.com.merchik.merchik.ServerExchange.fcm.FcmTokenSenderRx;
 import ua.com.merchik.merchik.Utils.TrustedTime;
 import ua.com.merchik.merchik.ViewHolders.Clicks;
 import ua.com.merchik.merchik.data.Database.Room.AchievementsSDB;
-import ua.com.merchik.merchik.data.Database.Room.AddressSDB;
 import ua.com.merchik.merchik.data.Database.Room.BonusSDB;
 import ua.com.merchik.merchik.data.Database.Room.CitySDB;
 import ua.com.merchik.merchik.data.Database.Room.ContentSDB;
@@ -264,6 +262,7 @@ public class Exchange {
             if (dispatch == null) return;
 
             try {
+                ReferenceDataExchange.coordOnMap();
                 startExchangeInternal();
             } finally {
                 dispatch.close();
@@ -478,38 +477,7 @@ public class Exchange {
 
 
                         try {
-                            new AddressExchange().downloadAddressTable(new ExchangeInterface.ExchangeResponseInterface() {
-                                @Override
-                                public <T> void onSuccess(List<T> data) {
-                                    try {
-                                        Log.e("AddressExchange", "START");
-//                                Globals.writeToMLOG("INFO", "PetrovExchangeTest/startExchange/AddressExchange/onSuccess", "(List<T> data: " + data.size());
-                                        SQL_DB.addressDao().insertData((List<AddressSDB>) data)
-                                                .subscribeOn(Schedulers.io())
-                                                .compose(ExchangeWork.track())
-                                                .subscribe(new DisposableCompletableObserver() {
-                                                    @Override
-                                                    public void onComplete() {
-                                                        Log.e("AddressExchange", "END1");
-                                                    }
-
-                                                    @Override
-                                                    public void onError(@NonNull Throwable e) {
-                                                        Log.e("AddressExchange", "END1: " + e);
-                                                    }
-                                                });
-                                        Log.e("AddressExchange", "END");
-
-                                    } catch (Exception e) {
-
-                                    }
-                                }
-
-                                @Override
-                                public void onFailure(String error) {
-                                    Log.e("HEUTE", "1error." + error);
-                                }
-                            });
+                            ReferenceDataExchange.visitAddresses();
                             new CustomerExchange().downloadCustomerTable(new ExchangeInterface.ExchangeResponseInterface() {
                                 @Override
                                 public <T> void onSuccess(List<T> data) {

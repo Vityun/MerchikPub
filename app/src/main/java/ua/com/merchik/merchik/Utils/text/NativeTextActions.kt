@@ -29,6 +29,7 @@ import ua.com.merchik.merchik.dialogs.DialogFullPhoto
 import ua.com.merchik.merchik.dialogs.DialogFullPhotoR
 import ua.com.merchik.merchik.features.main.DBViewModels.AchievementScreenArgs
 import ua.com.merchik.merchik.features.main.DBViewModels.AchievementsSDBViewModel
+import ua.com.merchik.merchik.features.main.DBViewModels.WPDataAdditionalViewModel
 
 /** Shared by text links and regular controls. Resolve records on tap, never while rendering text. */
 object NativeTextActions {
@@ -44,6 +45,7 @@ object NativeTextActions {
                 Kind.TASK_BY_ID, Kind.RECLAMATION_BY_ID,
                 Kind.TASK_BY_NUMBER, Kind.RECLAMATION_BY_NUMBER -> openTask(context, action)
                 Kind.ACHIEVEMENT_BY_SERVER_ID -> openAchievement(context, action)
+                Kind.WORK_REQUEST_BY_ID -> openWorkRequest(context, action)
                 Kind.DIAL -> startActivity(context, Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", action.value, null)))
             }
         } catch (error: Exception) {
@@ -148,6 +150,33 @@ object NativeTextActions {
                         visitDad2 = achievement.codeDad2,
                         achievementServerId = serverId
                     ).toJson())
+                })
+            } catch (cancelled: CancellationException) {
+                throw cancelled
+            } catch (error: Exception) {
+                showError(context, action, error)
+            }
+        }
+    }
+
+    private fun openWorkRequest(context: Context, action: NativeTextAction) {
+        val activity = requireNotNull(findActivity(context)) { "Work request link requires an activity" }
+        val owner = activity as? LifecycleOwner ?: error("Work request link requires a lifecycle owner")
+        val db = RoomManager.SQL_DB
+        owner.lifecycleScope.launch {
+            try {
+                val row = withContext(Dispatchers.IO) { db.wpDataAdditionalDao().getByIdSync(action.value.toLong()) }
+                if (activity.isFinishing || activity.isDestroyed || db !== RoomManager.SQL_DB) return@launch
+                if (row == null) {
+                    missing(context, R.string.native_text_work_request_not_found, action.value)
+                    return@launch
+                }
+                startActivity(context, Intent(context, FeaturesActivity::class.java).apply {
+                    putExtra("viewModel", WPDataAdditionalViewModel::class.java.canonicalName)
+                    putExtra("contextUI", ContextUI.WORK_REQUEST_FROM_CHAT.name)
+                    putExtra("modeUI", ModeUI.DEFAULT.name)
+                    putExtra("title", context.getString(R.string.work_request_title))
+                    putExtra("dataJson", row.ID.toString())
                 })
             } catch (cancelled: CancellationException) {
                 throw cancelled

@@ -22,6 +22,10 @@ import ua.com.merchik.merchik.ServerExchange.SyncExchangeTrace;
 import ua.com.merchik.merchik.Utils.TrustedTime;
 import ua.com.merchik.merchik.ViewHolders.Clicks;
 import ua.com.merchik.merchik.data.Database.Room.ArticleSDB;
+import ua.com.merchik.merchik.data.Database.Room.CoordOnMapSDB;
+import ua.com.merchik.merchik.data.Database.Room.AddressSDB;
+import ua.com.merchik.merchik.data.RetrofitResponse.tables.AddressResponse;
+import ua.com.merchik.merchik.data.RetrofitResponse.models.CoordOnMapResponse;
 import ua.com.merchik.merchik.data.Database.Room.AdditionalMaterialsGroupsSDB;
 import ua.com.merchik.merchik.data.Database.Room.StandartSDB;
 import ua.com.merchik.merchik.data.Database.Room.SamplePhotoSDB;
@@ -47,6 +51,32 @@ public final class ReferenceDataExchange {
     private static final Map<RequestContext, Single<?>> IN_FLIGHT = new HashMap<>();
 
     private ReferenceDataExchange() { }
+
+    public static void visitAddresses() {
+        start(new Dataset<AddressSDB>(VISIT_ADDRESSES, false) {
+            List<AddressSDB> load(JsonObject request, SyncExchangeTrace trace) throws Exception {
+                AddressResponse body = body(RetrofitBuilder.getRetrofitInterface()
+                        .GET_ADDRESS_ROOM(RetrofitBuilder.contentType, request));
+                trace.response(body.state, body.error, body.list);
+                return rows(body.state, body.error, body.list, row -> row.id);
+            }
+            long count(AppDatabase db, Realm realm) { return db.addressDao().getCount(); }
+            void saveRoom(AppDatabase db, List<AddressSDB> rows) { db.addressDao().insertAll(rows); }
+        }, null);
+    }
+
+    public static void coordOnMap() {
+        start(new Dataset<CoordOnMapSDB>(COORD_ON_MAP, false) {
+            List<CoordOnMapSDB> load(JsonObject request, SyncExchangeTrace trace) throws Exception {
+                CoordOnMapResponse body = body(RetrofitBuilder.getRetrofitInterface()
+                        .getCoordOnMap(RetrofitBuilder.contentType, request));
+                trace.response(body.successful(), body.error, body.list);
+                return ReferenceSyncPolicy.coordOnMapRows(body);
+            }
+            long count(AppDatabase db, Realm realm) { return db.coordOnMapDao().count(); }
+            void saveRoom(AppDatabase db, List<CoordOnMapSDB> rows) { db.coordOnMapDao().saveAll(rows); }
+        }, null);
+    }
 
     public static void samplePhotos(Clicks.clickObjectAndStatus callback) {
         start(new Dataset<SamplePhotoSDB>(SAMPLE_PHOTOS, false) {

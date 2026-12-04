@@ -1287,7 +1287,8 @@ private fun MainUIContent(modifier: Modifier, viewModel: MainViewModel, context:
                                     shape = RoundedCornerShape(4.dp)
                                 )
                             } else {
-                                if (viewModel.contextUI != ContextUI.CHATS_IN_CONTAINER && viewModel !is TarHomeViewModel &&
+                                if (viewModel.contextUI != ContextUI.WORK_REQUEST_FROM_CHAT &&
+                                    viewModel.contextUI != ContextUI.CHATS_IN_CONTAINER && viewModel !is TarHomeViewModel &&
                                     viewModel !is TarCommentsViewModel) ImageButton(
                                     id = R.drawable.ic_maps,
                                     shape = RoundedCornerShape(4.dp),
@@ -1324,7 +1325,7 @@ private fun MainUIContent(modifier: Modifier, viewModel: MainViewModel, context:
                                     )
                                 }
 
-                                ImageButton(
+                                if (viewModel.contextUI != ContextUI.WORK_REQUEST_FROM_CHAT) ImageButton(
                                     id = R.drawable.ic_plus,
                                     sizeButton = 40.dp, sizeImage = 24.dp,
                                     modifier = Modifier.padding(start = 7.dp),

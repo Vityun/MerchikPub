@@ -2,7 +2,7 @@ package ua.com.merchik.merchik.ServerExchange.Constants;
 
 import ua.com.merchik.merchik.ServerExchange.ExchangeWork;
 
-import static ua.com.merchik.merchik.database.room.RoomManager.SQL_DB;
+import ua.com.merchik.merchik.ServerExchange.PremiumDataReadiness;
 
 import android.util.Log;
 
@@ -29,10 +29,11 @@ public class ReclamationPercentageExchange {
 
 
     public void downloadAndSaveReclamationPercentage() {
+        PremiumDataReadiness.Scope scope = new PremiumDataReadiness.Scope();
         downloadReclamationPercentageData(new Click() {
             @Override
             public <T> void onSuccess(T data) {
-                saveReclamationPercentage((ReclamationPercentageResponse) data);
+                saveReclamationPercentage((ReclamationPercentageResponse) data, scope);
             }
 
             @Override
@@ -49,14 +50,20 @@ public class ReclamationPercentageExchange {
      *
      * @param data
      */
-    private void saveReclamationPercentage(ReclamationPercentageResponse data) {
-        if (data != null && data.state != null && data.state && data.list != null && data.list.size() > 0) {
-            SQL_DB.reclamationPercentageDao().insertAll(data.list)
+    private void saveReclamationPercentage(ReclamationPercentageResponse data, PremiumDataReadiness.Scope scope) {
+        if (!scope.isCurrent()) return;
+        if (data != null && Boolean.TRUE.equals(data.state) && data.list != null && (data.error == null || data.error.trim().isEmpty())) {
+            if (data.list.isEmpty()) {
+                PremiumDataReadiness.thresholdsLoaded(scope);
+                return;
+            }
+            scope.db.reclamationPercentageDao().insertAll(data.list)
                     .subscribeOn(Schedulers.io())
                     .compose(ExchangeWork.track())
                     .subscribe(new DisposableCompletableObserver() {
                         @Override
                         public void onComplete() {
+                            PremiumDataReadiness.thresholdsLoaded(scope);
                             Log.e("ReclamationPercentage", "onComplete OK");
                             Globals.writeToMLOG("OK", "ReclamationPercentage/onResponse/onComplete", "OK");
                         }

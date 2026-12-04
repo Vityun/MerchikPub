@@ -81,6 +81,7 @@ import retrofit2.Response;
 import ua.com.merchik.merchik.Activities.PhotoLogActivity.PhotoLog;
 import ua.com.merchik.merchik.Activities.WorkPlanActivity.WPDataActivity;
 import ua.com.merchik.merchik.ServerExchange.TablesLoadingUnloading;
+import ua.com.merchik.merchik.ServerExchange.TablesExchange.ReferenceDataExchange;
 import ua.com.merchik.merchik.ServerExchange.PhotoUploadCall;
 import ua.com.merchik.merchik.ServerExchange.workmager.WorkManagerHelper;
 import ua.com.merchik.merchik.data.AppData.AppData;
@@ -1200,6 +1201,8 @@ public class menu_main extends AppCompatActivity {
                 }
 
                 try {
+                    ReferenceDataExchange.coordOnMap();
+                    ReferenceDataExchange.visitAddresses();
                     tablesLoadingUnloading.downloadWPData();                     // План работ
 //                    WorkManagerHelper.INSTANCE.startSyncWorker(menu_main.this);  // План работ 04.06.2025
 

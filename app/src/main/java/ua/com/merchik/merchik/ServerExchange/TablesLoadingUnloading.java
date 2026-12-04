@@ -324,6 +324,8 @@ public class TablesLoadingUnloading {
 
 
         try {
+            ReferenceDataExchange.coordOnMap();
+            ReferenceDataExchange.visitAddresses();
             downloadImagesTp();
             downloadTypeGrp();
 

@@ -83,6 +83,7 @@ import ua.com.merchik.merchik.features.main.DBViewModels.LogMPDBViewModel
 import ua.com.merchik.merchik.features.main.DBViewModels.OpinionSDBViewModel
 import ua.com.merchik.merchik.features.main.DBViewModels.OptionsDBViewModel
 import ua.com.merchik.merchik.features.main.DBViewModels.OrderDataSDBViewModel
+import ua.com.merchik.merchik.features.main.DBViewModels.WPDataAdditionalViewModel
 import ua.com.merchik.merchik.features.main.DBViewModels.PlanogrammVizitShowcaseViewModel
 import ua.com.merchik.merchik.features.main.DBViewModels.QuestionAnswerSDBViewModel
 import ua.com.merchik.merchik.features.main.DBViewModels.ReportPrepareDBViewModel
@@ -215,6 +216,7 @@ class FeaturesActivity : AppCompatActivity() {
                                         QuestionAnswerSDBViewModel::class -> viewModel() as QuestionAnswerSDBViewModel
                                         OptionsDBViewModel::class -> viewModel() as OptionsDBViewModel
                                         OrderDataSDBViewModel::class -> viewModel() as OrderDataSDBViewModel
+                                        WPDataAdditionalViewModel::class -> viewModel() as WPDataAdditionalViewModel
                                         AddressSDBViewModel::class -> viewModel() as AddressSDBViewModel
                                         WpDataPauseSDBViewModel::class -> viewModel() as WpDataPauseSDBViewModel
                                         VideoLessonsDBViewModel::class -> viewModel() as VideoLessonsDBViewModel

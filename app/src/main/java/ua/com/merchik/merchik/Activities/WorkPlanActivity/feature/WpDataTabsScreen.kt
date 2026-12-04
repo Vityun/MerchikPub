@@ -227,6 +227,10 @@ fun WpDataTabsScreen() {
         return
     }
 
+    if (initialTabResolved && selectedTabIndex == 0 && !showAdditionalIncomeDeniedDialog) {
+        WorkPlanPremiumNotice(activity)
+    }
+
     val viewModel: WpDataDBViewModel = hiltViewModel()
     val green = colorResource(id = R.color.selected_item)
     val distance by viewModel.offsetDistanceMeters.collectAsState()

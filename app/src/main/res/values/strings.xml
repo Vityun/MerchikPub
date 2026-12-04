@@ -355,6 +355,9 @@
     <string name="native_text_visit_not_found">Відвідування %1$s відсутнє на цьому пристрої</string>
     <string name="native_text_photo_not_found">Світлина %1$s відсутня на цьому пристрої</string>
     <string name="native_text_achievement_title">Досягнення</string>
+    <string name="work_request_title">Заявки на додатковий заробіток</string>
+    <string name="work_request_number">Номер заявки</string>
+    <string name="native_text_work_request_not_found">Заявки № %1$s немає на цьому пристрої</string>
     <string name="native_text_achievement_not_found">Досягнення %1$s відсутнє на цьому пристрої</string>
     <string name="achievement_creation_visit_not_found">Відвідування не знайдено на пристрої. Створити досягнення неможливо.</string>
     <string name="achievement_chat_creation_next_visit">Тут не можна створити нове досягнення. Щоб покращити його, відкрийте наступне відвідування цього клієнта за цією адресою та оформіть покращення там.</string>
@@ -368,6 +371,8 @@
     <string name="tar_photo_primary">Фото завдання або рекламації</string>
     <string name="tar_photo_secondary">Додаткове фото</string>
     <string name="gallery_photo_already_added">Это фото уже добавлено</string>
+    <string name="work_plan_premium_title">Ваши премиальные увеличены на 5%</string>
+    <string name="work_plan_premium_message">За период с %1$s по %2$s вы не получили ни одной рекламации. Это хороший показатель. Теперь премии по всем следующим работам будут увеличены на +5%%.</string>
 </resources>
 
     <!--

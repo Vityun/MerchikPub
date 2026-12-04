@@ -103,6 +103,7 @@ private fun DataObjectUI.fieldTitleSource(key: String): String =
         is OptionsDB -> OptionsDBOverride.getFallbackTitle(key) ?: key
         is ChatListItem -> fieldTitle(key)
         is TarListItem -> fieldTitle(key)
+        is ua.com.merchik.merchik.features.rno.WorkRequestItem -> fieldTitle(key)
         is TarCommentItem -> fieldTitle(key)
         is ua.com.merchik.merchik.data.Database.Room.Planogram.PlanogrammSDB ->
             PlanogrammSDBOverride.getFallbackTitle(key) ?: key
@@ -556,7 +557,8 @@ enum class ContextUI {
     TASKS_IN_CONTAINER,
     RECLAMATIONS_IN_CONTAINER,
     TAR_COMMENTS_IN_CONTAINER,
-    ACHIEVEMENT_FROM_CHAT;
+    ACHIEVEMENT_FROM_CHAT,
+    WORK_REQUEST_FROM_CHAT;
 
     internal val settingsContext: ContextUI
         get() = if (this == ACHIEVEMENT_FROM_CHAT) ACHIEVEMENT else this
