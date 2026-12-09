@@ -13,6 +13,7 @@ import java.util.Set;
 
 import io.realm.Case;
 import io.realm.Realm;
+import io.realm.RealmQuery;
 import io.realm.RealmObject;
 import io.realm.RealmResults;
 import io.realm.Sort;
@@ -35,10 +36,16 @@ public class StackPhotoRealm {
     static boolean insertGalleryPhotoIfNew(Realm db, StackPhotoDB photo) {
         boolean[] inserted = {false};
         db.executeTransaction(realm -> {
-            if (photo.code_dad2 != 0 && !ReportPhotos.ready(realm.where(StackPhotoDB.class)
-                    .equalTo("code_dad2", photo.code_dad2)
-                    .equalTo("photo_hash", photo.getPhoto_hash(), Case.INSENSITIVE)
-                    .findAll()).isEmpty()) return;
+            if (photo.code_dad2 != 0) {
+                RealmQuery<StackPhotoDB> sameFile = realm.where(StackPhotoDB.class)
+                        .equalTo("code_dad2", photo.code_dad2).beginGroup()
+                        .equalTo("photo_hash", photo.getPhoto_hash(), Case.INSENSITIVE);
+                if (PhotoEvidencePolicy.isUsableHash(photo.gallerySourceHash)) {
+                    sameFile.or().equalTo("gallerySourceHash", photo.gallerySourceHash, Case.INSENSITIVE)
+                            .or().equalTo("photo_hash", photo.gallerySourceHash, Case.INSENSITIVE);
+                }
+                if (!ReportPhotos.ready(sameFile.endGroup().findAll()).isEmpty()) return;
+            }
 
             photo.setId(Math.toIntExact(RealmManager.stackPhotoGetLastId(realm) + 1));
             realm.insert(photo);

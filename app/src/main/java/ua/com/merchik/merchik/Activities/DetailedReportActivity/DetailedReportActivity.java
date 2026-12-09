@@ -14,9 +14,7 @@ import static ua.com.merchik.merchik.MakePhoto.MakePhotoFromGalery.MakePhotoFrom
 import static ua.com.merchik.merchik.Options.Controls.OptionControlPhotoPromotion.tovarDBOPTION_CONTROL_PROMOTION_ID;
 import static ua.com.merchik.merchik.Options.Controls.OptionControlPhotoPromotion.wpDataDBOPTION_CONTROL_PROMOTION_ID;
 import static ua.com.merchik.merchik.PhotoReportActivity.exifPhotoData;
-import static ua.com.merchik.merchik.PhotoReportActivity.getImageOrientation;
-import static ua.com.merchik.merchik.PhotoReportActivity.resaveBitmap;
-import static ua.com.merchik.merchik.PhotoReportActivity.resizeImageFile;
+import ua.com.merchik.merchik.Utils.ClientPhotoFile;
 import static ua.com.merchik.merchik.data.RealmModels.StackPhotoDB.PHOTO_PROMOTION_TOV;
 import static ua.com.merchik.merchik.database.room.RoomManager.SQL_DB;
 
@@ -1270,8 +1268,7 @@ public class DetailedReportActivity extends toolbar_menus {
             }
 
             if (requestCode == CAMERA_REQUEST_TAKE_PHOTO_TEST && resultCode == RESULT_OK) {
-                Toast.makeText(this, "Фото сохранено", Toast.LENGTH_SHORT).show();
-                savePhoto(globals, this);
+                if (savePhoto(globals, this)) Toast.makeText(this, "Фото сохранено", Toast.LENGTH_SHORT).show();
             } else if (requestCode == 201 && resultCode == RESULT_CANCELED) {
                 String pendingPhotoNum = MakePhoto.getPendingPhotoNum(this);
                 if (!TextUtils.isEmpty(pendingPhotoNum)) {
@@ -1334,11 +1331,6 @@ public class DetailedReportActivity extends toolbar_menus {
                 if (requestCode == 101 && resultCode == Activity.RESULT_OK) {
                     if (image != null && image.exists()) {
                         if (image.length() > 0) {       //
-
-                            final int rotation = getImageOrientation(image.getPath()); //Проверка на сколько градусов повёрнуто изображение
-                            if (rotation > 0) {
-                                image = resaveBitmap(image, rotation);  // ДляСамсунгов и тп.. Разворачиваем как надо.
-                            }
 
                             wpDataObj = MakePhoto.wp;
                             Log.e("getPhotoType", "wpDataObj.getPhotoType(): " + wpDataObj.getPhotoType());
@@ -1416,16 +1408,7 @@ public class DetailedReportActivity extends toolbar_menus {
                 Globals.writeToMLOG("INFO", "requestCode == 201 && resultCode == RESULT_OK/photo", "photo: " + JsonLogUtils.stackPhoto(photo));
                 Globals.writeToMLOG("INFO", "requestCode == 201 && resultCode == RESULT_OK/photoFile", "photoFile: " + photoFile);
 
-                final int rotation = getImageOrientation(photoFile.getPath()); //Проверка на сколько градусов повёрнуто изображение
-                if (rotation > 0) {
-                    photoFile = resaveBitmap(photoFile, rotation);  // ДляСамсунгов и тп.. Разворачиваем как надо.
-                }
-
-                try {
-                    photoFile = resizeImageFile(activity, photoFile);
-                } catch (Exception e) {
-                    globals.alertDialogMsg(activity, "Ошибка В ужатии: " + e);
-                }
+                photoFile = ClientPhotoFile.prepareCamera(photoFile, photo.getClient_id());
 
                 if (photoFile == null || !photoFile.exists()) {
                     Globals.writeToMLOG("ERROR", "requestCode == 201 && resultCode == RESULT_OK", "Photo file is missing after resize");
@@ -1437,18 +1420,9 @@ public class DetailedReportActivity extends toolbar_menus {
 
                 exifPhotoData(photoFile);
 
-                Log.e("2222", "hash1 = " + photo.getPhoto_hash());
-
-                if (TextUtils.isEmpty(photo.getPhoto_hash())) {
-                    String hash;
-                    hash = globals.getHashMD5FromFile2(photoFile, activity);
-                    if (hash == null || hash.equals("")) {
-                        hash = globals.getHashMD5FromFile(photoFile, activity);
-                    }
-                    photo.setPhoto_hash(hash);
-                }
-
-                Log.e("2222", "hash2 = " + photo.getPhoto_hash());
+                String hash = globals.getHashMD5FromFile2(photoFile, activity);
+                if (TextUtils.isEmpty(hash)) hash = globals.getHashMD5FromFile(photoFile, activity);
+                photo.setPhoto_hash(hash);
                 Globals.writeToMLOG("INFO", "A_YA_GOVORIL", "HASH: " + photo.getPhoto_hash());
 
                 photo.setPhoto_num(photoFile.getAbsolutePath());
@@ -1548,6 +1522,7 @@ public class DetailedReportActivity extends toolbar_menus {
     /*Это ***, такое же в TARAct*/
     private StackPhotoDB saveTestPhoto(File photoFile, AddressSDB addr, CustomerSDB client) {
         try {
+            ClientPhotoFile.prepareCamera(photoFile, client.id);
             int id = RealmManager.stackPhotoGetLastId();
             id++;
             StackPhotoDB stackPhotoDB = new StackPhotoDB();
@@ -1588,7 +1563,7 @@ public class DetailedReportActivity extends toolbar_menus {
      */
     private StackPhotoDB savePhotoPromotionTov(File photoFile, WpDataDB wpDataDB, TovarDB tovarDB) {
         try {
-
+            ClientPhotoFile.prepareCamera(photoFile, wpDataDB.getClient_id());
             Globals.writeToMLOG("INFO", "OptionControlPhotoPromotion/savePhotoPromotionTov", "wp_dad2: " + wpDataDB.getCode_dad2());
             Globals.writeToMLOG("INFO", "OptionControlPhotoPromotion/savePhotoPromotionTov", "tov.id: " + tovarDB.getiD());
 

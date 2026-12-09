@@ -60,7 +60,8 @@ public class RoomManager {
                         MIGRATION_83_84,
                         MIGRATION_84_85,
                         MIGRATION_85_86,
-                        MIGRATION_86_87, MIGRATION_87_88, MIGRATION_88_89, MIGRATION_89_90, MIGRATION_90_91
+                        MIGRATION_86_87, MIGRATION_87_88, MIGRATION_88_89, MIGRATION_89_90, MIGRATION_90_91,
+                        MIGRATION_91_92
                 )
                 .build();
 
@@ -1108,6 +1109,18 @@ public class RoomManager {
                             "WHERE tableName = 'achievements'"
             );
             achievementsSchemaMigrated = true;
+        }
+    };
+
+    public static final Migration MIGRATION_91_92 = new Migration(91, 92) {
+        @Override
+        public void migrate(@NonNull SupportSQLiteDatabase database) {
+            database.execSQL("CREATE TABLE IF NOT EXISTS client_dosie ("
+                    + "ID TEXT NOT NULL PRIMARY KEY, ID_1c TEXT, nm TEXT, client_id TEXT, client_id2 TEXT, "
+                    + "addr_id TEXT, opinion_id TEXT, dt TEXT, doc_num TEXT, notes TEXT, controller_id TEXT, "
+                    + "theme_id TEXT, amount TEXT, duration TEXT, total TEXT, author_id TEXT, dt_change TEXT)");
+            database.execSQL("CREATE INDEX IF NOT EXISTS index_client_dosie_client_id_theme_id "
+                    + "ON client_dosie (client_id, theme_id)");
         }
     };
 

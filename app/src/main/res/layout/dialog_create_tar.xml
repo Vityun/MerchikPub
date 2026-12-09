@@ -127,6 +127,16 @@
             app:layout_constraintTop_toBottomOf="@+id/title"
             app:layout_constraintVertical_chainStyle="packed" />
 
+        <TextView
+            android:id="@+id/tarReplyLengthHint"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:gravity="end"
+            android:visibility="gone"
+            app:layout_constraintStart_toStartOf="@id/recycler"
+            app:layout_constraintEnd_toEndOf="@id/recycler"
+            app:layout_constraintTop_toBottomOf="@id/recycler" />
+
         <Button
             android:id="@+id/save"
             android:layout_width="wrap_content"
@@ -155,7 +165,7 @@
             android:text="@string/close"
             app:layout_constraintBottom_toBottomOf="parent"
             app:layout_constraintEnd_toEndOf="parent"
-            app:layout_constraintTop_toBottomOf="@+id/recycler"
+            app:layout_constraintTop_toBottomOf="@id/tarReplyLengthHint"
             tools:ignore="NotSibling" />
     </androidx.constraintlayout.widget.ConstraintLayout>
 </androidx.constraintlayout.widget.ConstraintLayout>

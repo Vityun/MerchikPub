@@ -3,6 +3,7 @@ package ua.com.merchik.merchik.ViewHolders;
 import android.content.Context;
 import android.text.Editable;
 import android.text.InputType;
+import android.text.TextUtils;
 import android.text.TextWatcher;
 import android.view.View;
 import android.view.inputmethod.EditorInfo;
@@ -15,6 +16,7 @@ import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
 import ua.com.merchik.merchik.R;
+import ua.com.merchik.merchik.data.LimitedTarReply;
 import ua.com.merchik.merchik.data.TEST_DATA;
 import ua.com.merchik.merchik.data.TestViewHolderData;
 
@@ -26,6 +28,7 @@ public class EnterTextViewHolder extends RecyclerView.ViewHolder {
     private Context context;
     private EditText editText;
     private TextView textView;
+    private TextWatcher replyWatcher;
 
     public EnterTextViewHolder(@NonNull View itemView) {
         super(itemView);
@@ -36,16 +39,27 @@ public class EnterTextViewHolder extends RecyclerView.ViewHolder {
     }
 
     public void bind(TestViewHolderData data, Clicks.clickListener click) {
+        if (replyWatcher != null) {
+            editText.removeTextChangedListener(replyWatcher);
+            replyWatcher = null;
+        }
+        LimitedTarReply reply = data.limitedReply;
         textView.setText(data.title);
         editText.setHint(data.msg);
-        if (data.type != null && data.type == PREMIYA){
+        if (reply != null) {
+            // A photo refresh rebinds this row while the author is still editing.
+            if (!TextUtils.equals(editText.getText(), reply.getText())) {
+                editText.setText(reply.getText());
+                editText.setSelection(editText.length());
+            }
+        } else if (data.type != null && data.type == PREMIYA){
             editText.setText("30.00");
         }else {
             editText.setText(null);
         }
 
-        editText.setSelectAllOnFocus(true);
-        editText.selectAll();
+        editText.setSelectAllOnFocus(reply == null);
+        if (reply == null) editText.selectAll();
 
         editText.setImeOptions(EditorInfo.IME_ACTION_DONE);
         editText.setRawInputType(InputType.TYPE_CLASS_TEXT);
@@ -53,6 +67,7 @@ public class EnterTextViewHolder extends RecyclerView.ViewHolder {
             switch (data.type){
                 case COMMENT:
                     if (actionId == EditorInfo.IME_ACTION_DONE) {
+                        if (reply != null && reply.excess() > 0) return true;
                         TEST_DATA test = new TEST_DATA();
                         test.comment = editText.getText().toString();
                         click.click(test);
@@ -84,7 +99,7 @@ public class EnterTextViewHolder extends RecyclerView.ViewHolder {
         });
 
 
-        editText.addTextChangedListener(new TextWatcher() {
+        TextWatcher watcher = new TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {
 
@@ -101,7 +116,9 @@ public class EnterTextViewHolder extends RecyclerView.ViewHolder {
                 test.comment = s.toString();
                 click.click(test);
             }
-        });
+        };
+        if (reply != null) replyWatcher = watcher;
+        editText.addTextChangedListener(watcher);
 
 
     }

@@ -43,6 +43,7 @@ public class ReferenceSyncPolicyTest {
     @Test public void questionsRequest() { request(Table.QUESTIONS, "quest_data", "list", false); }
     @Test public void locationsRequest() { request(Table.LOCATIONS, "location", "list", false); }
     @Test public void visitAddressesRequest() { request(Table.VISIT_ADDRESSES, "data_list", "addr_list", false); }
+    @Test public void clientDossierRequest() { request(Table.CLIENT_DOSSIER, "data_list", "client_dosie", false); }
     @Test public void additionalMaterialGroupsRequest() { request(Table.ADDITIONAL_MATERIAL_GROUPS, "additional_materials", "group_list", false); }
     @Test public void samplePhotosRequest() { request(Table.SAMPLE_PHOTOS, "images_view", "list_example", false); }
 
@@ -70,6 +71,7 @@ public class ReferenceSyncPolicyTest {
                 case QUESTIONS: call = api.GET_QUESTION_LIST("application/json", json); break;
                 case LOCATIONS: call = api.LOCATION_RESPONSE_CALL("application/json", json); break;
                 case COORD_ON_MAP: call = api.getCoordOnMap("application/json", json); break;
+                case CLIENT_DOSSIER: call = api.TEST_JSON_UPLOAD("application/json", json); break;
                 case VISIT_ADDRESSES: call = api.GET_ADDRESS_ROOM("application/json", json); break;
                 case ADDITIONAL_MATERIAL_GROUPS: call = api.AdditionalMaterialsGroupsResponse_JSON_UPLOAD("application/json", json); break;
                 case SAMPLE_PHOTOS: call = api.GET_SAMPLE_PHOTO("application/json", json); break;
@@ -86,7 +88,8 @@ public class ReferenceSyncPolicyTest {
     @Test public void eachEndpointHasIndependentCursorKey() {
         Set<String> resources = new HashSet<>();
         for (Table table : Table.values()) assertTrue(resources.add(table.resource()));
-        assertEquals(9, resources.size());
+        assertEquals(10, resources.size());
+        assertTrue(resources.contains("data_list/client_dosie"));
         assertTrue(resources.contains("data_list/coord_on_map"));
         assertTrue(resources.contains("quest_data/list"));
         assertFalse(resources.contains("question_answer")); // Upload stores a local ID, not seconds.
@@ -101,6 +104,7 @@ public class ReferenceSyncPolicyTest {
 
     @Test public void cursorUsesRequestStartNotResponseCompletion() {
         for (Table table : Table.values()) {
+            if (table == Table.CLIENT_DOSSIER) continue; // Uses the server's row timestamps instead.
             SynchronizationCursorSDB cursor = FilteredSyncPolicy.savedCursor(table.resource(), "7:all", 0, NOW, 3, 3);
             assertEquals(NOW - 120, cursor.vpi);
             assertEquals(NOW - 120, FilteredSyncPolicy.requestWatermark(cursor, NOW + 600, true));

@@ -81,6 +81,7 @@ public class OptionControlAvailabilityOfPrices<T> extends OptionControl {
 
     private long dad2;
     private static final AtomicLong PRICE_CHECK_RUN = new AtomicLong();
+    private static final String SKIPPED_PRODUCT_TAG = "AvailabilityOfPrices/175121/skipped";
     private String priceCheckTrace;
     private final LinkedHashSet<String> productIssues = new LinkedHashSet<>();
 
@@ -209,7 +210,6 @@ public class OptionControlAvailabilityOfPrices<T> extends OptionControl {
         int missingTovarCount = 0;
         int nonOsvCount = 0;
         int evaluatedCount = 0;
-        StringBuilder itemDiagnostics = new StringBuilder();
         Globals.writeToMLOG("INFO", "AvailabilityOfPrices/input",
                 "dad2=" + dad2
                         + ", optionId=" + safe(optionDB != null ? optionDB.getOptionId() : null)
@@ -236,15 +236,14 @@ public class OptionControlAvailabilityOfPrices<T> extends OptionControl {
 
             TovarDB tov = getTovarByIdSafe(itemTovarId);
             if (tov == null) missingTovarCount++;
-            if (tov == null && !isMinMaxOption) {
-                appendItemDiagnostic(itemDiagnostics, itemDiagnostics.length(), itemTovarId,
-                        "skip=PRODUCT_NOT_FOUND, face=" + safe(item.getFace()) + ", isOsv=" + isOSV);
-            } else {
+            if (tov != null || isMinMaxOption) {
                 // Если товар на витрине (face > 0) — нас он интересует
                 if (!hasPositiveFace(item)) {
                     noFaceCount++;
-                    appendItemDiagnostic(itemDiagnostics, itemDiagnostics.length(), itemTovarId,
-                            "skip=FACE_NOT_POSITIVE, face=" + safe(item.getFace()) + ", isOsv=" + isOSV);
+                    if (isMinMaxOption) {
+                        Globals.writeToMLOG("INFO", SKIPPED_PRODUCT_TAG,
+                                skippedProductMessage(priceCheckTrace, item, itemTovarId, tov, isOSV, "FACE_NOT_POSITIVE"));
+                    }
                     // пропускаем товары, которых нет на витрине
                     continue;
                 }
@@ -254,12 +253,11 @@ public class OptionControlAvailabilityOfPrices<T> extends OptionControl {
                     if (hasOsvList) {
                         nonOsvCount++;
                     }
-                    appendItemDiagnostic(itemDiagnostics, itemDiagnostics.length(), itemTovarId,
-                            "skip=" + (hasOsvList ? "NOT_IN_OSV_LIST" : "OSV_LIST_EMPTY")
-                                    + ", face=" + safe(item.getFace())
-                                    + ", price=" + safe(item.getPrice())
-                                    + ", priceMin=" + safe(item.getPriceMin())
-                                    + ", priceMax=" + safe(item.getPriceMax()));
+                    if (isMinMaxOption) {
+                        Globals.writeToMLOG("INFO", SKIPPED_PRODUCT_TAG,
+                                skippedProductMessage(priceCheckTrace, item, itemTovarId, tov, isOSV,
+                                        hasOsvList ? "NOT_IN_OSV_LIST" : "OSV_LIST_EMPTY"));
+                    }
                     // Every option handled here checks prices only for products in the active OSV list.
                     continue;
                 }
@@ -275,9 +273,6 @@ public class OptionControlAvailabilityOfPrices<T> extends OptionControl {
                 }
 
                 totalOSV++;
-                String priceCheck = "price=" + safe(item.getPrice())
-                        + ", priceMin=" + safe(item.getPriceMin())
-                        + ", priceMax=" + safe(item.getPriceMax());
                 if (isMinMaxOption) {
                     PrePromotionPricePolicy.PromotionCheck promotion = PrePromotionPricePolicy.promotionCheck(
                             wpDataDB.getDt(), item.getAkciyaId(), item.getAkciya());
@@ -295,7 +290,7 @@ public class OptionControlAvailabilityOfPrices<T> extends OptionControl {
                     Globals.writeToMLOG("INFO", "AvailabilityOfPrices/175121/item", priceCheckTrace
                             + ", rpId=" + item.getID() + ", tovarId=" + itemTovarId
                             + ", barcode=" + (tov == null ? "" : safe(tov.getBarcode()))
-                            + ", face=" + safe(item.getFace()) + ", " + priceCheck
+                            + ", face=" + safe(item.getFace()) + ", " + priceFields(item)
                             + ", akciyaId=" + safe(item.getAkciyaId()) + ", akciya=" + safe(item.getAkciya())
                             + ", promotionCheck=" + promotion + ", discountPercent=" + discount
                             + ", photoType=28, readyProductPhotos=" + readyPhotoCount
@@ -319,17 +314,12 @@ public class OptionControlAvailabilityOfPrices<T> extends OptionControl {
                 if (hasPositivePrice(item)) {
                     foundWithPrice++;
                     item.find = 1;
-                    appendItemDiagnostic(itemDiagnostics, itemDiagnostics.length(), itemTovarId,
-                            "result=PRICE_PRESENT, face=" + safe(item.getFace()) + ", " + priceCheck);
                 } else {
                     // Для товара с ОСВ и присутствующего на витрине, цена не указана -> ошибка
                     err++;
                     missingPriceCount++;
                     missingPriceTovarIds.add(itemTovarId);
                     errMsg.append(link(msg, v -> openCurrentPriceEditor(v.getContext(), item.getCodeDad2(), item.getTovarId()))).append("\n");
-                    appendItemDiagnostic(itemDiagnostics, itemDiagnostics.length(), itemTovarId,
-                            "result=PRICE_MISSING, required=price"
-                                    + ", face=" + safe(item.getFace()) + ", " + priceCheck);
                 }
             }
         }
@@ -346,8 +336,7 @@ public class OptionControlAvailabilityOfPrices<T> extends OptionControl {
                             + ", pricesMissing=" + missingPriceCount
                             + ", pricesInvalid=" + invalidPriceCount
                             + ", missingPromotionPresence=" + missingPromotionPresenceCount
-                            + ", photoExceptions=" + photoExceptionCount
-                            + ", skippedPreview=" + itemDiagnostics);
+                            + ", photoExceptions=" + photoExceptionCount);
         }
 
         // 5.1. Если менеджер указал КолМин > числа записей — используем фактическое количество
@@ -633,17 +622,18 @@ public class OptionControlAvailabilityOfPrices<T> extends OptionControl {
         return result.toString();
     }
 
-    private void appendItemDiagnostic(StringBuilder diagnostics, int currentLength, String tovarId, String details) {
-        if (currentLength >= 2500) {
-            if (!diagnostics.toString().endsWith("[truncated]")) {
-                diagnostics.append("[truncated]");
-            }
-            return;
-        }
-        if (diagnostics.length() > 0) {
-            diagnostics.append("; ");
-        }
-        diagnostics.append("tovar=").append(safe(tovarId)).append(":").append(details);
+    static String skippedProductMessage(String trace, ReportPrepareDB row, String tovarId, TovarDB product,
+                                        boolean isOsv, String reason) {
+        String message = trace + ", rpId=" + row.getID() + ", tovar_id=" + safe(tovarId)
+                + ", barcode=" + (product == null ? "" : safe(product.getBarcode()))
+                + ", face=" + safe(row.getFace()) + ", isOsv=" + isOsv
+                + ", " + priceFields(row) + ", reason=" + reason;
+        return message.replace("\r", "\\r").replace("\n", "\\n");
+    }
+
+    private static String priceFields(ReportPrepareDB row) {
+        return "price=" + safe(row.getPrice()) + ", priceMin=" + safe(row.getPriceMin())
+                + ", priceMax=" + safe(row.getPriceMax());
     }
 
     private TovarDB getTovarByIdSafe(String tovId) {
@@ -665,7 +655,7 @@ public class OptionControlAvailabilityOfPrices<T> extends OptionControl {
         return value.trim();
     }
 
-    private String safe(String value) {
+    private static String safe(String value) {
         return value != null ? value : "";
     }
 

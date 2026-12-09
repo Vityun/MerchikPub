@@ -263,6 +263,7 @@ public class Exchange {
 
             try {
                 ReferenceDataExchange.coordOnMap();
+                ReferenceDataExchange.clientDossier();
                 startExchangeInternal();
             } finally {
                 dispatch.close();

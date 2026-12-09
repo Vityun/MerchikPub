@@ -11,7 +11,6 @@ import android.content.Intent;
 import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.graphics.Matrix;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -34,6 +33,7 @@ import android.widget.Toast;
 import androidx.appcompat.widget.Toolbar;
 import androidx.core.content.FileProvider;
 import androidx.exifinterface.media.ExifInterface;
+import ua.com.merchik.merchik.Utils.ClientPhotoFile;
 import androidx.preference.PreferenceManager;
 
 import com.google.android.material.navigation.NavigationView;
@@ -42,9 +42,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import java.io.File;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.OutputStream;
 import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
 import java.text.SimpleDateFormat;
@@ -757,14 +755,6 @@ public class PhotoReportActivity extends toolbar_menus {
                 if (image != null && image.exists()) {
                     if (image.length() > 0) {       //
 
-                        final int rotation = getImageOrientation(image.getPath()); //Проверка на сколько градусов повёрнуто изображение
-                        if (rotation > 0) {
-                            image = resaveBitmap(image, rotation);  // ДляСамсунгов и тп.. Разворачиваем как надо.
-                        } else {
-                            // photoToDB = image;  // Для нормальных телефонов - оставляем как есть
-                        }
-
-
                         tvPhotoReportTextViewCommentValue.setText(null);
                         comment = "";  // Обнуление коментария для новой фото
                         bPhotoReportButtonAddComent.setText("Добавить комментарий"); // "Возвращение" к исходной кнопки "Добавить комментарий"
@@ -776,7 +766,7 @@ public class PhotoReportActivity extends toolbar_menus {
 
                         Bitmap b = decodeSampledBitmapFromResource(image, 500, 500);
                         if (b != null) {
-                            ivPhotoReportImageViewPhotoPreview.setImageBitmap(b);
+                            ivPhotoReportImageViewPhotoPreview.setImageBitmap(ClientPhotoFile.orientedPreview(image, b));
                         } else {
                             globals.alertDialogMsg(this, "Фото ужать не получилось");
                         }
@@ -814,153 +804,6 @@ public class PhotoReportActivity extends toolbar_menus {
         }
     }
 
-
-    /**
-     * 27.08.2020
-     * Получает ориентацию фотографии.
-     */
-    public static int getImageOrientation(String imagePath) {
-        int rotate = 0;
-        try {
-            ExifInterface exif = new ExifInterface(imagePath);
-            int orientation = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, 1);
-            switch (orientation) {
-                case ExifInterface.ORIENTATION_ROTATE_270:
-                    rotate = 270;
-                    break;
-                case ExifInterface.ORIENTATION_ROTATE_180:
-                    rotate = 180;
-                    break;
-                case ExifInterface.ORIENTATION_ROTATE_90:
-                    rotate = 90;
-                    break;
-            }
-        } catch (IOException e) {
-            e.printStackTrace();
-        }
-        return rotate;
-    }
-
-
-    /** 27.08.2020
-     *  Перезаписывает повернутое фото в новый файл
-     * */
-    /***/
-    public static File resaveBitmap(File img, int rotation) { //help for fix landscape photos
-        File file = new File(img.toURI());
-        Bitmap bitmap = null;
-        Bitmap rotatedBitmap = null;
-        try {
-            bitmap = decodeSampledBitmapFromResource(file, 2000, 2000);
-            if (bitmap == null) {
-                return file;
-            }
-            rotatedBitmap = checkRotationFromCamera(bitmap, file.getPath(), rotation);
-            try (OutputStream outStream = new FileOutputStream(file)) {
-                rotatedBitmap.compress(Bitmap.CompressFormat.JPEG, 90, outStream);
-                outStream.flush();
-            }
-        } catch (Exception e) {
-            e.printStackTrace();
-        } finally {
-            if (rotatedBitmap != null && rotatedBitmap != bitmap && !rotatedBitmap.isRecycled()) {
-                rotatedBitmap.recycle();
-            }
-            if (bitmap != null && !bitmap.isRecycled()) {
-                bitmap.recycle();
-            }
-        }
-        return file;
-    }
-
-
-    /**
-     * Поворачивает фото в 0:0
-     */
-    private static Bitmap checkRotationFromCamera(Bitmap bitmap, String pathToFile, int rotate) {
-        Matrix matrix = new Matrix();
-        matrix.postRotate(rotate);
-        Bitmap rotatedBitmap = Bitmap.createBitmap(bitmap, 0, 0, bitmap.getWidth(), bitmap.getHeight(), matrix, true);
-        return rotatedBitmap;
-    }
-
-
-    // ПЕРЕПИСАТЬ
-    // Создание уменьшеного файла
-    public static File resizeImageFile(Context context, File image) {
-        File f = null;
-        int origWidth, origHeight;
-        Bitmap readyToDecode;
-        final int destWidth = 1500;//width you need
-
-        if (context == null || image == null || !image.exists()) {
-            return image;
-        }
-
-        BitmapFactory.Options bounds = new BitmapFactory.Options();
-        bounds.inJustDecodeBounds = true;
-        BitmapFactory.decodeFile(image.getAbsolutePath(), bounds);
-
-        if (bounds.outWidth <= 0 || bounds.outHeight <= 0 || bounds.outWidth <= destWidth) {
-            return image;
-        }
-
-        readyToDecode = decodeSampledBitmapFromResource(image, destWidth, destWidth);
-
-        try {
-            origWidth = readyToDecode.getWidth();
-            origHeight = readyToDecode.getHeight();
-        } catch (NullPointerException e) {
-//            globals.alertDialogMsg("Фото ужать не вышло. Обратитесь к руководителю. (Ошибка №1)", this);
-            return image;
-        }
-
-        if (bounds.outWidth > destWidth) {
-            int destHeight = Math.max(1, Math.round(origHeight * (destWidth / (float) origWidth)));
-            Bitmap b2 = Bitmap.createScaledBitmap(readyToDecode, destWidth, destHeight, false);
-            try {
-                f = createImageFile(context);
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
-
-            try (FileOutputStream fo = f != null ? new FileOutputStream(f) : null) {
-                if (fo != null) {
-                    if (!b2.compress(Bitmap.CompressFormat.JPEG, 90, fo)) {
-                        if (readyToDecode != null && !readyToDecode.isRecycled()) {
-                            readyToDecode.recycle();
-                        }
-                        return image;
-                    }
-                    fo.flush();
-                } else {
-                    if (readyToDecode != null && !readyToDecode.isRecycled()) {
-                        readyToDecode.recycle();
-                    }
-                    return image;
-                }
-            } catch (IOException e) {
-                e.printStackTrace();
-                if (readyToDecode != null && !readyToDecode.isRecycled()) {
-                    readyToDecode.recycle();
-                }
-                return image;
-            } finally {
-                if (b2 != readyToDecode && !b2.isRecycled()) {
-                    b2.recycle();
-                }
-            }
-        } else {
-            //Globals.alertDialogMsg("Фото ужать не вышло. Оно слишком маленькое. (Ошибка №0)", this);
-            return image;
-        }
-
-        image.delete(); //Удаление полноразмерной фотографии
-        if (readyToDecode != null && !readyToDecode.isRecycled()) {
-            readyToDecode.recycle();
-        }
-        return f;
-    }
 
     // ПЕРЕПИСАТЬ
     // Получение информации о фотографии
@@ -1005,20 +848,6 @@ public class PhotoReportActivity extends toolbar_menus {
         } else {
             return "null";
         }
-    }
-
-    // ПЕРЕПИСАТЬ
-    // Создание файла для фотографии
-    private static File createImageFile(Context context) throws IOException {
-        String timeStamp = new SimpleDateFormat("yyyyMMdd_HHmmss").format(new Date());
-        String imageFileName = "JPG_" + timeStamp + "_";
-        File storageDir = context.getExternalFilesDir(Environment.DIRECTORY_PICTURES);  // Для прилы
-        image = File.createTempFile(
-                imageFileName,
-                ".jpg",
-                storageDir
-        );
-        return image;
     }
 
     /**
@@ -1158,18 +987,7 @@ public class PhotoReportActivity extends toolbar_menus {
             if (RealmManager.chechPhotoExist(image.getAbsolutePath())) {
                 //if (!SQL.checkIsDataAlreadyInDBorNot("stack_photo", "photo_num", photoToDB.getAbsolutePath(), 1)) {   // Проверка на наличие фото в таблице
 
-                File file = null;
-
-                try {
-                    file = resizeImageFile(this, image);
-                } catch (Exception e) {
-                    globals.alertDialogMsg(this, "Ошибка В ужатии " + e);
-                }
-
-                if (file == null) {
-                    globals.alertDialogMsg(this, "Не удалось ужать фото - оно будет сохранено и отправлено в полном объеме. Сообщите об этом своему руководителю.\n(Это влияет на скорость отправки фото и трафик)");
-                    file = image;
-                }
+                File file = ClientPhotoFile.prepareCamera(image, wpDataObj.getCustomerId());
 
                 /*Сохранение даты фотки*/
                 file = exifPhotoData(file);
@@ -1346,40 +1164,10 @@ public class PhotoReportActivity extends toolbar_menus {
 //            String GP = Objects.requireNonNull(Globals.fixMP(WpDataRealm.getWpDataRowByDad2Id(wpDataObj.dad2))).gp;
 
             if (RealmManager.chechPhotoExist(image.getAbsolutePath())) {
-                File file = null;
-
-                try {
-                    file = resizeImageFile(context, image);
-                } catch (Exception e) {
-                    globals.alertDialogMsg(context, "Ошибка В ужатии " + e);
-                }
-
-                if (file == null) {
-                    globals.alertDialogMsg(context, "Не удалось ужать фото - оно будет сохранено и отправлено в полном объеме. Сообщите об этом своему руководителю.\n(Это влияет на скорость отправки фото и трафик)");
-                    file = image;
-                }
-
-                /*Сохранение даты фотки*/
-//                file = exifPhotoData(file);
-
-//                System.out.println("PHOTOCHKA: " + getExifCreateData(file));
-//
-                String hash = "";
+                // MakePhoto also uses this path to reserve an empty file before launching the camera.
+                File file = image.length() == 0 ? image : ClientPhotoFile.prepareCamera(image, wpDataObj.getCustomerId());
                 String path = file.getAbsolutePath();
-
-//                try {
-//                    hash = globals.getHashMD5FromFilePath(path, context);
-//                } catch (Exception e) {
-//                    globals.alertDialogMsg(context, "Ошибка в расчёте hash(тип 1) фото: " + e);
-//                }
-
-//                if (hash == null || hash.equals("")) {
-//                    try {
-//                        hash = globals.getHashMD5FromFile(file, context);
-//                    } catch (Exception e) {
-//                        globals.alertDialogMsg(context, "Ошибка в расчёте hash(тип 2) фото: " + e);
-//                    }
-//                }
+                String hash = file.length() == 0 ? "" : globals.getHashMD5FromFilePath(path, context);
 
                 try {
                     int id = RealmManager.stackPhotoGetLastId();

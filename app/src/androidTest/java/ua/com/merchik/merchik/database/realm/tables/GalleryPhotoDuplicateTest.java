@@ -62,6 +62,20 @@ public class GalleryPhotoDuplicateTest {
         assertEquals(3, db.where(StackPhotoDB.class).count());
     }
 
+    @Test public void sourceHashSurvivesNewLimitsAndMatchesOlderUnresizedRows() {
+        for (long visit : new long[]{501, 502}) {
+            boolean legacy = visit == 501;
+            StackPhotoDB first = photo(visit, legacy ? HASH : "900150983cd24fb0d6963f7d28e17f72");
+            first.gallerySourceHash = legacy ? null : HASH;
+            first.setPhotoServerId("60325242");
+            assertTrue(StackPhotoRealm.insertGalleryPhotoIfNew(db, first));
+            StackPhotoDB next = photo(visit, "0cc175b9c0f1b6a831c399e269772661");
+            next.gallerySourceHash = HASH;
+            assertFalse(StackPhotoRealm.insertGalleryPhotoIfNew(db, next));
+        }
+        assertEquals(2, db.where(StackPhotoDB.class).count());
+    }
+
     private static StackPhotoDB photo(long visit, String hash) {
         StackPhotoDB photo = new StackPhotoDB();
         photo.code_dad2 = visit;

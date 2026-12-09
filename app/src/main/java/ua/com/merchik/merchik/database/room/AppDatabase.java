@@ -21,6 +21,7 @@ import ua.com.merchik.merchik.data.Database.Room.Chat.ChatGrpSDB;
 import ua.com.merchik.merchik.data.Database.Room.Chat.ChatGrpTEMPSDB;
 import ua.com.merchik.merchik.data.Database.Room.Chat.ChatSDB;
 import ua.com.merchik.merchik.data.Database.Room.CitySDB;
+import ua.com.merchik.merchik.data.Database.Room.ClientDossierSDB;
 import ua.com.merchik.merchik.data.Database.Room.ContentSDB;
 import ua.com.merchik.merchik.data.Database.Room.CustomerSDB;
 import ua.com.merchik.merchik.data.Database.Room.DateConverter;
@@ -82,6 +83,7 @@ import ua.com.merchik.merchik.database.room.DaoInterfaces.BonusDao;
 import ua.com.merchik.merchik.database.room.DaoInterfaces.ChatDao;
 import ua.com.merchik.merchik.database.room.DaoInterfaces.ChatGrpDao;
 import ua.com.merchik.merchik.database.room.DaoInterfaces.CityDao;
+import ua.com.merchik.merchik.database.room.DaoInterfaces.ClientDossierDao;
 import ua.com.merchik.merchik.database.room.DaoInterfaces.ContentDao;
 import ua.com.merchik.merchik.database.room.DaoInterfaces.CustomerDao;
 import ua.com.merchik.merchik.database.room.DaoInterfaces.DossierSotrDao;
@@ -178,6 +180,7 @@ import ua.com.merchik.merchik.database.room.DaoInterfaces.WPDataPauseDao;
                 SMSLogSDB.class,         //  СМС Б
                 SettingsUISDB.class,
                 DossierSotrSDB.class,
+                ClientDossierSDB.class,
                 VacancySDB.class,
                 BonusSDB.class,
                 SiteUrlSDB.class,
@@ -198,7 +201,7 @@ import ua.com.merchik.merchik.database.room.DaoInterfaces.WPDataPauseDao;
                 DynamicPhotoSDB.class,
                 ResultsDynamicSDB.class
         },
-        version = 91
+        version = 92
 )
 
 
@@ -294,6 +297,8 @@ public abstract class AppDatabase extends RoomDatabase {
     public abstract SMSLogDao smsLogDao();
 
     public abstract DossierSotrDao dossierSotrDao();
+
+    public abstract ClientDossierDao clientDossierDao();
 
     public abstract VacancyDao vacancyDao();
 

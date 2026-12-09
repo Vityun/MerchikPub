@@ -33,6 +33,7 @@ import ua.com.merchik.merchik.Activities.TaskAndReclamations.TasksActivity.TarPh
 import ua.com.merchik.merchik.Activities.TaskAndReclamations.TasksActivity.TarPhotoFlow;
 import ua.com.merchik.merchik.Clock;
 import ua.com.merchik.merchik.Globals;
+import ua.com.merchik.merchik.Utils.ClientPhotoFile;
 import ua.com.merchik.merchik.MakePhoto.MakePhoto;
 import ua.com.merchik.merchik.MakePhoto.MakePhotoFromGalery;
 import ua.com.merchik.merchik.R;
@@ -469,7 +470,7 @@ public class TARActivity extends toolbar_menus implements TARFragmentHome.OnFrag
     /*Real*/
     private StackPhotoDB savePhoto(String str, TasksAndReclamationsSDB tar) {
         try {
-            String hash = validatedPhotoHash(str == null ? null : new File(str));
+            String hash = validatedPhotoHash(ClientPhotoFile.prepareCamera(new File(str), tar.client));
             if (hash == null) return null;
             int id = RealmManager.stackPhotoGetLastId();
             id++;
@@ -516,7 +517,7 @@ public class TARActivity extends toolbar_menus implements TARFragmentHome.OnFrag
 
     private StackPhotoDB saveTestPhoto(File photoFile, AddressDB addr, CustomerDB client) {
         try {
-            String hash = validatedPhotoHash(photoFile);
+            String hash = validatedPhotoHash(ClientPhotoFile.prepareCamera(photoFile, client.getId()));
             if (hash == null) return null;
             int id = RealmManager.stackPhotoGetLastId();
             id++;
@@ -559,7 +560,7 @@ public class TARActivity extends toolbar_menus implements TARFragmentHome.OnFrag
      * */
     private StackPhotoDB saveTestPhoto(File photoFile, AddressSDB addr, CustomerDB client, TasksAndReclamationsSDB tar) {
         try {
-            String hash = validatedPhotoHash(photoFile);
+            String hash = validatedPhotoHash(ClientPhotoFile.prepareCamera(photoFile, client.getId()));
             if (hash == null) return null;
             int id = RealmManager.stackPhotoGetLastId();
             id++;

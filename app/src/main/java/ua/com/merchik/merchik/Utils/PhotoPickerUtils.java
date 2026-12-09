@@ -136,13 +136,18 @@ public final class PhotoPickerUtils {
     /** Takes ownership of the private copy returned by copyPickedImageToFile, never the gallery original. */
     public static StackPhotoDB savePickedCopy(Context context, File copy, StackPhotoDB photo, String hash) {
         boolean saved = false;
+        File prepared = copy;
         try {
             if (!PhotoEvidencePolicy.isUsableHash(hash)) {
                 Toast.makeText(context, "Не вдалося прочитати фото. Оберіть його ще раз.", Toast.LENGTH_LONG).show();
                 return null;
             }
-            photo.setPhoto_hash(hash);
-            photo.setPhoto_num(copy.getAbsolutePath());
+            prepared = ClientPhotoFile.prepareGalleryCopy(copy, photo.getClient_id());
+            String storedHash = prepared.equals(copy) ? hash : new Globals().getHashMD5FromFilePath(prepared.getAbsolutePath(), null);
+            if (!PhotoEvidencePolicy.isUsableHash(storedHash)) throw new IOException("Missing hash of prepared photo");
+            photo.gallerySourceHash = hash;
+            photo.setPhoto_hash(storedHash);
+            photo.setPhoto_num(prepared.getAbsolutePath());
             saved = StackPhotoRealm.insertGalleryPhotoIfNew(photo);
             if (!saved) {
                 Globals.writeToMLOG("INFO", "GalleryPhoto", "Duplicate: dad2=" + photo.code_dad2 + ", hash=" + hash);
@@ -152,11 +157,18 @@ public final class PhotoPickerUtils {
             Globals.writeToMLOG("INFO", "GalleryPhoto", "Saved: " + JsonLogUtils.stackPhoto(photo));
             Toast.makeText(context, "Фото (" + photo.getId() + ") з Галереї успішно збережено!", Toast.LENGTH_LONG).show();
             return photo;
+        } catch (IOException e) {
+            Globals.writeToMLOG("ERROR", "GalleryPhoto/prepare", e.toString());
+            Toast.makeText(context, "Не вдалося зберегти фото. Оберіть його ще раз.", Toast.LENGTH_LONG).show();
+            return null;
         } finally {
-            if (!saved && !copy.delete()) {
-                Globals.writeToMLOG("ERROR", "GalleryPhoto", "Could not remove rejected copy: " + copy.getName());
-            }
+            if (!prepared.equals(copy)) deletePrivateCopy(copy);
+            if (!saved) deletePrivateCopy(prepared);
         }
+    }
+
+    private static void deletePrivateCopy(File copy) {
+        if (!copy.delete()) Globals.writeToMLOG("ERROR", "GalleryPhoto", "Could not remove private copy: " + copy.getName());
     }
 
     private static String resolveExtension(Context context, Uri uri) {

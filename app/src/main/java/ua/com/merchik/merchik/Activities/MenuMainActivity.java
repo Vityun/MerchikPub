@@ -19,18 +19,20 @@ import okhttp3.ResponseBody;
 import retrofit2.Call;
 import retrofit2.Callback;
 import retrofit2.Response;
+import ua.com.merchik.merchik.BuildConfig;
 import ua.com.merchik.merchik.Globals;
 import ua.com.merchik.merchik.R;
 import ua.com.merchik.merchik.Utils.CodeGenerator;
 import ua.com.merchik.merchik.data.RealmModels.AppUsersDB;
 import ua.com.merchik.merchik.database.realm.tables.AppUserRealm;
+import ua.com.merchik.merchik.database.room.RoomManager;
 import ua.com.merchik.merchik.dialogs.features.MessageDialogBuilder;
 import ua.com.merchik.merchik.dialogs.features.dialogMessage.DialogStatus;
 import ua.com.merchik.merchik.retrofit.RetrofitBuilder;
 import ua.com.merchik.merchik.toolbar_menus;
 
 public class MenuMainActivity extends toolbar_menus {
-    private static final String PROBE_TAG = "ADDR_LIST_TEST";
+    private static final String PROBE_TAG = "CLIENT_DOSIE_TEST";
     private Call<ResponseBody> activeRequest;
 
     @Override
@@ -44,7 +46,10 @@ public class MenuMainActivity extends toolbar_menus {
 
         try {
             View test = findViewById(R.id.fab);
-            test.setOnClickListener(button -> showWorkPlanPremiumPreview(this));
+            test.setOnClickListener(button -> {
+                if (BuildConfig.DEBUG) requestClientDossier();
+                else showWorkPlanPremiumPreview(this);
+            });
             test.setOnLongClickListener(button -> {
                 testLong();
                 return true;
@@ -65,13 +70,11 @@ public class MenuMainActivity extends toolbar_menus {
         }
     }
 
-    private void requestAddress() {
+    private void requestClientDossier() {
         if (activeRequest != null) return;
+        final int requestUser = Globals.userId;
         try {
-            JsonObject request = new JsonObject();
-            request.addProperty("mod", "data_list");
-            request.addProperty("act", "addr_list");
-            request.addProperty("addr_id", 42122);
+            JsonObject request = ClientDossierProbe.request();
             Globals.writeToMLOG("INFO", PROBE_TAG + "/REQUEST", request.toString());
             activeRequest = RetrofitBuilder.getSilentRetrofitInterface()
                     .rawMobileAppResponse(RetrofitBuilder.contentType, request);
@@ -81,13 +84,25 @@ public class MenuMainActivity extends toolbar_menus {
                     String status = "HTTP " + response.code();
                     try (ResponseBody body = response.isSuccessful() ? response.body() : response.errorBody()) {
                         if (call.isCanceled()) return;
-                        String raw = body == null ? "" : body.string();
-                        Globals.writeToMLOG("INFO", PROBE_TAG + "/RAW", raw);
-                        deliverResult(call, response.isSuccessful() && !raw.isEmpty(),
-                                status + (raw.isEmpty() ? "\nПорожня відповідь."
-                                        : "\nВідповідь записано в m_log: " + PROBE_TAG + "/RAW"));
+                        if (!response.isSuccessful() || body == null) {
+                            deliverResult(call, false, status + "\nНе отримано список досьє.");
+                            return;
+                        }
+                        ClientDossierProbe result = ClientDossierProbe.read(body.string());
+                        CoordOnMapProbe.logChunks(result.details, (part, chunk) ->
+                                Globals.writeToMLOG("INFO", PROBE_TAG + "/SCHEMA[" + part + "]", chunk));
+                        if (call.isCanceled()) return;
+                        if (requestUser != Globals.userId) {
+                            deliverResult(call, false, status + "\nКористувач змінився. Нічого не збережено.");
+                            return;
+                        }
+                        if (result.ok && !result.rows.isEmpty()) {
+                            RoomManager.SQL_DB.clientDossierDao().saveAll(result.rows);
+                        }
+                        deliverResult(call, result.ok, status + "\n" + result.summary
+                                + (result.ok ? "\nЗбережено в Room: " + result.rows.size() + "." : ""));
                     } catch (IOException | RuntimeException error) {
-                        deliverResult(call, false, status + "\nНе вдалося обробити відповідь: "
+                        deliverResult(call, false, status + "\nНе вдалося обробити або зберегти досьє: "
                                 + error.getClass().getSimpleName());
                     }
                 }
@@ -114,7 +129,7 @@ public class MenuMainActivity extends toolbar_menus {
         Globals.writeToMLOG(ok ? "INFO" : "ERROR", PROBE_TAG, message);
         if (isFinishing() || isDestroyed()) return;
         new MessageDialogBuilder(this)
-                .setTitle("data_list / addr_list: 42122")
+                .setTitle("data_list / client_dosie")
                 .setStatus(ok ? DialogStatus.INFO : DialogStatus.ERROR)
                 .setMessage(message)
                 .show();

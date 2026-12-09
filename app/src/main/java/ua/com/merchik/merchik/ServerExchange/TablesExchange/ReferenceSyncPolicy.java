@@ -18,6 +18,7 @@ public final class ReferenceSyncPolicy {
         QUESTIONS("quest_data", "list", false),
         LOCATIONS("location", "list", false),
         COORD_ON_MAP("data_list", "coord_on_map", false),
+        CLIENT_DOSSIER("data_list", "client_dosie", false),
         VISIT_ADDRESSES("data_list", "addr_list", false),
         ADDITIONAL_MATERIAL_GROUPS("additional_materials", "group_list", false),
         SAMPLE_PHOTOS("images_view", "list_example", false);

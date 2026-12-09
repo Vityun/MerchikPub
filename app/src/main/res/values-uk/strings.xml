@@ -169,6 +169,12 @@
     <string name="address2">Адреса</string>
 
     <string name="tar_server_error_short_comment">Довжина коментаря має бути не менше 20 символів (без урахування знаків пунктуації та пробілів).</string>
+    <plurals name="tar_reply_shorten">
+        <item quantity="one">%1$d/%2$d. Скоротіть коментар на %3$d символ.</item>
+        <item quantity="few">%1$d/%2$d. Скоротіть коментар на %3$d символи.</item>
+        <item quantity="many">%1$d/%2$d. Скоротіть коментар на %3$d символів.</item>
+        <item quantity="other">%1$d/%2$d. Скоротіть коментар на %3$d символа.</item>
+    </plurals>
 
 
     <!--INTERNET CONNECTION-->

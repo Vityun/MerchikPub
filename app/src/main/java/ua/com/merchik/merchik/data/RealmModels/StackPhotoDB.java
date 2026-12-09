@@ -50,6 +50,7 @@ public class StackPhotoDB extends RealmObject implements DataObjectUI {
     public long code_dad2;
     public String photo_num;           // Путь к файлу и его название
     public String photo_hash;          // Хэш фотографии
+    public String gallerySourceHash;   // Original gallery bytes, for local per-visit duplicate detection.
     public Integer photo_type;         // Тип фото (из таблички типов фото)
 
     public String photo_size;         // Размер фото Full - большой, Small - thumb_

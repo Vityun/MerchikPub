@@ -13,7 +13,6 @@ import android.content.pm.PackageManager;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
-import android.graphics.Matrix;
 import android.graphics.Point;
 import android.net.Uri;
 import android.os.BatteryManager;
@@ -49,6 +48,7 @@ import androidx.core.content.ContextCompat;
 import androidx.core.content.FileProvider;
 import androidx.core.view.MenuItemCompat;
 import androidx.exifinterface.media.ExifInterface;
+import ua.com.merchik.merchik.Utils.ClientPhotoFile;
 import androidx.preference.PreferenceManager;
 
 import com.google.gson.Gson;
@@ -58,9 +58,7 @@ import com.google.gson.JsonObject;
 import java.io.ByteArrayOutputStream;
 import java.io.File;
 import java.io.FileNotFoundException;
-import java.io.FileOutputStream;
 import java.io.IOException;
-import java.io.OutputStream;
 import java.io.UnsupportedEncodingException;
 import java.net.URLEncoder;
 import java.text.SimpleDateFormat;
@@ -130,7 +128,7 @@ public class menu_main extends AppCompatActivity {
     private long mLastClickTime = 0; // Время нажатия на кнопку Сделать фото
     private long mLastClickTime2 = 0; // Время нажатия на кнопку Сделать ещё фото
 
-    String mCurrentPhotoPath, testPhotoPath; // Путь к фотографии
+    String testPhotoPath; // Путь к фотографии
     String comment = "";
     String exifInfo; // EXIF-информация о фотографии
     String currentDate, currentDatePlusOneDay;
@@ -1357,18 +1355,7 @@ public class menu_main extends AppCompatActivity {
             if (RealmManager.chechPhotoExist(photoToDB.getAbsolutePath())) {
                 //if (!SQL.checkIsDataAlreadyInDBorNot("stack_photo", "photo_num", photoToDB.getAbsolutePath(), 1)) {   // Проверка на наличие фото в таблице
 
-                File file = null;
-
-                try {
-                    file = resizeImageFile(photoToDB);
-                } catch (Exception e) {
-                    globals.alertDialogMsg(this, "Ошибка В ужатии " + e);
-                }
-
-                if (file == null) {
-                    globals.alertDialogMsg(this, "Не удалось ужать фото - оно будет сохранено и отправлено в полном объеме. Сообщите об этом своему руководителю.\n(Это влияет на скорость отправки фото и трафик)");
-                    file = photoToDB;
-                }
+                File file = ClientPhotoFile.prepareCamera(photoToDB, customer_id);
 
                 /*Сохранение даты фотки*/
                 file = exifPhotoData(file);
@@ -1556,12 +1543,7 @@ public class menu_main extends AppCompatActivity {
                 if (image != null && image.exists()) {
                     if (image.length() > 0) {       //
 
-                        final int rotation = getImageOrientation(image.getPath()); //Проверка на сколько градусов повёрнуто изображение
-                        if (rotation > 0) {
-                            photoToDB = resaveBitmap(image, rotation);  // ДляСамсунгов и тп.. Разворачиваем как надо.
-                        } else {
-                            photoToDB = image;  // Для нормальных телефонов - оставляем как есть
-                        }
+                        photoToDB = image;
 
                         setupBadge(stackPhotoTableCount());
 
@@ -1577,7 +1559,7 @@ public class menu_main extends AppCompatActivity {
 
                         Bitmap b = decodeSampledBitmapFromResource(image, 200, 200);
                         if (b != null) {
-                            imageView.setImageBitmap(b);
+                            imageView.setImageBitmap(ClientPhotoFile.orientedPreview(image, b));
                         } else {
                             globals.alertDialogMsg(this, "Фото ужать не получилось");
                         }
@@ -1633,29 +1615,6 @@ public class menu_main extends AppCompatActivity {
         }
     }
 
-    // Создание файла для фотографии
-    private File createImageFile() throws IOException {
-        // Create an image file name
-        String timeStamp = new SimpleDateFormat("yyyyMMdd_HHmmss").format(new Date());
-        String imageFileName = "JPG_" + timeStamp + "_";
-
-        File storageDir = getExternalFilesDir(Environment.DIRECTORY_PICTURES);  // Для прилы
-        //File storageDir = new File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES) + File.separator + "MERCHIK");   // Для пользователя
-
-//        MediaScannerConnection.scanFile(this, new String[] { storageDir.getPath() }, new String[] { "image/jpeg" }, null);
-
-
-        image = File.createTempFile(
-                imageFileName,
-                ".jpg",
-                storageDir
-        );
-        mCurrentPhotoPath = image.getAbsolutePath();
-
-        return image;
-    }
-
-
     /**
      * Разрешение на использование хра
      */
@@ -1704,71 +1663,6 @@ public class menu_main extends AppCompatActivity {
             }
         }
     }
-
-
-    // Создание уменьшеного файла
-    public File resizeImageFile(File image) {
-        File f = null;
-        Bitmap res = null;
-        int origWidth, origHeight;
-        Bitmap readyToDecode;
-
-        readyToDecode = decodeSampledBitmapFromResource(image, 1500, 1500);
-
-        try {
-            origWidth = readyToDecode.getWidth();
-            origHeight = readyToDecode.getHeight();
-        } catch (NullPointerException e) {
-            globals.alertDialogMsg(this, "Фото ужать не вышло. Обратитесь к руководителю. (Ошибка №1)");
-            return image;
-        }
-
-        final int destWidth = 1500;//width you need
-
-        if (origWidth > destWidth) {
-            int destHeight = origHeight / (origWidth / destWidth);
-            Bitmap b2 = Bitmap.createScaledBitmap(readyToDecode, destWidth, destHeight, false);
-            ByteArrayOutputStream outStream = new ByteArrayOutputStream();
-            b2.compress(Bitmap.CompressFormat.JPEG, 100, outStream);
-            res = b2;
-
-            try {
-                f = createImageFile();
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
-
-            //write the bytes in file
-            FileOutputStream fo = null;
-            try {
-                fo = new FileOutputStream(f);
-            } catch (FileNotFoundException e) {
-                e.printStackTrace();
-            }
-            try {
-                if (fo != null) {
-                    fo.write(outStream.toByteArray());
-                }
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
-            // remember close de FileOutput
-            try {
-                if (fo != null) {
-                    fo.close();
-                }
-            } catch (IOException e) {
-                e.printStackTrace();
-            }
-        } else {
-            //Globals.alertDialogMsg("Фото ужать не вышло. Оно слишком маленькое. (Ошибка №0)", this);
-            return image;
-        }
-
-        image.delete(); //Удаление полноразмерной фотографии
-        return f;
-    }
-
 
     // Получение информации о фотографии
     public File exifPhotoData(File file) {
@@ -2767,63 +2661,6 @@ public class menu_main extends AppCompatActivity {
         }
     }
 
-
-    // ПОВОРОТ ФОТОК (проверка сделанная для самсунгов которые разворачивают фотографии)
-
-    /**
-     * Поворачивает фото в 0:0
-     */
-    private Bitmap checkRotationFromCamera(Bitmap bitmap, String pathToFile, int rotate) {
-        Matrix matrix = new Matrix();
-        matrix.postRotate(rotate);
-        Bitmap rotatedBitmap = Bitmap.createBitmap(bitmap, 0, 0, bitmap.getWidth(), bitmap.getHeight(), matrix, true);
-        return rotatedBitmap;
-    }
-
-    /**
-     * Получает ориентацию фотографии.
-     */
-    public static int getImageOrientation(String imagePath) {
-        int rotate = 0;
-        try {
-            ExifInterface exif = new ExifInterface(imagePath);
-            int orientation = exif.getAttributeInt(ExifInterface.TAG_ORIENTATION, 1);
-            switch (orientation) {
-                case ExifInterface.ORIENTATION_ROTATE_270:
-                    rotate = 270;
-                    break;
-                case ExifInterface.ORIENTATION_ROTATE_180:
-                    rotate = 180;
-                    break;
-                case ExifInterface.ORIENTATION_ROTATE_90:
-                    rotate = 90;
-                    break;
-            }
-        } catch (IOException e) {
-            e.printStackTrace();
-        }
-        return rotate;
-    }
-
-    /**
-     * Перезаписывает повернутое фото в новый файл
-     */
-    private File resaveBitmap(File img, int rotation) { //help for fix landscape photos
-        OutputStream outStream = null;
-        File file = new File(img.toURI());
-        try {
-            Bitmap bitmap = BitmapFactory.decodeFile(file.getPath());
-            bitmap = checkRotationFromCamera(bitmap, file.getPath(), rotation);
-            bitmap = Bitmap.createScaledBitmap(bitmap, (int) ((float) bitmap.getWidth() * 0.3f), (int) ((float) bitmap.getHeight() * 0.3f), false);
-            outStream = new FileOutputStream(file);
-            bitmap.compress(Bitmap.CompressFormat.JPEG, 100, outStream);
-            outStream.flush();
-            outStream.close();
-        } catch (Exception e) {
-            e.printStackTrace();
-        }
-        return file;
-    }
 
     private boolean serverTimeControl() {
         long currentTime = System.currentTimeMillis();

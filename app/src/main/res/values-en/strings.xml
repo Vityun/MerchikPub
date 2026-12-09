@@ -203,6 +203,10 @@ This is an incorrect answer! You MUST NOT do product shelving for this visit!!
 </string>
 
     <!-- SHORT COMMENTS / VALIDATION -->
+    <plurals name="tar_reply_shorten">
+        <item quantity="one">%1$d/%2$d. Shorten the comment by %3$d character.</item>
+        <item quantity="other">%1$d/%2$d. Shorten the comment by %3$d characters.</item>
+    </plurals>
     <string name="tar_server_error_short_comment">
 The comment must be at least 20 characters long (excluding punctuation and spaces).
 </string>

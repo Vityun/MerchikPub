@@ -24,6 +24,7 @@ public class TestViewHolderData <T>{
 
     public String title;
     public String msg;
+    public LimitedTarReply limitedReply;
     public boolean showGalleryPick = true;
     public boolean allowPhotoLongClick = true;
 

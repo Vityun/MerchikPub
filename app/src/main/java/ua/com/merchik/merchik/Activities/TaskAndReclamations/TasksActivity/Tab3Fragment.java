@@ -235,7 +235,7 @@ public class Tab3Fragment extends Fragment {
             dialog.setTitle("Внесение комментария");
             dialog.addPhoto("Короткий клик - открывает фотоаппарат для выполнения фото\nДолгий клик - открывает Журнал фото для выбора.");
             dialog.setPhotoActions(false, true);
-            dialog.addEditText("Добавьте комментарий");
+            dialog.addReplyCommentField("Добавьте комментарий", Globals.userId);
 
             TarPhotoDataHolder.Companion.instance();
             dialog.serCustomRecyclerView(new Clicks.click() {

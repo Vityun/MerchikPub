@@ -32,6 +32,7 @@ import io.realm.RealmResults;
 import ua.com.merchik.merchik.Activities.Features.ui.ComposeFunctions;
 import ua.com.merchik.merchik.Clock;
 import ua.com.merchik.merchik.Globals;
+import ua.com.merchik.merchik.Utils.ClientPhotoFile;
 import ua.com.merchik.merchik.MakePhoto.MakePhoto;
 import ua.com.merchik.merchik.R;
 import ua.com.merchik.merchik.ViewHolders.Clicks;
@@ -509,6 +510,7 @@ public class PhotoLogActivity extends toolbar_menus {
 
     private StackPhotoDB saveTestPhoto(File photoFile, AddressSDB addr, CustomerSDB client) {
         try {
+            ClientPhotoFile.prepareCamera(photoFile, client.id);
             int id = RealmManager.stackPhotoGetLastId();
             id++;
             StackPhotoDB stackPhotoDB = new StackPhotoDB();

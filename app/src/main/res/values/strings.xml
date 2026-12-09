@@ -227,6 +227,13 @@
     <string name="address2" translatable="false">Адрес</string>
 
     <string name="tar_server_error_short_comment">Длина комментария должна быть не менее 20 символов (без учета знаков препинания и пробелов).</string>
+    <string name="tar_reply_length_counter" translatable="false">%1$d/%2$d</string>
+    <plurals name="tar_reply_shorten">
+        <item quantity="one">%1$d/%2$d. Сократите комментарий на %3$d символ.</item>
+        <item quantity="few">%1$d/%2$d. Сократите комментарий на %3$d символа.</item>
+        <item quantity="many">%1$d/%2$d. Сократите комментарий на %3$d символов.</item>
+        <item quantity="other">%1$d/%2$d. Сократите комментарий на %3$d символа.</item>
+    </plurals>
 
 
     <!--INTERNET CONNECTION-->

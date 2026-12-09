@@ -407,6 +407,12 @@ public class MyMigration implements RealmMigration {
                 comments.addField("confirmedPhotoId", String.class);
             }
         }
+        if (newVersion >= 37) {
+            RealmObjectSchema photos = schema.get("StackPhotoDB");
+            if (photos != null && !photos.hasField("gallerySourceHash")) {
+                photos.addField("gallerySourceHash", String.class);
+            }
+        }
 
     }
 }

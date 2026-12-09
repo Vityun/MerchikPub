@@ -23,6 +23,7 @@ import ua.com.merchik.merchik.Utils.TrustedTime;
 import ua.com.merchik.merchik.ViewHolders.Clicks;
 import ua.com.merchik.merchik.data.Database.Room.ArticleSDB;
 import ua.com.merchik.merchik.data.Database.Room.CoordOnMapSDB;
+import ua.com.merchik.merchik.data.Database.Room.ClientDossierSDB;
 import ua.com.merchik.merchik.data.Database.Room.AddressSDB;
 import ua.com.merchik.merchik.data.RetrofitResponse.tables.AddressResponse;
 import ua.com.merchik.merchik.data.RetrofitResponse.models.CoordOnMapResponse;
@@ -75,6 +76,27 @@ public final class ReferenceDataExchange {
             }
             long count(AppDatabase db, Realm realm) { return db.coordOnMapDao().count(); }
             void saveRoom(AppDatabase db, List<CoordOnMapSDB> rows) { db.coordOnMapDao().saveAll(rows); }
+        }, null);
+    }
+
+    public static void clientDossier() {
+        start(new Dataset<ClientDossierSDB>(CLIENT_DOSSIER, false) {
+            List<ClientDossierSDB> load(JsonObject request, SyncExchangeTrace trace) throws Exception {
+                JsonObject body = body(RetrofitBuilder.getRetrofitInterface()
+                        .TEST_JSON_UPLOAD(RetrofitBuilder.contentType, request));
+                List<ClientDossierSDB> rows = ClientDossierSyncPolicy.rows(body);
+                trace.response(true, null, rows);
+                return rows;
+            }
+            long count(AppDatabase db, Realm realm) { return db.clientDossierDao().count(); }
+            void saveRoom(AppDatabase db, List<ClientDossierSDB> rows) { db.clientDossierDao().saveAll(rows); }
+            long from(SynchronizationCursorSDB cursor, Long started, boolean ready) {
+                return ClientDossierSyncPolicy.from(cursor, ready);
+            }
+            SynchronizationCursorSDB checkpoint(String scope, SynchronizationCursorSDB cursor,
+                                                 long from, Long started, List<ClientDossierSDB> rows) {
+                return ClientDossierSyncPolicy.checkpoint(scope, cursor, rows);
+            }
         }, null);
     }
 
@@ -222,18 +244,18 @@ public final class ReferenceDataExchange {
                     && started - cursor.vpi < dataset.periodSeconds()) {
                 return new ArrayList<>();
             }
-            long from = FilteredSyncPolicy.requestWatermark(cursor, started,
+            long from = dataset.from(cursor, started,
                     cursor != null && count >= 0 && cursor.itemCount == count);
             JsonObject request = ReferenceSyncPolicy.request(dataset.table, from);
             log("INFO", context, "start: " + request);
             trace = new SyncExchangeTrace(resource, from);
             List<T> rows = dataset.load(request, trace);
             context.requireCurrent();
-            SynchronizationCursorSDB saved = FilteredSyncPolicy.savedCursor(resource, scope, from, started, 0, rows.size());
-            if (saved == null) {
+            if (rows.isEmpty()) {
                 trace.unchanged();
                 return rows;
             }
+            SynchronizationCursorSDB saved = dataset.checkpoint(scope, cursor, from, started, rows);
             // Room and Realm cannot share a transaction. Commit Realm first; on a Room failure
             // the old cursor remains, so the next exchange replays the same server changes.
             if (realm != null) {
@@ -246,12 +268,18 @@ public final class ReferenceDataExchange {
             db.runInTransaction(() -> {
                 context.requireCurrent();
                 dataset.saveRoom(db, rows);
-                saved.itemCount = dataset.count(db, realm);
-                db.synchronizationCursorDao().save(saved);
+                if (saved != null) {
+                    saved.itemCount = dataset.count(db, realm);
+                    db.synchronizationCursorDao().save(saved);
+                }
                 context.requireCurrent();
             });
-            log("INFO", context, "saved: rows=" + rows.size() + ", vpi=" + saved.vpi);
-            trace.saved(saved.vpi);
+            if (saved != null) {
+                log("INFO", context, "saved: rows=" + rows.size() + ", vpi=" + saved.vpi);
+                trace.saved(saved.vpi);
+            } else {
+                trace.unchanged();
+            }
             return rows;
         } catch (Exception error) {
             if (trace != null) trace.failed(error);
@@ -306,6 +334,13 @@ public final class ReferenceDataExchange {
         abstract long count(AppDatabase db, Realm realm);
         abstract void saveRoom(AppDatabase db, List<T> rows);
         long periodSeconds() { return 0; }
+        long from(SynchronizationCursorSDB cursor, Long started, boolean ready) {
+            return FilteredSyncPolicy.requestWatermark(cursor, started, ready);
+        }
+        SynchronizationCursorSDB checkpoint(String scope, SynchronizationCursorSDB cursor,
+                                             long from, Long started, List<T> rows) {
+            return FilteredSyncPolicy.savedCursor(table.resource(), scope, from, started, 0, rows.size());
+        }
         void saveRealm(Realm realm, List<T> rows) { }
     }
 

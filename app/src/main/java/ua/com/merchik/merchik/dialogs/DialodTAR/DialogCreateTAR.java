@@ -5,12 +5,14 @@ import static ua.com.merchik.merchik.database.room.RoomManager.SQL_DB;
 import android.app.Dialog;
 import android.content.Context;
 import android.util.Log;
+import android.view.View;
 import android.view.WindowManager;
 import android.widget.Button;
 import android.widget.ImageButton;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.core.content.ContextCompat;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
@@ -29,6 +31,7 @@ import ua.com.merchik.merchik.R;
 import ua.com.merchik.merchik.ViewHolders.Clicks;
 import ua.com.merchik.merchik.data.Database.Room.OpinionSDB;
 import ua.com.merchik.merchik.data.Database.Room.TasksAndReclamationsSDB;
+import ua.com.merchik.merchik.data.LimitedTarReply;
 import ua.com.merchik.merchik.data.RealmModels.AddressDB;
 import ua.com.merchik.merchik.data.RealmModels.CustomerDB;
 import ua.com.merchik.merchik.data.RealmModels.StackPhotoDB;
@@ -59,6 +62,8 @@ public class DialogCreateTAR extends DialogData {
 
     private Button close;
     private Button save;
+    private TextView replyLengthHint;
+    private LimitedTarReply limitedReply;
 
     public RecyclerView recyclerView;
 
@@ -265,6 +270,10 @@ public class DialogCreateTAR extends DialogData {
 
             if (data.comment != null) {
                 comment = data.comment;
+                if (limitedReply != null) {
+                    limitedReply.setText(comment);
+                    updateReplyLengthHint();
+                }
             }
 
             if (data.premiya != null) {
@@ -322,12 +331,30 @@ public class DialogCreateTAR extends DialogData {
      * 28.10.2021
      * Добавление поля для ввода и подсказки к нему
      */
-    public void addEditText(String msg) {
+    public void addReplyCommentField(String msg, int authorId) {
+        limitedReply = LimitedTarReply.forAuthor(authorId);
         TestViewHolderData res = new TestViewHolderData();
         res.typeNumber = 2;
         res.msg = msg;
         res.type = Globals.NewTARDataType.COMMENT;
+        res.limitedReply = limitedReply;
         viewHolderData.add(res);
+        if (limitedReply != null) {
+            replyLengthHint = dialog.findViewById(R.id.tarReplyLengthHint);
+            replyLengthHint.setVisibility(View.VISIBLE);
+            updateReplyLengthHint();
+        }
+    }
+
+    private void updateReplyLengthHint() {
+        int length = limitedReply.getLength();
+        int excess = limitedReply.excess();
+        int max = LimitedTarReply.MAX_LENGTH;
+        replyLengthHint.setText(excess == 0
+                ? context.getString(R.string.tar_reply_length_counter, length, max)
+                : context.getResources().getQuantityString(R.plurals.tar_reply_shorten, excess, length, max, excess));
+        replyLengthHint.setTextColor(ContextCompat.getColor(context, excess == 0 ? R.color.colorDescription : R.color.errorColor));
+        save.setEnabled(excess == 0);
     }
 
     /**
@@ -469,7 +496,7 @@ public class DialogCreateTAR extends DialogData {
 
     public void clickSave(Clicks.clickVoid click, int mode) {
         save.setOnClickListener(v -> {
-
+            if (limitedReply != null && limitedReply.excess() > 0) return;
 
             if (mode == 1 && address == null) {
                 Toast.makeText(v.getContext(), "Не внесли Адрес. Укажите, пожалуйста, Адрес", Toast.LENGTH_SHORT).show();

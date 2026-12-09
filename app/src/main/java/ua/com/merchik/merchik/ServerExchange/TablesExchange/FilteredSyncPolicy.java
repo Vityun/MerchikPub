@@ -18,7 +18,7 @@ import ua.com.merchik.merchik.ServerExchange.SyncResponsePolicy;
 public final class FilteredSyncPolicy {
     public static final String SHELF_SIZE = "data_list/shelf_size";
     public static final String TRANSLATIONS = "translation/translation_list";
-    private static final long OVERLAP_SECONDS = 120;
+    static final long OVERLAP_SECONDS = 120;
 
     private FilteredSyncPolicy() { }
 
