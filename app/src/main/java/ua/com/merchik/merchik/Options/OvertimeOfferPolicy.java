@@ -43,8 +43,11 @@ public final class OvertimeOfferPolicy {
 
     public static boolean exceedsPlan(long actualSeconds, BigDecimal planSeconds, int overtimePercent) {
         return actualSeconds > 0 && isPositive(planSeconds)
-                && BigDecimal.valueOf(actualSeconds).compareTo(planSeconds.multiply(
-                        BigDecimal.valueOf(100L + overtimePercent).movePointLeft(2))) > 0;
+                && BigDecimal.valueOf(actualSeconds).compareTo(thresholdSeconds(planSeconds, overtimePercent)) > 0;
+    }
+
+    static BigDecimal thresholdSeconds(BigDecimal planSeconds, int overtimePercent) {
+        return planSeconds.multiply(BigDecimal.valueOf(100L + overtimePercent).movePointLeft(2));
     }
 
     public static boolean acceptsAverage(BigDecimal planSeconds, BigDecimal averageSeconds) {
@@ -75,5 +78,11 @@ public final class OvertimeOfferPolicy {
 
     public static String minutes(BigDecimal seconds) {
         return seconds.divide(SECONDS_PER_MINUTE, 0, RoundingMode.HALF_UP).toPlainString();
+    }
+
+    static String exactDuration(BigDecimal seconds) {
+        BigDecimal[] parts = seconds.divideAndRemainder(SECONDS_PER_MINUTE);
+        String minutes = parts[0].toBigInteger() + " мин";
+        return parts[1].signum() == 0 ? minutes : minutes + " " + parts[1].stripTrailingZeros().toPlainString() + " с";
     }
 }

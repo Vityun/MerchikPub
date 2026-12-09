@@ -1439,6 +1439,9 @@ public class Options {
      * настраивать опцию.
      */
     public void conduct(Context context, WpDataDB wpDataDB, List<OptionsDB> options, ConductMode mode, Clicks.click click) {
+        if (mode == DEFAULT_CONDUCT && wpDataDB != null) {
+            OvertimeOfferManager.onVisitAction(wpDataDB.getCode_dad2());
+        }
         conduct(context, wpDataDB, options, mode, click, false, null, null);
     }
 
@@ -2622,17 +2625,7 @@ public class Options {
                 return optionControlStartWork_138519(context, dataDB, option, type, mode, unlockCodeResultListener) ? 0 : 1;
 
             case 138520:
-                if (dataDB instanceof WpDataDB && ((WpDataDB) dataDB).getVisit_end_dt() > 0)
-                    new MessageDialogBuilder(unwrap(context))
-                            .setTitle(context.getString(R.string.your_click))
-                            .setSubTitle(context.getString(R.string.end_work))
-                            .setStatus(DialogStatus.ALERT)
-                            .setMessage("Работа вже завершена")
-                            .setOnConfirmAction(() -> Unit.INSTANCE)
-                            .show();
-                else {
-                    showEndWorkDialog(context, dataDB, option, type, mode, unlockCodeResultListener);
-                }
+                showEndWorkDialog(context, dataDB, option, type, mode, unlockCodeResultListener);
                 break;
 
             case 138521:
@@ -3501,7 +3494,7 @@ public class Options {
                 return;
             }
             if (current.getVisit_end_dt() > 0) {
-                optionEndWork_138520(context, current, optionsDB, type, mode, listener, null);
+                ReportConductUi.workAlreadyFinished(context, current.getCode_dad2(), mode == NNKMode.MAKE);
                 return;
             }
             showEndWorkDialog(context, current.getVisit_start_dt(), requestedEndTime ->
@@ -3620,7 +3613,7 @@ public class Options {
             }
             Globals.writeToMLOG("INFO", "DetailedReportButtons.class.pressEndWork", "ENTER. wpDataDB.codeDAD2: " + wpDataDB.getCode_dad2());
             if (wpDataDB.getVisit_end_dt() > 0) {
-                Toast.makeText(context, "Работа уже окончена!", Toast.LENGTH_SHORT).show();
+                ReportConductUi.workAlreadyFinished(context, wpDataDB.getCode_dad2(), mode == NNKMode.MAKE);
                 Globals.writeToMLOG("INFO", "DetailedReportButtons.class.pressEndWork", "Работа уже окончена!. wpDataDB.codeDAD2: " + wpDataDB.getCode_dad2());
                 unlockCodeResultListener.onUnlockCodeSuccess();
                 result = true;

@@ -21,6 +21,7 @@ import ua.com.merchik.merchik.Utils.PhotoEvidencePolicy;
 import ua.com.merchik.merchik.Utils.ReportPhotos;
 import ua.com.merchik.merchik.ServerExchange.PhotoCommentSync;
 import ua.com.merchik.merchik.ServerExchange.StackPhotoSyncPolicy;
+import ua.com.merchik.merchik.ServerExchange.TarCommentPhotoLinks;
 import ua.com.merchik.merchik.data.RealmModels.StackPhotoDB;
 import ua.com.merchik.merchik.data.TestJsonUpload.PhotoFromSite.PhotoInformationData;
 import ua.com.merchik.merchik.database.realm.RealmManager;
@@ -79,12 +80,15 @@ public class StackPhotoRealm {
     }
 
     public static boolean updateServerDetails(StackPhotoDB sent, String serverId, String url, long uploadedAt) {
+        TarCommentPhotoLinks links = new TarCommentPhotoLinks();
         boolean[] commentPending = {false};
         boolean saved = updateExisting(sent, "serverDetails responseId=" + serverId, current -> {
             boolean applied = StackPhotoSyncPolicy.receivedServerDetails(current, sent, serverId, url, uploadedAt);
+            if (applied) links.photoResolved(INSTANCE, current);
             commentPending[0] = applied && current.isCommentUpload();
             return applied;
         });
+        links.dispatch();
         if (commentPending[0]) PhotoCommentSync.changed();
         return saved;
     }

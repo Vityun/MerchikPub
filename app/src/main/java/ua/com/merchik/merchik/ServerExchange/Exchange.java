@@ -2098,23 +2098,7 @@ public class Exchange {
 
                 Globals.writeToMLOG("INFO", "uploadTARComments/ОбновилФотоУКомментария", "tarCommentsDB: " + new Gson().toJson(item));
 
-                TARCommentDataListUpload dataItem = new TARCommentDataListUpload();
-                dataItem.id = item.getRId();
-                dataItem.comment = item.getComment();
-                dataItem.dt = item.getDt();
-
-                if (item.commentId != null && item.dtUpdate != null && item.dtUpdate != 0) {
-                    dataItem.comment_id = String.valueOf(item.commentId);
-                }
-
-                if (item.getPhoto() != null && !item.getPhoto().equals("")) {
-                    dataItem.photo_id = item.getPhoto();
-                }
-                if (item.photo_hash != null && !item.photo_hash.equals("")) {
-                    dataItem.photo_hash = item.photo_hash;
-                }
-
-                dataList.add(dataItem);
+                dataList.add(TARCommentDataListUpload.from(item));
             }
 
             data.data = dataList;
@@ -2155,14 +2139,22 @@ public class Exchange {
                         TARCommentsServerData res = response.body();
                         if (response.isSuccessful() && res != null) {
                             Globals.writeToMLOG("INFO", "uploadTARComments/onResponse", "response.body(): " + new Gson().toJson(res));
-                            if (res.getState() != null && res.getState()) {
+                            if (Boolean.TRUE.equals(res.getState()) && !ReclamationPhotoReceipt.hasError(res.getError())) {
                                 if (res.getList() != null && res.getList().size() > 0) {
                                     Log.d("test", "test");
                                     int size = res.getList().size();
+                                    if (size != finalList.size()) return;
                                     for (int i = 0; i < size; i++) {
                                         Log.d("test", "test0");
-                                        if (res.getList().get(i).getState() != null && res.getList().get(i).getState()) {
+                                        if (Boolean.TRUE.equals(res.getList().get(i).getState())
+                                                && !ReclamationPhotoReceipt.hasError(res.getList().get(i).error)) {
+                                            TARCommentsDB sent = finalList.get(i);
+                                            String expected = sent.commentId == null || sent.commentId <= 0 ? null : sent.commentId.toString();
+                                            if (res.getList().get(i).getInfo() == null || !ReclamationPhotoReceipt.matches(expected,
+                                                    res.getList().get(i).getInfo().getCommentId(), sent.photo,
+                                                    res.getList().get(i).getInfo().photoId, res.getList().get(i).photoId)) continue;
                                             TARCommentsDB recreateComment = new TARCommentsDB();  // Для того что б "обновлять" по первичному ключу данные/ copy
+                                            recreateComment.confirmedPhotoId = ReclamationPhotoReceipt.confirmed(expected, sent.photo);
                                             recreateComment.setID(res.getList().get(i).getInfo().getCommentId());
                                             recreateComment.commentId = Integer.valueOf(res.getList().get(i).getInfo().getCommentId());
                                             recreateComment.setTp(finalList.get(i).getTp());
@@ -2192,6 +2184,7 @@ public class Exchange {
                                         ids[i++] = item.getID();
                                     }
 
+                                    TarCommentPhotoLinks links = new TarCommentPhotoLinks();
                                     RealmManager.INSTANCE.executeTransaction((realm) -> {
                                         for (int n = 0; n < deleteFromDb.size(); n++) {
                                             TARCommentsDB sent = deleteFromDb.get(n);
@@ -2202,6 +2195,8 @@ public class Exchange {
                                                 TARCommentsDB newer = realm.copyFromRealm(current);
                                                 newer.setID(saveToDb.get(n).getID());
                                                 newer.commentId = saveToDb.get(n).commentId;
+                                                newer.confirmedPhotoId = Objects.equals(newer.photo_hash, sent.photo_hash)
+                                                        ? saveToDb.get(n).confirmedPhotoId : null;
                                                 newer.startUpdate = true;
                                                 newer.dtUpdate = System.currentTimeMillis() / 1000;
                                                 saveToDb.set(n, newer);
@@ -2217,8 +2212,10 @@ public class Exchange {
                                         // Сохранение новых
                                         Log.e("uploadTARComments", "saveToDb: " + saveToDb.size());
                                         List<TARCommentsDB> result = realm.copyToRealmOrUpdate(saveToDb);
+                                        for (TARCommentsDB saved : result) links.commentAccepted(realm, saved);
                                         Globals.writeToMLOG("INFO", "uploadTARComments/onResponse", "result list comments to seve(" + (result != null ? result.size() + "): " + result.size() : "null"));
                                     });
+                                    links.dispatch();
                                 }
                             }
                         }

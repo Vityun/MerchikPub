@@ -13,6 +13,8 @@ import com.google.gson.JsonObject;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.Iterator;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -28,9 +30,12 @@ import ua.com.merchik.merchik.PhotoReports;
 import ua.com.merchik.merchik.ServerExchange.TablesExchange.QuestionExchange;
 import ua.com.merchik.merchik.data.Database.Room.AchievementsSDB;
 import ua.com.merchik.merchik.data.RealmModels.StackPhotoDB;
+import ua.com.merchik.merchik.data.RealmModels.TARCommentsDB;
+import ua.com.merchik.merchik.Utils.PhotoEvidencePolicy;
 import ua.com.merchik.merchik.data.RealmModels.WpDataDB;
 import ua.com.merchik.merchik.data.UploadToServ.LogUploadToServ;
 import ua.com.merchik.merchik.database.realm.RealmManager;
+import ua.com.merchik.merchik.database.realm.tables.TARCommentsRealm;
 import ua.com.merchik.merchik.database.realm.tables.WpDataRealm;
 import ua.com.merchik.merchik.database.room.RoomManager;
 import ua.com.merchik.merchik.retrofit.RetrofitBuilder;
@@ -51,7 +56,44 @@ public final class VisitUploadSync {
     static void releaseAchievements() { ACHIEVEMENTS.set(false); }
 
     public static boolean acquireTaskComments() { return TASK_COMMENTS.compareAndSet(false, true); }
-    public static void releaseTaskComments() { TASK_COMMENTS.set(false); }
+    public static void releaseTaskComments() {
+        TASK_COMMENTS.set(false);
+        MAIN.post(VisitUploadSync::sendNextLinkedComment);
+    }
+
+    // Only the prompt send is in memory; startUpdate remains in Realm until acknowledged.
+    private static final Set<String> linkedComments = new LinkedHashSet<>();
+    private static int linkedCommentsUser;
+
+    static void sendLinkedComments(int user, Set<String> ids) {
+        MAIN.post(() -> {
+            if (user <= 0 || user != Globals.getCurrentUserId()) return;
+            if (linkedCommentsUser != user) linkedComments.clear();
+            linkedCommentsUser = user;
+            linkedComments.addAll(ids);
+            sendNextLinkedComment();
+        });
+    }
+
+    private static void sendNextLinkedComment() {
+        if (linkedComments.isEmpty() || TASK_COMMENTS.get()) return;
+        if (linkedCommentsUser != Globals.getCurrentUserId()) {
+            linkedComments.clear();
+            return;
+        }
+        Iterator<String> it = linkedComments.iterator();
+        while (it.hasNext()) {
+            String id = it.next();
+            it.remove();
+            TARCommentsDB row = TARCommentsRealm.getTARCommentById(id);
+            if (row != null && row.startUpdate && id.equals(String.valueOf(row.commentId))
+                    && String.valueOf(linkedCommentsUser).equals(row.getWho())
+                    && PhotoEvidencePolicy.hasServerPhotoId(row.getPhoto())) {
+                new Exchange().uploadTARComments(row);
+                return;
+            }
+        }
+    }
 
     private static SharedPreferences prefs() {
         return MyApplication.getAppContext().getSharedPreferences("visit_upload", Context.MODE_PRIVATE);
@@ -268,17 +310,21 @@ public final class VisitUploadSync {
                 if (sent.isEmpty()) {
                     Set<Integer> lookup = new HashSet<>();
                     for (StackPhotoDB photo : photos) {
-                        if (photo.getCode_dad2() == batch.dad2 && VisitPhotoUploadPolicy.requiresWarehouseComment(photo)
-                                && pendingPhotoIds.contains(String.valueOf(photo.getId()))
+                        boolean requiredWarehouse = photo.getCode_dad2() == batch.dad2 && VisitPhotoUploadPolicy.requiresWarehouseComment(photo);
+                        boolean requiredReclamation = photo.getPhoto_hash() != null && batch.pendingReclamationPhotos.containsValue(photo.getPhoto_hash());
+                        if ((requiredWarehouse || requiredReclamation) && pendingPhotoIds.contains(String.valueOf(photo.getId()))
                                 && attemptedPhotoLookups.add(photo.getId())) lookup.add(photo.getId());
                     }
                     if (!lookup.isEmpty()) {
-                        log("RESOLVE FTS photo IDs local=" + lookup);
+                        log("RESOLVE required photo IDs local=" + lookup);
                         PhotoHashExchange.refreshVisit(lookup, () -> guarded(() -> MAIN.post(this::sendNext)),
-                                () -> guarded(() -> fail("fts_photo_id_lookup_failed local=" + lookup)));
+                                () -> guarded(() -> fail("required_photo_id_lookup_failed local=" + lookup)));
                         return;
                     }
                     if (!batch.allAcknowledged(pendingPhotoIds) || !VisitPhotoUploadPolicy.allReady(batch, photos)) {
+                        if (!batch.pendingReclamationPhotos.isEmpty()) {
+                            log("WAIT 135330 set_comment: comments=" + batch.pendingReclamationPhotos.keySet());
+                        }
                         for (VisitUploadBatch.Row row : batch.rows.values()) {
                             if (row.requiredWarehouseComment && (row.acknowledgement == null || !row.applied)) {
                                 log("WAIT FTS comment local=" + row.id + ", reason="

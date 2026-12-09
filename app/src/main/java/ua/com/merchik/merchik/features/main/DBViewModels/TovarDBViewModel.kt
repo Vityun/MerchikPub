@@ -43,7 +43,6 @@ import ua.com.merchik.merchik.Globals
 import ua.com.merchik.merchik.Globals.OptionControlName
 import ua.com.merchik.merchik.Options.Options
 import ua.com.merchik.merchik.R
-import ua.com.merchik.merchik.ServerExchange.Exchange
 import ua.com.merchik.merchik.ServerExchange.TablesLoadingUnloading
 import ua.com.merchik.merchik.Utils.MySimpleExpandableListAdapter
 import ua.com.merchik.merchik.ViewHolders.Clicks
@@ -119,8 +118,6 @@ import ua.com.merchik.merchik.features.main.Main.ProductCodeEditorRowUi
 import ua.com.merchik.merchik.features.main.Main.ProductCodeEditorState
 import ua.com.merchik.merchik.features.main.Main.launchFeaturesActivity
 import ua.com.merchik.merchik.features.main.options.ProductIssueCorrection
-import ua.com.merchik.merchik.features.main.componentsUI.TovarPhotoDialogUiState
-import ua.com.merchik.merchik.features.main.componentsUI.TovarPhotoQuality
 import ua.com.merchik.merchik.retrofit.RetrofitBuilder
 import ua.com.merchik.merchik.ServerExchange.ReportPrepareSync
 import java.io.File
@@ -135,6 +132,23 @@ import kotlin.reflect.KClass
 private const val FIELD_OPTION_CODE = "option_code"
 private const val FIELD_TOVAR_REPORT_PREPARE_CHANGED = "tovar_report_prepare_changed"
 private const val FIELD_VISIT_DAD2 = "code_dad2"
+
+private fun ContextMenuPayload.singleProductForPhoto(): DataItemUI? =
+    selectedItems.singleOrNull() ?: selectedItems.filter { it.selected }.singleOrNull()
+
+private fun DataItemUI.productPhotoTarget() = rawAs<TovarDB>()?.let(CatalogDeactivationRequest::forProductPhoto)
+
+internal fun ContextMenuPayload.productServiceFooter(contextUI: ContextUI): List<ContextMenuEntry> {
+    if (contextUI != ContextUI.TOVAR_FROM_TOVAR_TABS) return emptyList()
+    return buildList {
+        add(ContextMenuEntry.Divider("tovar_photo_divider"))
+        addAll(CatalogDeactivationRequest.productPhotoActions(singleProductForPhoto()?.productPhotoTarget()?.hasPhoto == true))
+        add(ContextMenuEntry.Action(
+            id = "tovar_clear_data", actionId = ContextMenuActionIds.TOVAR_CLEAR_DATA,
+            title = "Очистити дані", leading = MenuLeading.DrawableIcon(R.drawable.ic_delete)
+        ))
+    }
+}
 
 enum class AkciyaPresence {
     HAS,
@@ -705,6 +719,14 @@ class TovarDBViewModel @Inject constructor(
         return listOf("barcode", "id_image_res", "photo_id")
     }
 
+    internal override fun catalogImageTarget(item: DataItemUI, index: Int) =
+        if (index == 0) item.productPhotoTarget() else null
+
+    internal override fun catalogImageVisitId(item: DataItemUI) = currentVisitIdOrNull()
+
+    private fun currentVisitIdOrNull(): Long? =
+        runCatching { getCodeDad2String().toLongOrNull() }.getOrNull()?.takeIf { it > 0 }
+
     override fun onClickItemImage(clickedDataItemUI: DataItemUI, context: Context) {
         if (isVisitProductEditor) {
             val tovar = clickedDataItemUI.rawAs<TovarDB>()
@@ -750,10 +772,7 @@ class TovarDBViewModel @Inject constructor(
     }
 
     override fun updateFilters() {
-        val codeDad2 = runCatching { getCodeDad2String().toLongOrNull() }
-            .getOrNull()
-            ?.takeIf { it > 0L }
-            ?.toString()
+        val codeDad2 = currentVisitIdOrNull()?.toString()
 
         filters = Filters(
             rangeDataByKey = null,
@@ -1798,15 +1817,8 @@ class TovarDBViewModel @Inject constructor(
                     actionId = ContextMenuActionIds.TOVAR_NOTES,
                     title = "Примечание к товару",
                     leading = MenuLeading.BadgeText("П")
-                ),
-                ContextMenuEntry.Action(
-                    id = "tovar_clear_data",
-                    actionId = ContextMenuActionIds.TOVAR_CLEAR_DATA,
-                    title = "Очистити дані",
-                    leading = MenuLeading.DrawableIcon(R.drawable.ic_delete),
-                    visible = contextUI == ContextUI.TOVAR_FROM_TOVAR_TABS
                 )
-            )
+            ) + payload.productServiceFooter(contextUI)
 
 
             ContextUI.TOVAR_FROM_TOVAR_TABS_ADD_ALL,
@@ -1860,6 +1872,11 @@ class TovarDBViewModel @Inject constructor(
             ContextMenuActionIds.LIST_SETTINGS -> openSortingDialog()
             ContextMenuActionIds.CLOSE -> hideContextMenu()
             ContextMenuActionIds.TOVAR_CLEAR_DATA -> clearSelectedTovarData(event.payload)
+            ContextMenuActionIds.TOVAR_PHOTO_OUTDATED -> {
+                val item = event.payload.singleProductForPhoto() ?: return
+                val request = item.productPhotoTarget()?.requestForAction(event.actionId) ?: return
+                context?.let { showCatalogRequest(request, item, it) }
+            }
 
             ContextMenuActionIds.ADDITIONAL_ADD -> {
                 val selectedItems = event.payload.selectedItems.filter { it.selected }
@@ -2440,243 +2457,6 @@ class TovarDBViewModel @Inject constructor(
         return tovarEditorSpecs.any { it.actionId == actionId }
     }
 
-    private data class TovarPhotoRequest(
-        val tovarId: String,
-        val tovarIdInt: Int,
-        val photoId: String?,
-        val barcode: String,
-        val article: String,
-        val tradeMark: String,
-        val name: String,
-        val detachedTovar: TovarDB
-    )
-
-    private data class LocalTovarPhoto(
-        val path: String,
-        val quality: TovarPhotoQuality
-    )
-
-    private fun openTovarPhotoDialog(tovar: TovarDB) {
-        val request = buildTovarPhotoRequest(tovar) ?: return
-        val loadToken = System.nanoTime()
-
-        val localPhoto = findLocalTovarPhoto(request)
-
-        showTovarPhotoDialog(
-            TovarPhotoDialogUiState(
-                tovarId = request.tovarId,
-                photoId = request.photoId,
-                imagePath = localPhoto?.path,
-                imageQuality = localPhoto?.quality ?: TovarPhotoQuality.NONE,
-                barcode = request.barcode,
-                article = request.article,
-                tradeMark = request.tradeMark,
-                name = request.name,
-                isLoadingFull = true,
-                imageVersion = System.currentTimeMillis(),
-                loadToken = loadToken
-            )
-        )
-
-        loadFullTovarPhotoInBackground(
-            request = request,
-            loadToken = loadToken
-        )
-    }
-
-    private fun buildTovarPhotoRequest(tovar: TovarDB): TovarPhotoRequest? {
-        val tovarId = tovar.getiD()
-        val tovarIdInt = tovarId.toIntOrNull() ?: return null
-
-        val detached = try {
-            RealmManager.INSTANCE.copyFromRealm(tovar)
-        } catch (e: Exception) {
-            tovar
-        }
-
-        return TovarPhotoRequest(
-            tovarId = tovarId,
-            tovarIdInt = tovarIdInt,
-            photoId = tovar.photoId,
-            barcode = tovar.getBarcode().orEmpty(),
-            article = getArticle(tovar, 0).orEmpty(),
-            tradeMark = TradeMarkRealm.getTradeMarkRowById(tovar.manufacturerId)?.nm
-                ?.takeIf { it.isNotBlank() }
-                ?: tovar.manufacturer?.nm.orEmpty(),
-            name = tovar.nm.orEmpty(),
-            detachedTovar = detached
-        )
-    }
-
-    private fun findLocalTovarPhoto(
-        request: TovarPhotoRequest
-    ): LocalTovarPhoto? {
-        val fullPath = findValidTovarPhotoPath(
-            tovId = request.tovarIdInt,
-            photoId = request.photoId,
-            full = true
-        )
-
-        if (!fullPath.isNullOrBlank()) {
-            return LocalTovarPhoto(
-                path = fullPath,
-                quality = TovarPhotoQuality.FULL
-            )
-        }
-
-        val previewPath = findValidTovarPhotoPath(
-            tovId = request.tovarIdInt,
-            photoId = request.photoId,
-            full = false
-        )
-
-        if (!previewPath.isNullOrBlank()) {
-            return LocalTovarPhoto(
-                path = previewPath,
-                quality = TovarPhotoQuality.PREVIEW
-            )
-        }
-
-        return null
-    }
-
-    private fun findValidTovarPhotoPath(
-        tovId: Int,
-        photoId: String?,
-        full: Boolean
-    ): String? {
-        val photo = RealmManager.getTovarPhotoByIdAndType(
-            tovId,
-            photoId,
-            18,
-            full
-        ) ?: return null
-
-        if (photo.getObject_id() != tovId) return null
-
-        val path = photo.getPhoto_num()
-            ?.trim()
-            ?.takeIf { it.isNotBlank() }
-            ?: return null
-
-        return path
-    }
-
-    private fun findValidTovarPhoto(
-        tovId: Int,
-        photoId: String?,
-        full: Boolean
-    ): StackPhotoDB? {
-        val photo = RealmManager.getTovarPhotoByIdAndType(
-            tovId,
-            photoId,
-            18,
-            full
-        ) ?: return null
-
-        if (photo.getObject_id() != tovId) return null
-        if (photo.getPhoto_num().isNullOrBlank()) return null
-
-        return photo
-    }
-
-    private fun loadFullTovarPhotoInBackground(
-        request: TovarPhotoRequest,
-        loadToken: Long
-    ) {
-        Exchange().getTovarImg(
-            listOf(request.detachedTovar),
-            "full",
-            object : Globals.OperationResult {
-                override fun onSuccess() {
-                    viewModelScope.launch(Dispatchers.Main) {
-                        val fullPath = waitForFullTovarPhotoPathOnMain(
-                            request = request,
-                            attempts = 12,
-                            delayMs = 250L
-                        )
-
-                        updateTovarPhotoDialog { current ->
-                            if (current.tovarId != request.tovarId || current.loadToken != loadToken) {
-                                current
-                            } else if (!fullPath.isNullOrBlank()) {
-                                current.copy(
-                                    imagePath = fullPath,
-                                    imageQuality = TovarPhotoQuality.FULL,
-                                    isLoadingFull = false,
-                                    imageVersion = System.currentTimeMillis()
-                                )
-                            } else {
-                                current.copy(
-                                    isLoadingFull = false,
-                                    imageVersion = System.currentTimeMillis()
-                                )
-                            }
-                        }
-                    }
-                }
-
-                override fun onFailure(error: String?) {
-                    viewModelScope.launch(Dispatchers.Main) {
-                        updateTovarPhotoDialog { current ->
-                            if (current.tovarId != request.tovarId || current.loadToken != loadToken) {
-                                current
-                            } else {
-                                current.copy(isLoadingFull = false)
-                            }
-                        }
-                    }
-                }
-            }
-        )
-    }
-
-    private suspend fun waitForFullTovarPhotoPathOnMain(
-        request: TovarPhotoRequest,
-        attempts: Int,
-        delayMs: Long
-    ): String? {
-        repeat(attempts) {
-            val path = findValidTovarPhotoPath(
-                tovId = request.tovarIdInt,
-                photoId = request.photoId,
-                full = true
-            )
-
-            if (!path.isNullOrBlank()) {
-                return path
-            }
-
-            delay(delayMs)
-        }
-
-        return null
-    }
-
-    private suspend fun waitForFullTovarPhoto(
-        tovar: TovarDB,
-        attempts: Int,
-        delayMs: Long
-    ): StackPhotoDB? {
-        val tovId = tovar.getiD().toIntOrNull() ?: return null
-
-        repeat(attempts) {
-            val fullPhoto = findValidTovarPhoto(
-                tovId = tovId,
-                photoId = tovar.photoId,
-                full = true
-            )
-
-            if (fullPhoto != null) {
-                return fullPhoto
-            }
-
-            delay(delayMs)
-        }
-
-        return null
-    }
-
     private data class TovarEditorSpec(
         val actionId: String,
         val menuId: String,
@@ -2811,7 +2591,7 @@ class TovarDBViewModel @Inject constructor(
             }
             dialog.setLesson(context, true, 802)
             dialog.setVideoLesson(context, true, 803, null, null)
-            dialog.setImage(true, getPhotoFromDB(previewTovar))
+            dialog.setProductImage(previewTovar, getPhotoFromDB(previewTovar))
             dialog.setAdditionalText(
                 setPhotoInfo(
                     reportPrepareDB = previewRp,

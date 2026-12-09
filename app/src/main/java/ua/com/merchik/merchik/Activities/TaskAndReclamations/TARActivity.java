@@ -574,6 +574,7 @@ public class TARActivity extends toolbar_menus implements TARFragmentHome.OnFrag
             stackPhotoDB.setClient_id(client.getId());
             stackPhotoDB.setCustomerTxt(client.getNm());
 
+            stackPhotoDB.setCode_dad2(tar.codeDad2 != null ? tar.codeDad2 : 0L);
             stackPhotoDB.setUser_id(Globals.getCurrentUserId());
             if (tar.themeId == 150){
                 stackPhotoDB.setPhoto_type(18);

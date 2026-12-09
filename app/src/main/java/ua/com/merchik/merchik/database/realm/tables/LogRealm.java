@@ -1,6 +1,7 @@
 package ua.com.merchik.merchik.database.realm.tables;
 
 import static ua.com.merchik.merchik.database.realm.RealmManager.INSTANCE;
+import static ua.com.merchik.merchik.database.realm.RealmManager.getLastIdLogDB;
 
 import java.util.List;
 
@@ -45,6 +46,14 @@ public class LogRealm {
         }else {
             return null;
         }
+    }
+
+    public static void insertOnceForObjectAndTheme(LogDB event) {
+        INSTANCE.executeTransaction(realm -> {
+            if (getLogByODADandTheme(event.getObj_id(), event.getTp()) != null) return;
+            event.setId(getLastIdLogDB() + 1);
+            realm.insert(event);
+        });
     }
 
 }

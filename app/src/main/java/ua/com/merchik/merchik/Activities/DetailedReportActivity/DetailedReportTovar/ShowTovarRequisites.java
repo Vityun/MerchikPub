@@ -226,7 +226,7 @@ public class ShowTovarRequisites {
             });
             dialog.setLesson(context, true, 802);
             dialog.setVideoLesson(context, true, 803, null, null);
-            dialog.setImage(true, tovarRequisites.getPhotoFromDB(list));
+            dialog.setProductImage(list, tovarRequisites.getPhotoFromDB(list));
             dialog.setAdditionalText(tovarRequisites.setPhotoInfo(reportPrepareDB, tpl, list, finalBalanceData1, finalBalanceDate1));
             dialog.setAdditionalBarcodeCopy(list.getBarcode());
 

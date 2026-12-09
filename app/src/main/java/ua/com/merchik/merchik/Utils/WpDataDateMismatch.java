@@ -14,6 +14,7 @@ import java.util.Date;
 import java.util.Locale;
 
 public final class WpDataDateMismatch {
+    private static final ZoneId VISIT_ZONE = ZoneId.of("Europe/Kiev");
     private static final DateTimeFormatter PREFIX_DATE = DateTimeFormatter.ofPattern("dd.MM", Locale.ROOT);
     private static final DateTimeFormatter LOG_DATE = DateTimeFormatter.ofPattern("dd.MM.yy", Locale.ROOT);
 
@@ -21,25 +22,23 @@ public final class WpDataDateMismatch {
     public final LocalDate expectedDate;
     public final LocalDate actualDate;
     private final long dtMillis;
-    private final ZoneId zone;
 
     private WpDataDateMismatch(long codeDad2, LocalDate expectedDate, LocalDate actualDate,
-                              long dtMillis, ZoneId zone) {
+                              long dtMillis) {
         this.codeDad2 = codeDad2;
         this.expectedDate = expectedDate;
         this.actualDate = actualDate;
         this.dtMillis = dtMillis;
-        this.zone = zone;
     }
 
-    public static WpDataDateMismatch find(long codeDad2, Date dt, ZoneId zone) {
+    public static WpDataDateMismatch find(long codeDad2, Date dt) {
         LocalDate expected = dateFromDad2(codeDad2);
         if (expected == null || dt == null) return null;
 
         long millis = dt.getTime();
-        LocalDate actual = Instant.ofEpochMilli(millis).atZone(zone).toLocalDate();
+        LocalDate actual = Instant.ofEpochMilli(millis).atZone(VISIT_ZONE).toLocalDate();
         return expected.equals(actual) ? null
-                : new WpDataDateMismatch(codeDad2, expected, actual, millis, zone);
+                : new WpDataDateMismatch(codeDad2, expected, actual, millis);
     }
 
     static LocalDate dateFromDad2(long codeDad2) {
@@ -63,7 +62,7 @@ public final class WpDataDateMismatch {
     public String diagnostic(String wpJson, int currentUserId) {
         return "WpDataDateMismatch: dad2=" + codeDad2
                 + ", expectedDate=" + expectedDate + ", actualDate=" + actualDate
-                + ", dtMillis=" + dtMillis + ", timezone=" + zone.getId()
+                + ", dtMillis=" + dtMillis + ", timezone=" + VISIT_ZONE.getId()
                 + ", currentUserId=" + currentUserId + "\nwp=" + wpJson;
     }
 

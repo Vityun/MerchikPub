@@ -264,7 +264,7 @@ public class OptionControlPromotion<T> extends OptionControl {
                 dialog.setText("");
                 dialog.setClose(dialog::dismiss);
 
-                dialog.setImage(true, getPhotoFromDB(tov));
+                dialog.setProductImage(tov, getPhotoFromDB(tov));
                 dialog.setAdditionalText(setPhotoInfo(TPL, tov, "", ""));
                 dialog.setAdditionalBarcodeCopy(tov.getBarcode());
 

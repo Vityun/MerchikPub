@@ -20,7 +20,6 @@ import com.google.gson.Gson;
 import java.io.File;
 import java.io.IOException;
 import java.time.LocalDate;
-import java.time.ZoneId;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
@@ -53,8 +52,7 @@ public final class WpDataDateLogWorker extends Worker {
     public static void onVisitOpened(Context context, WpDataDB wp) {
         try {
             if (wp == null || !RealmObject.isValid(wp)) return;
-            ZoneId zone = ZoneId.systemDefault();
-            WpDataDateMismatch mismatch = WpDataDateMismatch.find(wp.getCode_dad2(), wp.getDt(), zone);
+            WpDataDateMismatch mismatch = WpDataDateMismatch.find(wp.getCode_dad2(), wp.getDt());
             if (mismatch == null) return;
 
             Context app = context.getApplicationContext();
@@ -64,7 +62,7 @@ public final class WpDataDateLogWorker extends Worker {
             // Detach and serialize on the Realm owner's thread, never inside the worker.
             WpDataDB snapshot = RealmObject.isManaged(wp) ? wp.getRealm().copyFromRealm(wp) : wp;
             String diagnostic = mismatch.diagnostic(new Gson().toJson(snapshot), Globals.getCurrentUserId());
-            String fileName = mismatch.archiveName(LocalDate.now(zone));
+            String fileName = mismatch.archiveName(LocalDate.now());
             PREPARE.execute(() -> prepareAndEnqueue(app, mismatch.codeDad2, fileName, diagnostic));
         } catch (Exception e) {
             Globals.writeToMLOG("ERROR", TAG + "/onVisitOpened", e.toString());

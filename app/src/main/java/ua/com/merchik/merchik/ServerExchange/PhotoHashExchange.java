@@ -116,6 +116,7 @@ public final class PhotoHashExchange {
                 throw new IllegalStateException("Photo hash HTTP " + response.code());
             }
             List<ModImagesViewList> rows = PhotoMetadataPolicy.rows(response.body(), new JsonObject());
+            TarCommentPhotoLinks links = new TarCommentPhotoLinks();
             try (Realm realm = Realm.getDefaultInstance()) {
                 realm.executeTransaction(transaction -> {
                     context.check();
@@ -172,6 +173,7 @@ public final class PhotoHashExchange {
                         long uploaded = row.getDtUpload() == null || row.getDtUpload().isEmpty()
                                 ? System.currentTimeMillis() : Math.multiplyExact(Long.parseLong(row.getDtUpload()), 1000L);
                         if (StackPhotoSyncPolicy.receivedServerDetails(current, snapshot, row.getID(), row.getPhotoUrl(), uploaded)) {
+                            links.photoResolved(transaction, current);
                             if (row.getTovarId() != null && !Objects.equals(current.tovar_id, row.getTovarId())) {
                                 log("INFO", "action=matched_local, reason=normalized_product, "
                                         + PhotoMetadataPolicy.describeMatch(row, Collections.singletonList(current), true));
@@ -183,6 +185,7 @@ public final class PhotoHashExchange {
                     context.check();
                 });
             }
+            links.dispatch();
         }
         if (comments[0]) PhotoCommentSync.changed();
         return resolved[0];

@@ -9,6 +9,9 @@ public class TARCommentsListServerData {
     @SerializedName("id")
     @Expose
     private String id;
+    @SerializedName("photo_id")
+    @Expose
+    public String photoId;
 
     @SerializedName("note")
     @Expose

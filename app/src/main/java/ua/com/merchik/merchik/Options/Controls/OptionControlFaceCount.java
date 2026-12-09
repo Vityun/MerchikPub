@@ -198,7 +198,7 @@ public class OptionControlFaceCount<T> extends OptionControl {
         editor.setClose(editor::dismiss);
         editor.tovarOptions = tpl;
         editor.reportPrepareDB = current;
-        if (tovar != null) editor.setImage(true, new TovarRequisites().getPhotoFromDB(tovar));
+        if (tovar != null) editor.setProductImage(tovar, new TovarRequisites().getPhotoFromDB(tovar));
         return editor;
     }
 

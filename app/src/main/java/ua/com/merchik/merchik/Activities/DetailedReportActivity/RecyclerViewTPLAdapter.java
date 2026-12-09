@@ -764,7 +764,7 @@ public class RecyclerViewTPLAdapter extends RecyclerView.Adapter<RecyclerView.Vi
                 dialog.setTitle("");
                 dialog.setText("");
                 dialog.setClose(dialog::dismiss);
-                dialog.setImage(true, getPhotoFromDB(tov));
+                dialog.setProductImage(tov, getPhotoFromDB(tov));
                 dialog.setAdditionalText(setPhotoInfo(TPL, tov, "", ""));
                 dialog.setAdditionalBarcodeCopy(tov.getBarcode());
                 String groupPos = null;

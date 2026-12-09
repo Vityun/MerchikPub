@@ -18,6 +18,7 @@ import java.util.Map;
 import kotlin.Unit;
 import ua.com.merchik.merchik.Activities.DetailedReportActivity.DetailedReportActivity;
 import ua.com.merchik.merchik.Globals;
+import ua.com.merchik.merchik.R;
 import ua.com.merchik.merchik.dialogs.DialogData;
 import ua.com.merchik.merchik.dialogs.features.DialogDismissListener;
 import ua.com.merchik.merchik.dialogs.features.MessageDialogBuilder;
@@ -38,7 +39,12 @@ public final class ReportConductUi {
         boolean conducting;
         boolean resultShowing;
         boolean overtimeShowing;
+        MessageDialogBuilder workEndNotice;
         Runnable onWorkEndSaved;
+
+        void closeWorkEndNotice() {
+            if (workEndNotice != null) workEndNotice.dismiss();
+        }
     }
 
     private ReportConductUi() { }
@@ -114,6 +120,7 @@ public final class ReportConductUi {
         if (session == null) return;
         ((LifecycleOwner) activity).getLifecycle().removeObserver(session.observer);
         // Remove ownership before dismissing, so lifecycle changes do not cancel the decision.
+        session.closeWorkEndNotice();
         if (session.dismiss != null) session.dismiss.run();
         if (session.conducting) ReportConductManager.log("INFO", session.dad2, "UI stopped; decision retained");
     }
@@ -208,6 +215,23 @@ public final class ReportConductUi {
         MAIN.post(() -> showOvertimeOffer(dad2));
     }
 
+    static void workAlreadyFinished(Context context, long dad2, boolean userAction) {
+        if (!canShow(context)) return;
+        Activity activity = activity(context);
+        Session session = register(activity, dad2);
+        if (userAction) OvertimeOfferManager.onVisitAction(dad2);
+        if (session.conducting || session.dialogToken != null || session.workEndNotice != null) return;
+        MessageDialogBuilder notice = new MessageDialogBuilder(activity)
+                .setTitle(context.getString(R.string.your_click))
+                .setSubTitle(context.getString(R.string.end_work))
+                .setStatus(DialogStatus.ALERT)
+                .setMessage("Работа вже завершена")
+                .setOnConfirmAction(() -> Unit.INSTANCE);
+        session.workEndNotice = notice;
+        notice.setOnDismissListener((DialogDismissListener) () -> session.workEndNotice = null);
+        notice.show();
+    }
+
     public static void showOvertimeOffer(long dad2) {
         try { showOvertimeOfferNow(dad2); }
         catch (Exception e) { ReportConductManager.log("ERROR", dad2, "overtime UI: " + e); }
@@ -228,6 +252,7 @@ public final class ReportConductUi {
             if (session.dad2 != dad2 || session.userId != Globals.getCurrentUserId()
                     || session.conducting || session.resultShowing || session.overtimeShowing
                     || session.dialogToken != null || !canShow(activity)) continue;
+            session.closeWorkEndNotice();
             Object token = new Object();
             MessageDialogBuilder dialog = new MessageDialogBuilder(activity)
                     .setTitle("Перепрацювання")
@@ -238,6 +263,11 @@ public final class ReportConductUi {
                         return Unit.INSTANCE;
                     })
                     .setOnCancelAction("Не зараз", () -> Unit.INSTANCE);
+            if (offer.fromWorkEnd) dialog.setOnShownListener(() -> {
+                if (SESSIONS.get(activity) == session && session.dialogToken == token
+                        && session.userId == Globals.getCurrentUserId())
+                    OvertimeOfferManager.recordWorkEndOfferShown(offer);
+            });
             session.overtimeShowing = true;
             session.dialogToken = token;
             session.dismiss = dialog::dismiss;
@@ -264,6 +294,7 @@ public final class ReportConductUi {
                     || session.conducting || session.resultShowing || session.overtimeShowing
                     || !canShow(entry.getKey())) continue;
             Activity activity = entry.getKey();
+            session.closeWorkEndNotice();
             Object token = new Object();
             MessageDialogBuilder dialog = new MessageDialogBuilder(activity)
                     .setTitle("Команда на проведення звіту")

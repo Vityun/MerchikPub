@@ -30,6 +30,7 @@ import ua.com.merchik.merchik.data.RealmModels.TradeMarkDB
 import ua.com.merchik.merchik.data.RealmModels.WpDataDB
 import ua.com.merchik.merchik.dataLayer.ContextUI
 import ua.com.merchik.merchik.dataLayer.DataObjectUI
+import ua.com.merchik.merchik.dataLayer.MainEvent
 import ua.com.merchik.merchik.dataLayer.MainRepository
 import ua.com.merchik.merchik.dataLayer.NameUIRepository
 import ua.com.merchik.merchik.dataLayer.ModeUI
@@ -310,6 +311,11 @@ class PlanogrammSDBViewModel @Inject constructor(
 
     override fun onClickItem(itemUI: DataItemUI, context: Context) = showPlanogramMenu(itemUI, context)
 
+    internal override fun catalogImageTarget(item: DataItemUI, index: Int) =
+        if (index == 0) item.rawAs<PlanogrammSDB>()?.let(CatalogDeactivationRequest::forPlanogram) else null
+
+    internal override fun catalogImageVisitId(item: DataItemUI) = planogramVisitId()
+
     override fun onLongClickItem(itemUI: DataItemUI, context: Context) = showPlanogramMenu(itemUI, context)
 
     override fun onLongClickItems(items: List<DataItemUI>, context: Context, clickedItem: DataItemUI) =
@@ -324,7 +330,7 @@ class PlanogrammSDBViewModel @Inject constructor(
                 visible = true, title = "Оберіть дію для планограми",
                 rows = listOf(ContextMenuHeaderRow(label = "Назва", value = plan.nm.orEmpty()))
             ),
-            entries = listOf(
+            entries = listOfNotNull(
                 ContextMenuEntry.Action(
                     id = "planogram_photo", actionId = PHOTO_ACTION,
                     title = if (isPhotoCapture) "Виготовити фото" else "Відкрити",
@@ -337,6 +343,7 @@ class PlanogrammSDBViewModel @Inject constructor(
                     leading = MenuLeading.DrawableIcon(R.drawable.ic_multiple_select)
                 ),
                 ContextMenuPresets.ListSettings.toEntry(id = "planogram_settings"),
+                CatalogDeactivationRequest.forPlanogram(plan)?.actionsMenu(hasVisit = planogramVisitId() != null),
                 ContextMenuPresets.Close.toEntry(id = "planogram_close")
             )
         ))
@@ -344,6 +351,14 @@ class PlanogrammSDBViewModel @Inject constructor(
 
     override fun onContextMenuAction(event: ContextMenuActionEvent) {
         when (event.actionId) {
+            ContextMenuActionIds.PLANOGRAM_NOT_ACTUAL, ContextMenuActionIds.PLANOGRAM_PHOTO_OUTDATED -> {
+                val context = menuContext?.get() ?: return
+                val item = event.payload.firstItem
+                val request = catalogImageTarget(item, 0)?.requestForAction(event.actionId) ?: return
+                hideContextMenu()
+                menuContext = null
+                showCatalogRequest(request, item, context)
+            }
             PHOTO_ACTION -> {
                 val photoContext = menuContext?.get()
                 hideContextMenu()
@@ -371,6 +386,10 @@ class PlanogrammSDBViewModel @Inject constructor(
     }
 
     private fun captureData(): JsonObject = JsonParser.parseString(dataJson).asJsonObject
+
+    private fun planogramVisitId(): Long? = if (isPhotoCapture) {
+        runCatching { captureData().text("wpDataDBId").toLongOrNull() }.getOrNull()?.takeIf { it > 0 }
+    } else null
 
     private fun currentReferenceContext(): PhotoReferenceContext =
         PhotoReferenceContext.fromReferenceJson(dataJson) ?: PhotoReferenceContext.fromVisit(currentVisit())

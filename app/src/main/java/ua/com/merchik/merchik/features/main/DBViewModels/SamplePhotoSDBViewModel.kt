@@ -245,6 +245,13 @@ class SamplePhotoSDBViewModel @Inject constructor(
         return repository.toItemUIList(SamplePhotoSDB::class, data, contextUI, typePhoto)
     }
 
+    internal override fun catalogImageTarget(item: DataItemUI, index: Int) =
+        if (index == 0) item.rawAs<SamplePhotoSDB>()?.let(CatalogDeactivationRequest::forSamplePhoto) else null
+
+    internal override fun catalogImageVisitId(item: DataItemUI): Long? =
+        dataJsonString("wpDataDBId")?.toLongOrNull()?.takeIf { it > 0 }
+            ?.let(WpDataRealm::getWpDataRowById)?.code_dad2?.takeIf { it > 0 }
+
     override fun onClickItemImage(clickedDataItemUI: DataItemUI, context: Context) {
         onClickItemImage(clickedDataItemUI, context, 0)
     }

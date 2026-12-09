@@ -147,7 +147,7 @@ public class TovarRequisites {
 
         tovarId = "";
         if (tovar != null) {
-            res.setImage(true, getPhotoFromDB(tovar));
+            res.setProductImage(tovar, getPhotoFromDB(tovar));
             res.setAdditionalText(setPhotoInfo(reportPrepareDB, tovarOptions, tovar, "", ""));
             res.setAdditionalBarcodeCopy(tovar.getBarcode());
 

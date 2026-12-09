@@ -7,6 +7,9 @@ public class TARCommentsInfoServerData {
     @SerializedName("comment_id")
     @Expose
     private String commentId;
+    @SerializedName("photo_id")
+    @Expose
+    public String photoId;
     @SerializedName("comment_date")
     @Expose
     private String commentDate;

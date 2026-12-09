@@ -21,8 +21,10 @@ import ua.com.merchik.merchik.Activities.MyApplication;
 import ua.com.merchik.merchik.Globals;
 import ua.com.merchik.merchik.Utils.WorkTimeRules;
 import ua.com.merchik.merchik.data.Database.Room.AchievementsSDB;
+import ua.com.merchik.merchik.data.RealmModels.LogDB;
 import ua.com.merchik.merchik.data.RealmModels.WpDataDB;
 import ua.com.merchik.merchik.database.realm.RealmManager;
+import ua.com.merchik.merchik.database.realm.tables.LogRealm;
 import ua.com.merchik.merchik.database.room.RoomManager;
 import ua.com.merchik.merchik.features.main.DBViewModels.AchievementsSDBViewModel;
 import ua.com.merchik.merchik.retrofit.RetrofitBuilder;
@@ -45,10 +47,60 @@ public final class OvertimeOfferManager {
         public BigDecimal planSeconds;
         public BigDecimal baselineSeconds;
         public String status = "pending";
+        boolean fromWorkEnd;
 
         public boolean isPlanned() { return OvertimeOfferPolicy.VITMARK.equals(clientId); }
         public double baselineMinutes() { return baselineSeconds.doubleValue() / 60.0; }
         public String baselineText() { return OvertimeOfferPolicy.minutes(baselineSeconds); }
+
+        static Offer fromFinishedVisit(int userId, WpDataDB visit) {
+            if (userId <= 0 || visit == null || visit.getCode_dad2() <= 0) return null;
+            WorkTimeRules.Times times = WorkTimeRules.normalize(visit.getVisit_start_dt(), visit.getClient_start_dt(),
+                    visit.getVisit_end_dt(), visit.getClient_end_dt());
+            if (times.start <= 0 || times.end <= times.start) return null;
+            Offer offer = new Offer();
+            offer.userId = userId;
+            offer.dad2 = visit.getCode_dad2();
+            offer.clientId = visit.getClient_id();
+            offer.addrId = visit.getAddr_id();
+            offer.themeId = visit.getTheme_id();
+            offer.start = times.start;
+            offer.end = times.end;
+            return offer;
+        }
+
+        boolean sameVisit(Offer other) {
+            return other != null && userId == other.userId && dad2 == other.dad2
+                    && Objects.equals(clientId, other.clientId) && addrId == other.addrId
+                    && themeId == other.themeId && start == other.start && end == other.end;
+        }
+
+        Offer forCheck(Offer previous, boolean userAction) {
+            if (sameVisit(previous)) {
+                if (!"done".equals(previous.status)) {
+                    if (!userAction) previous.fromWorkEnd = true;
+                    return previous;
+                }
+                // "Not now" ends this attempt, not all future button presses for the visit.
+                if (!userAction) return null;
+            }
+            fromWorkEnd = !userAction;
+            return this;
+        }
+
+        LogDB workEndShownEvent(long shownAt, String session) {
+            if (!fromWorkEnd || !"ready".equals(status)) return null;
+            BigDecimal actual = BigDecimal.valueOf(end - start);
+            String comment = "Показано предложение оформить переработку. План: "
+                    + OvertimeOfferPolicy.exactDuration(planSeconds)
+                    + (isPlanned() ? ". Порог Витмарка (+" + OvertimeOfferPolicy.DEFAULT_OVERTIME_PERCENT + "%): "
+                    + OvertimeOfferPolicy.exactDuration(OvertimeOfferPolicy.thresholdSeconds(
+                            planSeconds, OvertimeOfferPolicy.DEFAULT_OVERTIME_PERCENT)) : "")
+                    + ". Факт: " + OvertimeOfferPolicy.exactDuration(actual)
+                    + ". Переработка сверх плана: " + OvertimeOfferPolicy.exactDuration(actual.subtract(planSeconds)) + ".";
+            return new LogDB(null, shownAt, comment, OvertimeOfferPolicy.ACHIEVEMENT_THEME,
+                    clientId, addrId, dad2, userId, null, session, null);
+        }
     }
 
     private OvertimeOfferManager() { }
@@ -77,39 +129,32 @@ public final class OvertimeOfferManager {
         log(offer.dad2, "skip=" + reason);
     }
 
-    /** Called only after the local work-end transaction succeeded. */
     public static void workEndSaved(long dad2) {
+        enqueue(dad2, false);
+    }
+
+    static void onVisitAction(long dad2) {
+        enqueue(dad2, true);
+    }
+
+    private static void enqueue(long dad2, boolean userAction) {
         try {
+            int userId = Globals.getCurrentUserId();
+            if (dad2 <= 0 || userId <= 0) return;
+            Offer snapshot = Offer.fromFinishedVisit(userId, RealmManager.getWorkPlanRowByCodeDad2(dad2));
+            if (snapshot == null) return;
             Offer previous = load(dad2);
-            if (previous != null) return;
-            WpDataDB visit = RealmManager.getWorkPlanRowByCodeDad2(dad2);
-            if (visit == null || Globals.getCurrentUserId() <= 0) return;
-            WorkTimeRules.Times times = times(visit);
-            if (times.end <= times.start || times.start <= 0) return;
-            Offer offer = new Offer();
-            offer.userId = Globals.getCurrentUserId();
-            offer.dad2 = dad2;
-            offer.clientId = visit.getClient_id();
-            offer.addrId = visit.getAddr_id();
-            offer.themeId = visit.getTheme_id();
-            offer.start = times.start;
-            offer.end = times.end;
-            save(offer);
-            MAIN.post(() -> resume(dad2));
+            Offer offer = snapshot.forCheck(previous, userAction);
+            if (offer == null) return;
+            if (offer != previous || !userAction) save(offer);
+            MAIN.post(() -> {
+                if (userId == Globals.getCurrentUserId()) resume(dad2);
+            });
         } catch (Exception e) { log(dad2, "enqueue failed: " + e); }
     }
 
-    private static WorkTimeRules.Times times(WpDataDB visit) {
-        return WorkTimeRules.normalize(visit.getVisit_start_dt(), visit.getClient_start_dt(),
-                visit.getVisit_end_dt(), visit.getClient_end_dt());
-    }
-
     public static boolean matches(Offer offer, WpDataDB visit) {
-        if (offer == null || visit == null || offer.userId != Globals.getCurrentUserId()
-                || visit.getCode_dad2() != offer.dad2 || !Objects.equals(offer.clientId, visit.getClient_id())
-                || offer.addrId != visit.getAddr_id() || offer.themeId != visit.getTheme_id()) return false;
-        WorkTimeRules.Times times = times(visit);
-        return times.start == offer.start && times.end == offer.end && times.end > times.start;
+        return offer != null && offer.sameVisit(Offer.fromFinishedVisit(Globals.getCurrentUserId(), visit));
     }
 
     private static boolean hasAchievement(Offer offer) {
@@ -200,13 +245,18 @@ public final class OvertimeOfferManager {
             if (offer.userId != Globals.getCurrentUserId()) return;
             Offer current = load(offer.dad2);
             if (current == null || !"pending".equals(current.status)) return;
-            WpDataDB visit = RealmManager.getWorkPlanRowByCodeDad2(offer.dad2);
-            if (!matches(offer, visit)) {
-                skip(offer, "visit_changed_during_request"); return;
+            if (!offer.sameVisit(current)) {
+                // A newer visit snapshot shared the in-flight request slot. Evaluate it with its own average.
+                resume(current.dad2);
+                return;
             }
-            if (hasAchievement(offer)) { skip(offer, "achievement_exists"); return; }
-            BigDecimal plan = eligiblePlan(offer, visit);
-            if (plan != null) evaluated(offer, plan, average);
+            WpDataDB visit = RealmManager.getWorkPlanRowByCodeDad2(current.dad2);
+            if (!matches(current, visit)) {
+                skip(current, "visit_changed_during_request"); return;
+            }
+            if (hasAchievement(current)) { skip(current, "achievement_exists"); return; }
+            BigDecimal plan = eligiblePlan(current, visit);
+            if (plan != null) evaluated(current, plan, average);
         } catch (Exception e) { log(offer.dad2, "response failed: " + e); }
     }
 
@@ -267,15 +317,28 @@ public final class OvertimeOfferManager {
                 + "<br>Бажаєте оформити заявку на разове підвищення оплати за перепрацювання?";
     }
 
+    static void recordWorkEndOfferShown(Offer offer) {
+        try {
+            LogDB event = offer.workEndShownEvent(System.currentTimeMillis() / 1000L, Globals.session);
+            if (event != null) LogRealm.insertOnceForObjectAndTheme(event);
+        } catch (Exception e) { log(offer.dad2, "offer shown LogDB write failed: " + e); }
+    }
+
     public static void dismiss(Offer offer) {
-        try { offer.status = "done"; save(offer); log(offer.dad2, "offer_closed"); }
+        try {
+            Offer current = load(offer.dad2);
+            if (!offer.sameVisit(current) || !"ready".equals(current.status)) return;
+            current.status = "done";
+            save(current);
+            log(offer.dad2, "offer_closed");
+        }
         catch (Exception e) { log(offer.dad2, "dismiss failed: " + e); }
     }
 
     public static void open(Activity activity, Offer offer) {
         try {
             Offer current = ready(offer.dad2);
-            if (current == null) return;
+            if (!offer.sameVisit(current)) return;
             Intent intent = new Intent(activity, FeaturesActivity.class);
             intent.putExtra("viewModel", AchievementsSDBViewModel.class.getCanonicalName());
             intent.putExtra("contextUI", "ACHIEVEMENT");

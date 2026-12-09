@@ -8,6 +8,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import ua.com.merchik.merchik.data.RealmModels.TARCommentsDB;
 
 /** Durable snapshots: a legacy uploader clearing a dirty flag is not an upload acknowledgement. */
 @androidx.annotation.Keep
@@ -37,6 +38,7 @@ public final class VisitUploadBatch {
         public JsonObject acknowledgement;
         public boolean applied;
         public boolean requiredWarehouseComment;
+        public boolean reclamationBindingOnly;
 
         String missingCommentField() {
             if (!requiredWarehouseComment) return null;
@@ -59,6 +61,14 @@ public final class VisitUploadBatch {
     public long retryAfter;
     public boolean complete;
     public Map<String, Row> rows = new LinkedHashMap<>();
+    // Rebuilt from live Realm receipts on every collect, including the final dispatch check.
+    final transient Map<String, String> pendingReclamationPhotos = new LinkedHashMap<>();
+
+    boolean observeReclamationPhoto(boolean required, TARCommentsDB comment) {
+        if (!required || !ReclamationPhotoReceipt.pending(comment)) return false;
+        pendingReclamationPhotos.put(comment.getID(), comment.photo_hash);
+        return true;
+    }
     // Conduct-only HTTP receipts. Never replace StackPhotoDB's normal upload state.
     public Map<String, String> photoHttpReceipts = new LinkedHashMap<>();
     public java.util.Set<Integer> recoveryMessages = new java.util.HashSet<>();
@@ -90,7 +100,9 @@ public final class VisitUploadBatch {
     }
 
     public boolean merge(List<Row> current) {
-        boolean changed = false;
+        java.util.Set<String> currentComments = new java.util.HashSet<>();
+        for (Row row : current) if (row.kind == Kind.TAR_COMMENT) currentComments.add(row.key());
+        boolean changed = rows.values().removeIf(row -> row.reclamationBindingOnly && !currentComments.contains(row.key()));
         for (Row row : current) {
             if (row.kind == Kind.AR) {
                 boolean removed = rows.values().removeIf(old -> old.kind == Kind.AR && !old.id.equals(row.id)
@@ -102,7 +114,8 @@ public final class VisitUploadBatch {
             // add_row creates one server identity per local achievement, including edits made in flight.
             if (row.kind == Kind.ACHIEVEMENT && previous != null && previous.acknowledgement != null) continue;
             if (previous == null || !previous.data.equals(row.data)
-                    || previous.requiredWarehouseComment != row.requiredWarehouseComment) {
+                    || previous.requiredWarehouseComment != row.requiredWarehouseComment
+                    || previous.reclamationBindingOnly && !row.reclamationBindingOnly && previous.acknowledgement == null) {
                 rows.put(row.key(), row);
                 complete = false;
                 changed = true;
@@ -145,6 +158,7 @@ public final class VisitUploadBatch {
     }
 
     public boolean allAcknowledged(java.util.Set<String> photosWithoutServerId) {
+        if (!pendingReclamationPhotos.isEmpty()) return false;
         for (Row row : rows.values()) {
             if (row.missingCommentField() != null) return false;
             if (waitsForPhotoId(row, photosWithoutServerId)) continue;
@@ -342,7 +356,9 @@ public final class VisitUploadBatch {
                         && !positiveId(row.get("id"))) return null;
                 if (sent.kind == Kind.TAR_COMMENT) {
                     JsonObject info = row.has("info") && row.get("info").isJsonObject() ? row.getAsJsonObject("info") : row;
-                    if (!positiveId(info.get("comment_id"))) return null;
+                    if (!ReclamationPhotoReceipt.matches(string(sent.data, "comment_id"), string(info, "comment_id"),
+                            string(sent.data, "photo_id"), info.has("photo_id") ? string(info, "photo_id") : null,
+                            row.has("photo_id") ? string(row, "photo_id") : null)) return null;
                 }
                 found = row;
             }

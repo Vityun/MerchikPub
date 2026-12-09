@@ -156,6 +156,7 @@ public final class PhotoMetadataExchange {
         }
         List<StackPhotoDB> saved = new ArrayList<>();
         SaveTrace trace = new SaveTrace();
+        TarCommentPhotoLinks links = new TarCommentPhotoLinks();
         boolean[] commentPending = {false};
         realm.executeTransaction(transaction -> {
             requireCurrent.run();
@@ -183,11 +184,13 @@ public final class PhotoMetadataExchange {
                     }
                 }
                 boolean isNew = current == null;
+                boolean resolvedLocal = !isNew && !row.getID().equals(current.getPhotoServerId());
                 if (isNew) {
                     trace.created++;
                     current = transaction.createObject(StackPhotoDB.class, Math.toIntExact(nextId++));
                 }
                 PhotoMetadataPolicy.merge(current, row, isNew, startedLocalSec);
+                if (resolvedLocal) links.photoResolved(transaction, current);
                 if (current.getTime_event() == null && row.getDt() > 0) {
                     current.setTime_event(Clock.getHumanTime3(row.getDt()));
                 }
@@ -199,6 +202,7 @@ public final class PhotoMetadataExchange {
         log("INFO", "matchedServerId=" + trace.byId + ", matchedLocal=" + trace.linked + ", created=" + trace.created
                 + ", createdWithoutHash=" + trace.createdWithoutHash + ", diagnosticCases=" + trace.detailCount + trace.details);
         List<StackPhotoDB> copies = realm.copyFromRealm(saved);
+        links.dispatch();
         if (commentPending[0]) PhotoCommentSync.changed();
         return copies;
     }

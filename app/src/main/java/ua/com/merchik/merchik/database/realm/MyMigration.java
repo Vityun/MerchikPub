@@ -401,6 +401,13 @@ public class MyMigration implements RealmMigration {
             }
         }
 
+        if (newVersion >= 36) {
+            RealmObjectSchema comments = schema.get("TARCommentsDB");
+            if (comments != null && !comments.hasField("confirmedPhotoId")) {
+                comments.addField("confirmedPhotoId", String.class);
+            }
+        }
+
     }
 }
 

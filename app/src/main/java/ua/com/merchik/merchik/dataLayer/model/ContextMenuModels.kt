@@ -18,7 +18,8 @@ data class ContextMenuPayload(
     val selectedItems: List<DataItemUI>,
     val allItems: List<DataItemUI>? = null,
     val deckId: String? = null,
-    val origin: LaunchOrigin? = null
+    val origin: LaunchOrigin? = null,
+    val imageIndex: Int? = null
 ) {
     init {
         require(selectedItems.isNotEmpty()) { "ContextMenuPayload.items cannot be empty" }
@@ -33,7 +34,10 @@ data class ContextMenuHeaderUi(
     val visible: Boolean = true,
     val title: String? = null,
     val rows: List<ContextMenuHeaderRow> = emptyList()
-)
+) {
+    internal val hasContent: Boolean
+        get() = visible && (!title.isNullOrBlank() || rows.isNotEmpty())
+}
 
 @Immutable
 data class ContextMenuHeaderRow(
@@ -93,8 +97,20 @@ sealed interface ContextMenuEntry {
 data class ContextMenuUiState(
     val payload: ContextMenuPayload,
     val header: ContextMenuHeaderUi? = null,
-    val entries: List<ContextMenuEntry> = emptyList()
+    val entries: List<ContextMenuEntry> = emptyList(),
+    val helpActionId: String? = null
 )
+
+internal fun List<ContextMenuEntry>.visibleMenuEntries(): List<ContextMenuEntry> = buildList {
+    for (entry in this@visibleMenuEntries) {
+        when (entry) {
+            is ContextMenuEntry.Action -> if (entry.visible) add(entry)
+            is ContextMenuEntry.Submenu -> if (entry.visible) add(entry)
+            is ContextMenuEntry.Divider -> if (isNotEmpty() && last() !is ContextMenuEntry.Divider) add(entry)
+        }
+    }
+    if (lastOrNull() is ContextMenuEntry.Divider) removeAt(lastIndex)
+}
 
 @Immutable
 data class ContextMenuActionEvent(
@@ -142,6 +158,9 @@ object ContextMenuActionIds {
     const val TOVAR_AKCIYA = "tovar_akciya"
     const val TOVAR_NOTES = "tovar_notes"
     const val TOVAR_CLEAR_DATA = "tovar_clear_data"
+    const val TOVAR_VIEW_PHOTO = "tovar_view_photo"
+    const val TOVAR_TAKE_PHOTO = "tovar_take_photo"
+    const val TOVAR_PHOTO_OUTDATED = "tovar_photo_outdated"
 
     const val ADDITIONAL_CONTENT_DELETE_EXTRA = "additional_content_delete_extra"
     const val ADDITIONAL_CONTENT_ADD_PPA = "additional_content_add_ppa"
@@ -150,6 +169,10 @@ object ContextMenuActionIds {
 
     const val SHOWCASE_VIEW_PHOTO = "showcase_view_photo"
     const val SHOWCASE_NOT_ACTUAL = "showcase_not_actual"
+    const val SHOWCASE_PHOTO_OUTDATED = "showcase_photo_outdated"
+    const val PLANOGRAM_NOT_ACTUAL = "planogram_not_actual"
+    const val PLANOGRAM_PHOTO_OUTDATED = "planogram_photo_outdated"
+    const val SAMPLE_PHOTO_OUTDATED = "sample_photo_outdated"
 }
 
 @Immutable

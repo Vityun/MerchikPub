@@ -245,6 +245,7 @@ fun MainUI(modifier: Modifier, viewModel: MainViewModel, context: Context) {
     val transfer = (viewModel as? TovarDBViewModel)?.productTransfer()
     CompositionLocalProvider(
         LocalReportPhotos provides (viewModel is StackPhotoDBViewModel),
+        LocalCatalogImageMenuOwner provides viewModel,
         LocalProductTransfer provides transfer,
         LocalProductCodePhotoTitle provides photoTitle,
         LocalProductCodePhotoCounts provides photoCounts,
@@ -3111,7 +3112,7 @@ fun ItemUI(
                                                 contentDescription = null,
                                                 modifier = Modifier
                                                     .fillMaxSize()
-                                                    .clickable {
+                                                    .catalogImageClick(item, index) {
                                                         onMultipleClickItemImage(
                                                             item,
                                                             index
@@ -3249,7 +3250,7 @@ fun ItemUI(
                                         modifier = Modifier
                                             .padding(2.dp)
                                             .size(100.dp)
-                                            .clickable { onClickItemImage(item) },
+                                            .catalogImageClick(item, 0) { onClickItemImage(item) },
                                         contentScale = ContentScale.FillWidth,
                                         contentDescription = null
                                     )
@@ -3435,7 +3436,7 @@ private fun ImageOnlyItemContent(
                 contentDescription = null,
                 modifier = Modifier
                     .fillMaxSize()
-                    .clickable { onClickItemImage(item) },
+                    .catalogImageClick(item, 0) { onClickItemImage(item) },
                 contentScale = ContentScale.Crop
             )
 

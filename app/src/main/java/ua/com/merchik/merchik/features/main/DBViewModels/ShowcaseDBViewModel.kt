@@ -1,6 +1,5 @@
 package ua.com.merchik.merchik.features.main.DBViewModels
 
-import MessageDialogData
 import android.app.Activity
 import android.app.Application
 import android.content.Context
@@ -24,7 +23,6 @@ import ua.com.merchik.merchik.R
 import ua.com.merchik.merchik.data.Database.Room.AddressSDB
 import ua.com.merchik.merchik.data.Database.Room.CustomerSDB
 import ua.com.merchik.merchik.data.Database.Room.ShowcaseSDB
-import ua.com.merchik.merchik.data.RealmModels.LogDB
 import ua.com.merchik.merchik.data.RealmModels.OptionsDB
 import ua.com.merchik.merchik.data.RealmModels.StackPhotoDB
 import ua.com.merchik.merchik.data.RealmModels.WpDataDB
@@ -54,9 +52,7 @@ import ua.com.merchik.merchik.database.realm.tables.StackPhotoRealm
 import ua.com.merchik.merchik.database.room.RoomManager
 import ua.com.merchik.merchik.dialogs.DialogAchievement.AchievementDataHolder
 import ua.com.merchik.merchik.dialogs.DialogAchievement.FilteringDialogDataHolder
-import ua.com.merchik.merchik.dialogs.DialogData
 import ua.com.merchik.merchik.dialogs.DialogFullPhotoR
-import ua.com.merchik.merchik.dialogs.features.dialogMessage.DialogStatus
 import ua.com.merchik.merchik.features.main.Main.Filters
 import ua.com.merchik.merchik.features.main.Main.ItemFilter
 import ua.com.merchik.merchik.features.main.Main.MainViewModel
@@ -426,6 +422,15 @@ class ShowcaseDBViewModel @Inject constructor(
         showShowcaseContextMenu(listOf(itemUI), context)
     }
 
+    internal override fun catalogImageTarget(item: DataItemUI, index: Int): CatalogDeactivationRequest? {
+        if (index != 0) return null
+        val id = item.showcaseIdLongOrNull()?.takeIf { it > 0 } ?: return null
+        return CatalogDeactivationRequest(DeactivationKind.SHOWCASE, id, item.showcaseNameText().orEmpty(),
+            item.rawAs<StackPhotoDB>()?.photoServerId.orEmpty())
+    }
+
+    internal override fun catalogImageVisitId(item: DataItemUI) = getCurrentCodeDad2ForShowcaseAction()?.takeIf { it > 0 }
+
     override fun onClickItems(
         items: List<DataItemUI>,
         context: Context,
@@ -745,27 +750,7 @@ class ShowcaseDBViewModel @Inject constructor(
 
             add(ContextMenuEntry.Divider("showcase_divider_list_actions"))
 
-            add(
-                ContextMenuEntry.Submenu(
-                    id = "showcase_actions",
-                    title = "Обрати дію",
-                    leading = MenuLeading.DrawableIcon(R.drawable.ic_21),
-                    items = listOf(
-                        ContextMenuEntry.Action(
-                            id = "showcase_not_actual",
-                            actionId = ContextMenuActionIds.SHOWCASE_NOT_ACTUAL,
-                            title = "Позначити як не актуальну",
-                            leading = MenuLeading.DrawableIcon(R.drawable.ic_hide)
-                        ),
-                        ContextMenuEntry.Divider("showcase_divider_selection"),
-                        ContextMenuPresets.Close.toEntry(
-                            id = "showcase_actions_close"
-                        )
-                    ),
-                    presentation = SubmenuPresentation.OVERLAY,
-                    expandedByDefault = false
-                )
-            )
+            add(DeactivationKind.SHOWCASE.actionsMenu())
             add(ContextMenuEntry.Divider("showcase_root_divider_close"))
 
             add(
@@ -835,158 +820,12 @@ class ShowcaseDBViewModel @Inject constructor(
     }
 
     private fun showShowcaseNotActualDialog(item: DataItemUI, context: Context) {
-        cancelPending()
-        emitEvent(
-            MainEvent.ShowMessageDialog(
-                MessageDialogData(
-                    title = "Пометить как не актуальную",
-                    subTitle = "Отмеченные как неактуальные витрины не будут использоваться (отображаться) системой. Поданная заявка будет обработана на протяжении нескольких дней.",
-                    message = "Подать заявку на удаление текущей витрины из списка актуальных?",
-                    status = DialogStatus.NORMAL,
-                    positivText = "Да",
-                    cancelText = "Нет",
-                    showButton = true,
-                    isCancelable = true,
-                    onButtonOkClicked = {
-                        showShowcaseNotActualReasonDialog(item, context)
-                    }
-                )
-            )
-        )
-    }
-
-    private fun showShowcaseNotActualReasonDialog(item: DataItemUI, context: Context) {
-        val showcaseId = item.showcaseIdLongOrNull()
-        val showcaseName = item.showcaseNameText().orEmpty()
-        val dialog = DialogData(context)
-
-        dialog.setTitle("Пометить как не актуальную")
-        dialog.setText(
-            "Введите причину по которой Вы считаете витрину ${showcaseLabel(showcaseId, showcaseName)} не актуальной"
-        )
-        dialog.setOperation(DialogData.Operations.TEXT, "", null, null)
-        dialog.setOkNotClose("Сохранить") {
-            val userComment = dialog.operationResult
-                ?.trim()
-                .orEmpty()
-
-            if (userComment.length < SHOWCASE_NOT_ACTUAL_MIN_COMMENT_LENGTH) {
-                Toast.makeText(
-                    context,
-                    "Введите причину минимум ${SHOWCASE_NOT_ACTUAL_MIN_COMMENT_LENGTH} символов",
-                    Toast.LENGTH_LONG
-                ).show()
-                return@setOkNotClose
-            }
-
-            if (saveShowcaseNotActualRequest(item, userComment)) {
-                dialog.dismiss()
-                showShowcaseNotActualSuccessDialog(showcaseId)
-            } else {
-                Toast.makeText(
-                    context,
-                    "Не удалось сохранить заявку. Попробуйте еще раз.",
-                    Toast.LENGTH_LONG
-                ).show()
-            }
-        }
-        dialog.setCancel("Отмена") {
-            dialog.dismiss()
-        }
-        dialog.setClose {
-            dialog.dismiss()
-        }
-        dialog.show()
-    }
-
-    private fun saveShowcaseNotActualRequest(item: DataItemUI, userComment: String): Boolean {
-        val wp = getCurrentWpDataForShowcaseAction()
-        val showcaseId = item.showcaseIdLongOrNull()
-        val showcaseName = item.showcaseNameText().orEmpty()
-        val photoServerId = item.rawAs<StackPhotoDB>()?.photoServerId.orEmpty()
-
-        if (wp == null || showcaseId == null) {
-            Globals.writeToMLOG(
-                "ERROR",
-                "ShowcaseDBViewModel/saveShowcaseNotActualRequest",
-                "Cannot create LogDB: wp=$wp, showcaseId=$showcaseId, photoServerId=$photoServerId"
-            )
-            return false
-        }
-
-        return runCatching {
-            val comments = buildString {
-                append("Витрина не актуальна.")
-                append(" Заявка на удаление витрины из списка актуальных.")
-                append(" Витрина: №").append(showcaseId)
-                if (showcaseName.isNotBlank()) {
-                    append(" ").append(showcaseName)
-                }
-                if (photoServerId.isNotBlank()) {
-                    append(". Фото витрины: ").append(photoServerId)
-                }
-                append(". Визит: ").append(wp.code_dad2)
-                append(" | Комментарий пользователя: ").append(userComment)
-            }
-
-            RealmManager.setRowToLog(
-                listOf(
-                    LogDB(
-                        RealmManager.getLastIdLogDB() + 1,
-                        System.currentTimeMillis() / 1000,
-                        comments,
-                        SHOWCASE_NOT_ACTUAL_LOG_THEME_ID,
-                        wp.client_id,
-                        wp.addr_id,
-                        showcaseId,
-                        Globals.getCurrentUserId()
-                            .takeIf { it > 0 }
-                            ?: wp.user_id,
-                        null,
-                        Globals.session,
-                        wp.dt?.toString(),
-                        wp.code_dad2.toString(),
-                        wp.theme_id.toString()
-                    )
-                )
-            )
-
-            Globals.writeToMLOG(
-                "INFO",
-                "ShowcaseDBViewModel/saveShowcaseNotActualRequest",
-                "Created LogDB theme=$SHOWCASE_NOT_ACTUAL_LOG_THEME_ID, showcaseId=$showcaseId, codeDad2=${wp.code_dad2}"
-            )
-            true
-        }.onFailure { error ->
-            Globals.writeToMLOG(
-                "ERROR",
-                "ShowcaseDBViewModel/saveShowcaseNotActualRequest",
-                "Exception: $error, showcaseId=$showcaseId, codeDad2=${wp.code_dad2}"
-            )
-        }.getOrDefault(false)
-    }
-
-    private fun showShowcaseNotActualSuccessDialog(showcaseId: Long?) {
-        cancelPending()
-        emitEvent(
-            MainEvent.ShowMessageDialog(
-                MessageDialogData(
-                    title = "Пометить как не актуальную",
-                    message = "Заявка на исключение витрины №${showcaseId ?: 0} передана ее оператору и будет им рассмотрена в течении нескольких дней.",
-                    status = DialogStatus.NORMAL,
-                    positivText = "Ок",
-                    cancelText = "Вiдмiнити"
-                )
-            )
-        )
-    }
-
-    private fun showcaseLabel(showcaseId: Long?, showcaseName: String): String {
-        return buildString {
-            append("№").append(showcaseId ?: 0)
-            if (showcaseName.isNotBlank()) {
-                append(" ").append(showcaseName)
-            }
+        CatalogDeactivationRequest(
+            DeactivationKind.SHOWCASE, item.showcaseIdLongOrNull() ?: 0,
+            item.showcaseNameText().orEmpty(), item.rawAs<StackPhotoDB>()?.photoServerId.orEmpty()
+        ).show(context, ::getCurrentWpDataForShowcaseAction) { data ->
+            cancelPending()
+            emitEvent(MainEvent.ShowMessageDialog(data))
         }
     }
 
@@ -1549,8 +1388,6 @@ class ShowcaseDBViewModel @Inject constructor(
 
     private companion object {
         const val SHOWCASE_CONTROL_OPTION_ID = 160568
-        const val SHOWCASE_NOT_ACTUAL_LOG_THEME_ID = 1403
-        const val SHOWCASE_NOT_ACTUAL_MIN_COMMENT_LENGTH = 10
         const val SHOWCASE_DOSSIER_THEME_ID = 982L
         const val SHOWCASE_OPTIONAL_WORK_DAYS = 60L
         const val SECONDS_IN_DAY = 86_400L

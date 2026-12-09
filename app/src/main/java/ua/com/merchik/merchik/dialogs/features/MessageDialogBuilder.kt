@@ -33,6 +33,7 @@ class MessageDialogBuilder(private val context: Activity) {
     private val numberInput = mutableStateOf<MessageDialogNumberInput?>(null)
 
     private var onDismissListener: (() -> Unit)? = null
+    private var onShownListener: Runnable? = null
     private var cancelable: Boolean = true
     private var showCloseButton: Boolean = true
     private var exitConfirmMessage: String =
@@ -121,6 +122,8 @@ class MessageDialogBuilder(private val context: Activity) {
         this.onDismissListener = { listener?.onDismiss() }
     }
 
+    fun setOnShownListener(listener: Runnable) = apply { onShownListener = listener }
+
     fun setOnTextLinkClick(onTextClicked: (() -> Unit)?) =
         apply { this.onTextLinkClick = onTextClicked?.let { callback -> { _ -> callback() } } }
 
@@ -200,7 +203,8 @@ class MessageDialogBuilder(private val context: Activity) {
                             dismissOnBackPress = cancelable,
                             dismissOnClickOutside = cancelable,
                             showCloseButton = showCloseButton,
-                            onTextLinkClick = onTextLinkClick
+                            onTextLinkClick = onTextLinkClick,
+                            onShown = onShownListener?.let { it::run }
                         )
                     }
                 }

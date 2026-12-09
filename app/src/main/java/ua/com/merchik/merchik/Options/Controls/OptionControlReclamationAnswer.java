@@ -25,7 +25,6 @@ import ua.com.merchik.merchik.Globals;
 import ua.com.merchik.merchik.Options.OptionControl;
 import ua.com.merchik.merchik.Options.Options;
 import ua.com.merchik.merchik.R;
-import ua.com.merchik.merchik.data.Database.Room.CustomerSDB;
 import ua.com.merchik.merchik.data.Database.Room.TasksAndReclamationsSDB;
 import ua.com.merchik.merchik.data.Database.Room.UsersSDB;
 import ua.com.merchik.merchik.data.OptionMassageType;
@@ -44,11 +43,9 @@ public class OptionControlReclamationAnswer<T> extends OptionControl {
     public int OPTION_CONTROL_RECLAMATION_ANSWER_ID = 135330;
 
     private WpDataDB wpDataDB;
-    private CustomerSDB customerSDB;
     private UsersSDB usersSDB;
 
-    private String clientId, documentDate;
-    private int userId, addressId, reclamationCount;
+    private int reclamationCount;
 
     public boolean signal = false;
 
@@ -70,13 +67,7 @@ public class OptionControlReclamationAnswer<T> extends OptionControl {
     private void getDocumentVar() {
         if (document instanceof WpDataDB) {
             wpDataDB = (WpDataDB) document;
-            documentDate = Clock.getHumanTimeYYYYMMDD(wpDataDB.getDt().getTime() / 1000);
-            clientId = wpDataDB.getClient_id();
-            addressId = wpDataDB.getAddr_id();
-            userId = wpDataDB.getUser_id();
-
-            customerSDB = SQL_DB.customerDao().getById(clientId);
-            usersSDB = SQL_DB.usersDao().getById(userId);
+            usersSDB = SQL_DB.usersDao().getById(wpDataDB.getUser_id());
         }
     }
 
@@ -84,24 +75,8 @@ public class OptionControlReclamationAnswer<T> extends OptionControl {
     private void executeOption() {
         Log.e("OptionControlTask", "here");
         try {
-            // todo использовать дату ДОКУМЕНТ-30 и ДОКУМЕНТ-1 день, а не ТЕКУЩИЙ-30 и ТЕКУЩИЙ-1
-            // todo [Док-30 -- Док-НачалоРабот]
-            long date1 = Clock.getDatePeriodLong(-30) / 1000;
-//            long date2 = Clock.getDatePeriodLong(-1) / 1000;
-            long date2 = System.currentTimeMillis() / 1000;
-            if (wpDataDB.getVisit_start_dt() > 0) {
-                date2 = wpDataDB.getVisit_start_dt();
-            }
             List<TasksAndReclamationsSDB> result = new ArrayList<>();
-//            List<TasksAndReclamationsSDB> tarList = SQL_DB.tarDao().getTARForOptionControl(0, addressId, userId, 0, date1, date2);  // 0 - рекламация
-
-            List<TasksAndReclamationsSDB> tarList;
-            // костыляки для конторки любимой
-            if (System.currentTimeMillis() > 1664928000000L) {
-                tarList = SQL_DB.tarDao().getTARForOptionControl(0, addressId, userId, 0, date1, date2);
-            } else {
-                tarList = SQL_DB.tarDao().getTARForOptionControl150822(0, addressId, clientId, userId, 0, date1, date2);
-            }
+            List<TasksAndReclamationsSDB> tarList = ReclamationAnswerScope.candidates(wpDataDB);
 
             Globals.writeToMLOG("INFO", "OptionControlTaskAnswer/executeOption/List<TasksAndReclamationsSDB>", "tarList: " + tarList);
 
@@ -110,29 +85,7 @@ public class OptionControlReclamationAnswer<T> extends OptionControl {
                 return;
             }
 
-            // Получаю список клиентов изза изменения за 11.10.22. Новая строчка ниже
-            List<String> customerIds = new ArrayList<>();
-            for (TasksAndReclamationsSDB item : tarList) {
-                customerIds.add(item.client);
-            }
-            List<CustomerSDB> customerSDBList = SQL_DB.customerDao().getByIds(customerIds);
-
-            // Убираю мусор с данных
-            for (TasksAndReclamationsSDB item : tarList) {
-                if (item.client == null || item.client.equals("0")) /*tarList.remove(item)*/
-                    continue;
-                if (item.dtRealPost > Clock.dateConvertToLong(documentDate)) /*tarList.remove(item)*/
-                    continue;
-
-                // изменения за 11.10.22
-                // Гемор изза того что я не умею джойнить разные таблички между собой. Или мне впадлу джойнить как я умею.
-                CustomerSDB currentCustomer = null;
-                if (customerSDBList.stream().filter(listItem -> listItem.id.equals(item.client)).findFirst().orElse(null) != null) {
-                    currentCustomer = customerSDBList.stream().filter(listItem -> listItem.id.equals(item.client)).findFirst().get();
-                }
-                if (currentCustomer != null && currentCustomer.reclReplyMode == 1 && !customerSDB.id.equals(currentCustomer.id)) /*tarList.remove(item)*/
-                    continue;    // То самое изменение
-                // конец изменений за 11.10.22
+            for (TasksAndReclamationsSDB item : ReclamationAnswerScope.applicable(wpDataDB, tarList)) {
 
                 ThemeDB theme = ThemeRealm.getThemeById(String.valueOf(item.themeId));
 

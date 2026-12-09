@@ -18,6 +18,8 @@ import java.util.Objects;
 import java.util.Set;
 
 import ua.com.merchik.merchik.Globals;
+import ua.com.merchik.merchik.Options.Controls.ReclamationAnswerScope;
+import ua.com.merchik.merchik.Utils.PhotoEvidencePolicy;
 import ua.com.merchik.merchik.Utils.ReportPhotos;
 import ua.com.merchik.merchik.data.Database.Room.*;
 import ua.com.merchik.merchik.data.Database.Room.Planogram.PlanogrammVizitShowcaseSDB;
@@ -57,7 +59,8 @@ final class VisitUploadRows {
             JsonObject upload = object(ReportPrepareRealm.uploadSnapshot(row));
             add(result, RP, VisitUploadBatch.string(upload, "element_id"), upload);
         }
-        for (StackPhotoDB photo : photos(wp, batch)) {
+        Map<String, String> requiredAuthors = ReclamationAnswerScope.requiredPhotoAuthors(wp);
+        for (StackPhotoDB photo : photos(wp, batch, requiredAuthors)) {
             boolean required = photo.getCode_dad2() == dad2 && VisitPhotoUploadPolicy.requiresWarehouseComment(photo);
             if (required || photo.isCommentUpload() || batch.tracks(PHOTO_COMMENT, photo.getId())) {
                 VisitUploadBatch.Row comment = new VisitUploadBatch.Row(PHOTO_COMMENT, photo.getId(), photo(photo, PHOTO_COMMENT));
@@ -93,13 +96,26 @@ final class VisitUploadRows {
                 add(result, TAR, row.id, task(row, false));
             }
         }
-        for (TARCommentsDB row : INSTANCE.where(TARCommentsDB.class).findAll()) {
-            if (tasks.contains(row.getRId()) && (row.startUpdate || batch.tracks(TAR_COMMENT, row.getID()))) {
+        batch.pendingReclamationPhotos.clear();
+        TarCommentPhotoLinks links = new TarCommentPhotoLinks();
+        for (TARCommentsDB row : INSTANCE.where(TARCommentsDB.class).findAll().createSnapshot()) {
+            boolean required = requiresPhotoReceipt(requiredAuthors, row);
+            if (required) links.restoreRequiredBinding(INSTANCE, row);
+            boolean needsBinding = batch.observeReclamationPhoto(required, row);
+            boolean updateBinding = needsBinding && PhotoEvidencePolicy.hasServerPhotoId(row.photo)
+                    && row.commentId != null && row.commentId > 0 && String.valueOf(row.commentId).equals(row.getID());
+            VisitUploadBatch.Row previous = batch.rows.get(TAR_COMMENT + ":" + row.getID());
+            boolean ordinaryTracked = previous != null && !previous.reclamationBindingOnly;
+            if ((required || tasks.contains(row.getRId())) && (row.startUpdate || ordinaryTracked || updateBinding)) {
                 VisitUploadBatch.Row pending = new VisitUploadBatch.Row(TAR_COMMENT, row.getID(), comment(row));
+                pending.reclamationBindingOnly = !row.startUpdate && !ordinaryTracked;
+                // A pre-upgrade journal may have an applied ACK but no receipt for the current binding.
+                if (updateBinding && previous != null && previous.applied) batch.rows.remove(pending.key());
                 pending.authorId = row.getWho();
                 result.add(pending);
             }
         }
+        links.dispatch();
         for (LogMPDB row : INSTANCE.where(LogMPDB.class).equalTo("codeDad2", dad2)
                 .equalTo("upload", 0L).findAll()) {
             add(result, LOCATION, row.getId(), data("gp", row.getGp()));
@@ -165,10 +181,15 @@ final class VisitUploadRows {
     }
 
     static List<StackPhotoDB> photos(WpDataDB wp) {
-        return photos(wp, null);
+        return photos(wp, null, ReclamationAnswerScope.requiredPhotoAuthors(wp));
     }
 
-    private static List<StackPhotoDB> photos(WpDataDB wp, VisitUploadBatch batch) {
+    private static boolean requiresPhotoReceipt(Map<String, String> requiredAuthors, TARCommentsDB comment) {
+        String author = requiredAuthors.get(comment.getRId());
+        return author != null && author.equals(comment.getWho()) && author.equals(String.valueOf(Globals.getCurrentUserId()));
+    }
+
+    private static List<StackPhotoDB> photos(WpDataDB wp, VisitUploadBatch batch, Map<String, String> requiredAuthors) {
         Set<String> hashes = new HashSet<>();
         Set<Integer> localIds = new HashSet<>();
         Set<String> serverIds = new HashSet<>();
@@ -190,7 +211,8 @@ final class VisitUploadRows {
             }
         }
         for (TARCommentsDB row : INSTANCE.where(TARCommentsDB.class).findAll()) {
-            if (tasks.contains(row.getRId()) && row.photo_hash != null && !row.photo_hash.isEmpty()) hashes.add(row.photo_hash);
+            if ((tasks.contains(row.getRId()) || (requiresPhotoReceipt(requiredAuthors, row) && ReclamationPhotoReceipt.pending(row)))
+                    && PhotoEvidencePolicy.isUsableHash(row.photo_hash)) hashes.add(row.photo_hash);
             if (tasks.contains(row.getRId()) && row.getPhoto() != null && !row.getPhoto().isEmpty()
                     && !"0".equals(row.getPhoto())) serverIds.add(row.getPhoto());
         }
@@ -364,6 +386,7 @@ final class VisitUploadRows {
                 JsonObject info = ack.has("info") && ack.get("info").isJsonObject() ? ack.getAsJsonObject("info") : ack;
                 String commentId = VisitUploadBatch.string(info, "comment_id");
                 if (commentId.isEmpty()) throw new IllegalStateException("Missing TAR comment id");
+                TarCommentPhotoLinks links = new TarCommentPhotoLinks();
                 INSTANCE.executeTransaction(realm -> {
                     TARCommentsDB row = realm.where(TARCommentsDB.class).equalTo("id", sent.id).findFirst();
                     if (row == null) return;
@@ -372,11 +395,17 @@ final class VisitUploadRows {
                     TARCommentsDB copy = realm.copyFromRealm(row);
                     copy.setID(commentId);
                     copy.commentId = Integer.valueOf(commentId);
+                    String expected = VisitUploadBatch.string(sent.data, "comment_id");
+                    copy.confirmedPhotoId = expected.equals(commentId) && Objects.equals(
+                            VisitUploadBatch.string(sent.data, "photo_hash"), copy.photo_hash == null ? "" : copy.photo_hash)
+                            ? ReclamationPhotoReceipt.confirmed(expected, VisitUploadBatch.string(sent.data, "photo_id")) : null;
                     copy.startUpdate = !same;
                     if (!same) copy.dtUpdate = now;
                     row.deleteFromRealm();
+                    links.commentAccepted(realm, copy);
                     realm.insertOrUpdate(copy);
                 });
+                links.dispatch();
                 break;
             case ANSWER:
                 // Receipt from an older visit journal; QuestionExchange owns the upload checkpoint.

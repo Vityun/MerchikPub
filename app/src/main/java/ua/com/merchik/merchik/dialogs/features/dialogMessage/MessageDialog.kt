@@ -1,6 +1,8 @@
 package ua.com.merchik.merchik.dialogs.features.dialogMessage
 
 import android.util.Log
+import android.view.View
+import android.view.ViewTreeObserver
 import android.widget.Toast
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
@@ -43,6 +45,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
@@ -119,7 +122,8 @@ fun MessageDialog(
     onDialogClosed: ((DialogCloseReason) -> Unit)? = null,
     showCloseButton: Boolean = true,
     checkboxLabel: String? = null,
-    compactLayout: Boolean = false
+    compactLayout: Boolean = false,
+    onShown: (() -> Unit)? = null
 ) {
     Log.e("additionalEarningsDialogData", "MessageDialog ++")
     val scrollState = rememberScrollState()
@@ -209,6 +213,23 @@ fun MessageDialog(
             usePlatformDefaultWidth = false
         )
     ) {
+        if (onShown != null) {
+            val view = LocalView.current
+            val notifyShown by rememberUpdatedState(onShown)
+            DisposableEffect(view) {
+                val listener = object : ViewTreeObserver.OnPreDrawListener {
+                    override fun onPreDraw(): Boolean {
+                        if (view.isShown && view.windowVisibility == View.VISIBLE) {
+                            view.viewTreeObserver.removeOnPreDrawListener(this)
+                            notifyShown()
+                        }
+                        return true
+                    }
+                }
+                view.viewTreeObserver.addOnPreDrawListener(listener)
+                onDispose { view.viewTreeObserver.removeOnPreDrawListener(listener) }
+            }
+        }
         Column(
             modifier = Modifier
                 .wrapContentHeight()

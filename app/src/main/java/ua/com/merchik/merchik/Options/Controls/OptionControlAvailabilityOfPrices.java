@@ -745,7 +745,7 @@ public class OptionControlAvailabilityOfPrices<T> extends OptionControl {
         editor.setClose(editor::dismiss);
         TovarDB tovar = getTovarByIdSafe(productId);
         if (tovar != null) {
-            editor.setImage(true, getPhotoFromDB(tovar));
+            editor.setProductImage(tovar, getPhotoFromDB(tovar));
             editor.setAdditionalText(setPhotoInfo(TPL, tovar, "", ""));
             editor.setAdditionalBarcodeCopy(tovar.getBarcode());
         } else {

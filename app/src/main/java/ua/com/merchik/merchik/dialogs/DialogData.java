@@ -79,6 +79,7 @@ import ua.com.merchik.merchik.data.Lessons.SiteHints.SiteObjects.SiteObjectsDB;
 import ua.com.merchik.merchik.data.PhotoDescriptionText;
 import ua.com.merchik.merchik.data.RealmModels.LogDB;
 import ua.com.merchik.merchik.data.RealmModels.ReportPrepareDB;
+import ua.com.merchik.merchik.data.RealmModels.TovarDB;
 import ua.com.merchik.merchik.data.TovarOptions;
 import ua.com.merchik.merchik.database.realm.RealmManager;
 import ua.com.merchik.merchik.database.realm.tables.ErrorRealm;
@@ -824,11 +825,12 @@ public class DialogData {
 //        }
     }
 
-    public void setImage(boolean visualise, File file) {
+    public void setProductImage(TovarDB product, File preview) {
         photo = dialog.findViewById(R.id.img);
-        if (visualise) infoLayout.setVisibility(View.VISIBLE);
-        photo.setVisibility(visualise ? View.VISIBLE : View.GONE);
-        imageFile = visualise ? file : null;
+        infoLayout.setVisibility(View.VISIBLE);
+        photo.setVisibility(View.VISIBLE);
+        imageFile = preview;
+        photo.setOnClickListener(v -> TovarPhotoDialogLauncher.show(Globals.unwrap(context), product));
         if (dialog.isShowing()) loadPreviewImage();
     }
 

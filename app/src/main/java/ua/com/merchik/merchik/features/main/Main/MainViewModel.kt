@@ -1,6 +1,7 @@
 package ua.com.merchik.merchik.features.main.Main
 
 import MessageDialogData
+import ua.com.merchik.merchik.features.main.DBViewModels.CatalogDeactivationRequest
 import android.app.Activity
 import android.app.Application
 import android.content.Context
@@ -71,6 +72,7 @@ import ua.com.merchik.merchik.dataLayer.common.ServerIssueScenario
 import ua.com.merchik.merchik.dataLayer.common.filterAndSortDataItems
 import ua.com.merchik.merchik.dataLayer.model.ClickTextAction
 import ua.com.merchik.merchik.dataLayer.model.ContextMenuActionEvent
+import ua.com.merchik.merchik.dataLayer.model.ContextMenuActionIds
 import ua.com.merchik.merchik.dataLayer.model.ContextMenuUiState
 import ua.com.merchik.merchik.dataLayer.model.DataItemUI
 import ua.com.merchik.merchik.dataLayer.model.FieldValue
@@ -89,7 +91,7 @@ import ua.com.merchik.merchik.dialogs.features.MessageDialogBuilder
 import ua.com.merchik.merchik.dialogs.features.dialogLoading.ProgressViewModel
 import ua.com.merchik.merchik.dialogs.features.dialogMessage.DialogStatus
 import ua.com.merchik.merchik.features.main.DBViewModels.WpDataDBViewModel
-import ua.com.merchik.merchik.features.main.componentsUI.TovarPhotoDialogUiState
+import ua.com.merchik.merchik.features.main.componentsUI.TovarPhotoPreview
 import ua.com.merchik.merchik.features.main.componentsUI.YouTubePlayerDialogUiState
 import ua.com.merchik.merchik.features.rno.RnoRequestCoordinator
 import ua.com.merchik.merchik.features.rno.RnoRequestResult
@@ -478,6 +480,30 @@ abstract class MainViewModel(
         emitEvent(MainEvent.HideContextMenu)
     }
 
+    internal open fun catalogImageTarget(item: DataItemUI, index: Int): CatalogDeactivationRequest? = null
+
+    internal open fun catalogImageVisitId(item: DataItemUI): Long? = null
+
+    internal fun dispatchContextMenuAction(event: ContextMenuActionEvent, context: Context) {
+        val index = event.payload.imageIndex ?: return onContextMenuAction(event)
+        val item = event.payload.firstItem
+        val target = catalogImageTarget(item, index) ?: return
+        when (event.actionId) {
+            OPEN_CATALOG_IMAGE -> target.openCatalogImage(context)
+            ContextMenuActionIds.TOVAR_VIEW_PHOTO -> item.rawAs<TovarDB>()?.let(::openTovarPhotoDialog)
+            else -> target.requestForAction(event.actionId)?.let { request ->
+                showCatalogRequest(request, item, context)
+            }
+        }
+    }
+
+    internal fun showCatalogRequest(request: CatalogDeactivationRequest, item: DataItemUI, context: Context) {
+        request.show(context, { catalogImageVisitId(item)?.let(RealmManager::getWorkPlanRowByCodeDad2Detached) }) { data ->
+            cancelPending()
+            emitEvent(MainEvent.ShowMessageDialog(data))
+        }
+    }
+
     open fun onContextMenuAction(event: ContextMenuActionEvent) {
         // default no-op
     }
@@ -709,11 +735,8 @@ abstract class MainViewModel(
     val productCodeEditorState: StateFlow<ProductCodeEditorState> =
         _productCodeEditorState.asStateFlow()
 
-    private val _tovarPhotoDialogState =
-        MutableStateFlow<TovarPhotoDialogUiState?>(null)
-
-    val tovarPhotoDialogState: StateFlow<TovarPhotoDialogUiState?> =
-        _tovarPhotoDialogState.asStateFlow()
+    private val tovarPhotoPreview = TovarPhotoPreview()
+    val tovarPhotoDialogState = tovarPhotoPreview.state
 
     private val _youtubeDialogState =
         MutableStateFlow<YouTubePlayerDialogUiState?>(null)
@@ -721,24 +744,16 @@ abstract class MainViewModel(
     val youtubeDialogState: StateFlow<YouTubePlayerDialogUiState?> =
         _youtubeDialogState.asStateFlow()
 
-    protected fun showTovarPhotoDialog(state: TovarPhotoDialogUiState) {
-        _tovarPhotoDialogState.value = state
+    protected fun openTovarPhotoDialog(tovar: TovarDB) {
+        tovarPhotoPreview.open(tovar, viewModelScope)
     }
 
     protected fun showYouTubeDialog(state: YouTubePlayerDialogUiState) {
         _youtubeDialogState.value = state
     }
 
-    protected fun updateTovarPhotoDialog(
-        transform: (TovarPhotoDialogUiState) -> TovarPhotoDialogUiState
-    ) {
-        _tovarPhotoDialogState.update { current ->
-            current?.let(transform)
-        }
-    }
-
     fun hideTovarPhotoDialog() {
-        _tovarPhotoDialogState.value = null
+        tovarPhotoPreview.dismiss()
     }
 
     fun hideYouTubeDialog() {

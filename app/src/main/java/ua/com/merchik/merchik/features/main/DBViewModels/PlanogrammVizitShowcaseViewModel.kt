@@ -25,6 +25,7 @@ import ua.com.merchik.merchik.dataLayer.NameUIRepository
 import ua.com.merchik.merchik.dataLayer.common.VizitShowcase
 import ua.com.merchik.merchik.dataLayer.common.VizitShowcaseDataHolder
 import ua.com.merchik.merchik.dataLayer.model.DataItemUI
+import ua.com.merchik.merchik.dataLayer.model.rawAs
 import ua.com.merchik.merchik.database.realm.RealmManager
 import ua.com.merchik.merchik.database.realm.tables.AddressRealm
 import ua.com.merchik.merchik.database.realm.tables.CustomerRealm
@@ -60,6 +61,12 @@ class PlanogrammVizitShowcaseViewModel @Inject constructor(
 
     override val table: KClass<out DataObjectUI>
         get() = PlanogrammVizitShowcaseSDB::class
+
+    internal override fun catalogImageTarget(item: DataItemUI, index: Int) =
+        item.rawAs<PlanogrammVizitShowcaseSDB>()?.let { CatalogDeactivationRequest.forVisitImage(it, index) }
+
+    internal override fun catalogImageVisitId(item: DataItemUI) =
+        item.rawAs<PlanogrammVizitShowcaseSDB>()?.code_dad2?.takeIf { it > 0 }
 
     override fun onClickFullImage(stackPhotoDB: StackPhotoDB, comment: String?) {
         val dialogFullPhoto = DialogFullPhotoR(context)

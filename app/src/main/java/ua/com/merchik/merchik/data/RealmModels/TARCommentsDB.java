@@ -58,6 +58,8 @@ public class TARCommentsDB extends RealmObject {
     public Long dtUpdate;
 
     public boolean startUpdate;
+    // Local receipt for reclamation/set_comment, not the currently selected attachment.
+    public String confirmedPhotoId;
 
     public String getID() {
         return id;

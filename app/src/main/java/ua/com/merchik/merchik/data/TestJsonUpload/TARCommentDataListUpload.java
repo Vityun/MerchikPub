@@ -1,5 +1,7 @@
 package ua.com.merchik.merchik.data.TestJsonUpload;
 
+import ua.com.merchik.merchik.data.RealmModels.TARCommentsDB;
+
 public class TARCommentDataListUpload {
 
 
@@ -10,6 +12,17 @@ public class TARCommentDataListUpload {
     public String photo_hash;
     public String report_id;
     public String dt;
+
+    public static TARCommentDataListUpload from(TARCommentsDB row) {
+        TARCommentDataListUpload data = new TARCommentDataListUpload();
+        data.id = row.getRId();
+        data.comment = row.getComment();
+        data.dt = row.getDt();
+        if (row.commentId != null && row.commentId > 0) data.comment_id = String.valueOf(row.commentId);
+        if (row.getPhoto() != null && !row.getPhoto().isEmpty()) data.photo_id = row.getPhoto();
+        if (row.photo_hash != null && !row.photo_hash.isEmpty()) data.photo_hash = row.photo_hash;
+        return data;
+    }
 
 //    id - код задачи или рекламации в бд сайта
 //    comment - текст комментария

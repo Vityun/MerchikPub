@@ -1318,7 +1318,7 @@ public class RecycleViewDRAdapterTovar extends RecyclerView.Adapter<RecycleViewD
                 });
                 dialog.setLesson(mContext, true, 802);
                 dialog.setVideoLesson(mContext, true, 803, null, null);
-                dialog.setImage(true, getPhotoFromDB(list));
+                dialog.setProductImage(list, getPhotoFromDB(list));
                 dialog.setAdditionalText(setPhotoInfo(reportPrepareDB, tpl, list, finalBalanceData1, finalBalanceDate1));
                 dialog.setAdditionalBarcodeCopy(list.getBarcode());
 

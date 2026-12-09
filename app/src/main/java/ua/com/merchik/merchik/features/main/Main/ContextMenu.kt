@@ -20,7 +20,9 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
@@ -34,7 +36,10 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.wrapContentHeight
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.KeyboardArrowRight
 import androidx.compose.material3.HorizontalDivider
@@ -57,14 +62,19 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.TransformOrigin
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.boundsInParent
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -86,8 +96,10 @@ import ua.com.merchik.merchik.dataLayer.model.ContextMenuPayload
 import ua.com.merchik.merchik.dataLayer.model.ContextMenuUiState
 import ua.com.merchik.merchik.dataLayer.model.MenuLeading
 import ua.com.merchik.merchik.dataLayer.model.SubmenuPresentation
+import ua.com.merchik.merchik.dataLayer.model.visibleMenuEntries
 import ua.com.merchik.merchik.dialogs.features.dialogMessage.DialogStatus
 import ua.com.merchik.merchik.dialogs.features.dialogMessage.MessageDialog
+import ua.com.merchik.merchik.features.main.componentsUI.ImageButton
 import ua.com.merchik.merchik.features.main.componentsUI.TovarPhotoDialog
 import ua.com.merchik.merchik.features.main.componentsUI.YouTubePlayerDialog
 
@@ -105,6 +117,7 @@ fun rememberContextMenuHost(
     val youtubeDialogState by viewModel.youtubeDialogState.collectAsStateWithLifecycle()
 
     val focusManager = LocalFocusManager.current
+    val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
 
     LaunchedEffect(viewModel, lifecycleOwner) {
@@ -163,7 +176,7 @@ fun rememberContextMenuHost(
             },
             onActionClick = { actionEvent, closeMenu ->
                 focusManager.clearFocus(force = true)
-                viewModel.onContextMenuAction(actionEvent)
+                viewModel.dispatchContextMenuAction(actionEvent, context)
 
                 if (closeMenu) {
                     menuState = null
@@ -260,8 +273,6 @@ private fun ContextMenuContainer(
 
 @Composable
 private fun ContextMenuHeaderView(header: ContextMenuHeaderUi) {
-    if (!header.visible) return
-
     Column(
         modifier = Modifier
             .background(
@@ -271,7 +282,7 @@ private fun ContextMenuHeaderView(header: ContextMenuHeaderUi) {
             .fillMaxWidth()
             .padding(horizontal = 12.dp, vertical = 12.dp)
     ) {
-        header.title?.let {
+        header.title?.takeIf { it.isNotBlank() }?.let {
             Text(
                 text = it,
                 fontWeight = FontWeight.SemiBold,
@@ -280,7 +291,7 @@ private fun ContextMenuHeaderView(header: ContextMenuHeaderUi) {
             )
         }
 
-        if (header.title != null && header.rows.isNotEmpty()) {
+        if (!header.title.isNullOrBlank() && header.rows.isNotEmpty()) {
             Spacer(Modifier.height(2.dp))
         }
 
@@ -508,14 +519,8 @@ private fun ContextMenuEntriesContent(
 ) {
     val expandedMap = remember(entries) { mutableStateMapOf<String, Boolean>() }
 
-    entries
-        .filter {
-            when (it) {
-                is ContextMenuEntry.Action -> it.visible
-                is ContextMenuEntry.Submenu -> it.visible
-                is ContextMenuEntry.Divider -> true
-            }
-        }
+    val visibleEntries = remember(entries) { entries.visibleMenuEntries() }
+    visibleEntries
         .forEachIndexed { index, entry ->
             when (entry) {
                 is ContextMenuEntry.Divider -> {
@@ -621,9 +626,9 @@ private fun ContextMenuEntriesContent(
             }
 
             val shouldDrawDivider =
-                index < entries.lastIndex &&
+                index < visibleEntries.lastIndex &&
                         entry !is ContextMenuEntry.Divider &&
-                        entries[index + 1] !is ContextMenuEntry.Divider
+                        visibleEntries[index + 1] !is ContextMenuEntry.Divider
 
             if (shouldDrawDivider) {
                 MenuRowDivider(nestingLevel = nestingLevel)
@@ -674,9 +679,11 @@ fun UniversalContextMenuDialog(
             }
         }
     ) {
-        Box(
-            modifier = Modifier
-                .widthIn(min = 220.dp, max = 420.dp)
+        ContextMenuFrame(
+            onClose = onDismiss,
+            onHelp = state.helpActionId?.takeIf { it.isNotBlank() }?.let { actionId ->
+                { onActionClick(ContextMenuActionEvent(actionId, state.payload), false) }
+            }
         ) {
             ContextMenuCard(
                 modifier = Modifier
@@ -686,11 +693,7 @@ fun UniversalContextMenuDialog(
                         baseCardBounds = coordinates.boundsInParent()
                     },
                 dimmed = overlayState != null,
-                header = {
-                    currentPage.header?.let {
-                        ContextMenuHeaderView(it)
-                    }
-                }
+                header = currentPage.header
             ) {
                 if (pageStack.size > 1) {
                     ContextMenuRow(
@@ -805,13 +808,45 @@ fun UniversalContextMenuDialog(
 
 
 @Composable
+private fun ContextMenuFrame(
+    onClose: () -> Unit,
+    onHelp: (() -> Unit)?,
+    content: @Composable BoxScope.() -> Unit
+) {
+    Column(Modifier.widthIn(min = 220.dp, max = 420.dp)) {
+        Row(
+            modifier = Modifier.align(Alignment.End).padding(bottom = 10.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            if (onHelp != null) {
+                val help = stringResource(R.string.menu_login_help)
+                ImageButton(
+                    modifier = Modifier.semantics { contentDescription = help },
+                    id = R.drawable.ic_question_1, shape = CircleShape,
+                    colorImage = ColorFilter.tint(Color.Gray), sizeButton = 40.dp, sizeImage = 22.dp,
+                    onClick = onHelp
+                )
+            }
+            val close = stringResource(R.string.close)
+            ImageButton(
+                modifier = Modifier.semantics { contentDescription = close },
+                id = R.drawable.ic_letter_x, shape = CircleShape,
+                colorImage = ColorFilter.tint(Color.Gray), sizeButton = 40.dp, sizeImage = 25.dp,
+                onClick = onClose
+            )
+        }
+        Box(content = content)
+    }
+}
+
+@Composable
 private fun ContextMenuCard(
     modifier: Modifier = Modifier,
-    header: (@Composable () -> Unit)? = null,
+    header: ContextMenuHeaderUi? = null,
     dimmed: Boolean = false,
     content: @Composable ColumnScope.() -> Unit
 ) {
-    Box(modifier = modifier) {
+    Box(modifier = modifier.clip(RoundedCornerShape(8.dp))) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -820,10 +855,11 @@ private fun ContextMenuCard(
                     scaleX = 1f
                     scaleY = 1f
                 }
-                .background(Color.White, RoundedCornerShape(8.dp))
+                .background(Color.White)
+                .verticalScroll(rememberScrollState())
         ) {
-            if (header != null) {
-                header()
+            if (header != null && header.hasContent) {
+                ContextMenuHeaderView(header)
                 HorizontalDivider(
                     color = colorResource(R.color.background_item_filter),
                     thickness = 1.dp

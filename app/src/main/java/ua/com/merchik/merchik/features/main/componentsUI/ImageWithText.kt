@@ -2,7 +2,6 @@ package ua.com.merchik.merchik.features.main.componentsUI
 
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -34,6 +33,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import ua.com.merchik.merchik.dataLayer.model.DataItemUI
+import ua.com.merchik.merchik.features.main.Main.catalogImageClick
 
 @Composable
 fun ImageWithText(
@@ -50,7 +50,7 @@ fun ImageWithText(
             contentDescription = null,
             modifier = Modifier
                 .fillMaxSize()
-                .clickable { onMultipleClickItemImage(item, index) },
+                .catalogImageClick(item, index) { onMultipleClickItemImage(item, index) },
             contentScale = ContentScale.Crop
         )
         // Затемнение с градиентом под текстом
