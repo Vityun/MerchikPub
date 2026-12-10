@@ -59,7 +59,13 @@ public final class StackPhotoSyncPolicy {
         current.setVpi(nowSeconds);
     }
 
-    public static boolean commentAccepted(PhotoInformationData sent, List<PhotoInfoResponseList> response) {
+    public static void editDvi(StackPhotoDB current, int dvi, long nowSeconds) {
+        current.setDvi(dvi);
+        current.setDviUpload(true);
+        current.setVpi(nowSeconds);
+    }
+
+    public static boolean photoInfoAccepted(PhotoInformationData sent, List<PhotoInfoResponseList> response) {
         if (sent == null || response == null) return false;
         boolean accepted = false;
         for (PhotoInfoResponseList item : response) {
@@ -72,13 +78,21 @@ public final class StackPhotoSyncPolicy {
     }
 
     public static boolean acknowledgeComment(StackPhotoDB current, PhotoInformationData sent) {
-        if (current == null || sent == null || !current.isCommentUpload()
-                || !String.valueOf(current.getId()).equals(sent.element_id)
-                || !hasValue(sent.id) || "0".equals(sent.id)
-                || !Objects.equals(current.getPhotoServerId(), sent.id)
+        if (!matchesPhotoId(current, sent) || !current.isCommentUpload()
                 || !Objects.equals(current.getComment(), sent.text)) return false;
         current.setCommentUpload(false);
         return true;
+    }
+
+    public static void acknowledgeDvi(StackPhotoDB current, PhotoInformationData sent) {
+        if (!matchesPhotoId(current, sent) || current.getDvi() == null) return;
+        // A late acknowledgement of the opposite state requires sending the current value again.
+        current.setDviUpload(!String.valueOf(current.getDvi()).equals(sent.state));
+    }
+
+    private static boolean matchesPhotoId(StackPhotoDB current, PhotoInformationData sent) {
+        return current != null && sent != null && String.valueOf(current.getId()).equals(sent.element_id)
+                && hasValue(sent.id) && !"0".equals(sent.id) && sent.id.equals(current.getPhotoServerId());
     }
 
     private static boolean hasValue(String value) {

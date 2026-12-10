@@ -232,7 +232,7 @@ public final class ReferenceDataExchange {
     private static <T> List<T> download(RequestContext context, Dataset<T> dataset) throws Exception {
         context.requireCurrent();
         AppDatabase db = context.db;
-        String scope = FilteredSyncPolicy.accountScope(context.userId, "all");
+        String scope = ReferenceSyncPolicy.scope(dataset.table, context.userId);
         String resource = dataset.table.resource();
         SynchronizationCursorSDB cursor = db.synchronizationCursorDao().get(resource, scope);
         SyncExchangeTrace trace = null;

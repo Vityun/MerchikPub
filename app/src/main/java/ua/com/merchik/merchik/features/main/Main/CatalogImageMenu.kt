@@ -18,6 +18,7 @@ import ua.com.merchik.merchik.dataLayer.model.ContextMenuUiState
 import ua.com.merchik.merchik.dataLayer.model.DataItemUI
 import ua.com.merchik.merchik.dataLayer.model.MenuLeading
 import ua.com.merchik.merchik.database.realm.tables.StackPhotoRealm
+import ua.com.merchik.merchik.dialogs.CatalogPhotoSource
 import ua.com.merchik.merchik.dialogs.DialogFullPhotoR
 import ua.com.merchik.merchik.features.main.DBViewModels.CatalogDeactivationRequest
 import ua.com.merchik.merchik.features.main.DBViewModels.DeactivationKind
@@ -64,7 +65,8 @@ internal fun CatalogDeactivationRequest.openCatalogImage(context: Context) {
     DialogFullPhotoR(context).apply {
         hideCamera()
         setClose { dismiss() }
-        setCatalogPhotoWithDownload(preview, photoId)
+        val source = if (kind == DeactivationKind.SAMPLE_PHOTO) CatalogPhotoSource.SAMPLE else CatalogPhotoSource.DEFAULT
+        setCatalogPhotoWithDownload(preview, photoId, source)
         show()
     }
 }

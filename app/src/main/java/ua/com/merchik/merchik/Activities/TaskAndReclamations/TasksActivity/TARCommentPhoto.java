@@ -2,7 +2,9 @@ package ua.com.merchik.merchik.Activities.TaskAndReclamations.TasksActivity;
 
 import java.io.File;
 
+import io.realm.Realm;
 import ua.com.merchik.merchik.Globals;
+import ua.com.merchik.merchik.ServerExchange.StackPhotoSyncPolicy;
 import ua.com.merchik.merchik.Utils.PhotoEvidencePolicy;
 import ua.com.merchik.merchik.Utils.PhotoPickerUtils;
 import ua.com.merchik.merchik.data.RealmModels.StackPhotoDB;
@@ -11,6 +13,28 @@ import ua.com.merchik.merchik.database.realm.RealmManager;
 
 public final class TARCommentPhoto {
     private TARCommentPhoto() {
+    }
+
+    static void attach(Realm realm, TARCommentsDB reply, StackPhotoDB selected) {
+        StackPhotoDB current = realm.where(StackPhotoDB.class).equalTo("id", selected.getId()).findFirst();
+        attach(reply, selected, current);
+    }
+
+    static void attach(TARCommentsDB reply, StackPhotoDB selected, StackPhotoDB current) {
+        if (!StackPhotoSyncPolicy.samePhoto(current, selected)
+                || (PhotoEvidencePolicy.hasServerPhotoId(selected.getPhotoServerId())
+                && !selected.getPhotoServerId().equals(current.getPhotoServerId()))) {
+            throw new IllegalStateException("Selected reply photo has changed");
+        }
+        boolean uploaded = PhotoEvidencePolicy.hasServerPhotoId(current.getPhotoServerId());
+        if (!uploaded && (!PhotoEvidencePolicy.isUsableHash(current.getPhoto_hash())
+                || "null".equalsIgnoreCase(current.getPhoto_hash().trim()))) {
+            throw new IllegalStateException("Reply photo has no server ID or usable hash");
+        }
+        reply.setPhoto(uploaded ? current.getPhotoServerId() : "0");
+        reply.photo_hash = current.getPhoto_hash();
+        // The selected type can default to internal use on the server, even for an uploaded photo.
+        StackPhotoSyncPolicy.editDvi(current, 0, System.currentTimeMillis() / 1000);
     }
 
     public static boolean hasPhoto(TARCommentsDB comment) {

@@ -2,7 +2,6 @@ package ua.com.merchik.merchik.features.main.componentsUI
 
 import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.tween
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -11,6 +10,7 @@ import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -54,6 +54,17 @@ data class TextFieldInputRoundedSuggestion(
     val subtitle: String? = null
 )
 
+internal val SearchFieldHeight = 40.dp
+internal val SearchFieldSpacing = 4.dp
+private val SearchFieldShape = RoundedCornerShape(8.dp)
+
+@Composable
+internal fun Modifier.searchFieldFrame(): Modifier = this
+    .height(SearchFieldHeight)
+    .clip(SearchFieldShape)
+    .background(Color.White)
+    .border(1.dp, colorResource(R.color.borderContextMenu), SearchFieldShape)
+
 @Composable
 fun TextFieldInputRounded(
     viewModel: MainViewModel,
@@ -80,103 +91,63 @@ fun TextFieldInputRounded(
             .fillMaxWidth()
             .animateContentSize(animationSpec = tween(220))
     ) {
-        Box(
-            contentAlignment = Alignment.CenterStart,
-            modifier = Modifier
-                .fillMaxWidth()
-                .height(40.dp)
-                .clip(RoundedCornerShape(8.dp))
-                .background(Color.White)
-                .border(
-                    BorderStroke(
-                        1.dp,
-                        colorResource(id = R.color.borderContextMenu)
-                    ), RoundedCornerShape(8.dp)
-                )
-                .onFocusChanged {
-                    val focused = it.hasFocus
-                    isFocusedSearchView = focused
-                    onFocusChangedParent(focused)
-                }
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.fillMaxWidth().searchFieldFrame()
         ) {
-            if (!isFocusedSearchView && value.isEmpty()) {
-                Text(
-                    modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .padding(start = 7.dp)
-                        .clickable(
-                            indication = null,
-                            interactionSource = remember { MutableInteractionSource() }
-                        ) {
-                            activateSearch()
-                        },
-                    text = viewModel.getTranslateString(
-                        stringResource(id = R.string.ui_text_find),
-                        6002
-                    ),
-                    fontSize = 16.sp,
-                    color = colorResource(id = R.color.hintColorDefault),
-                )
-            }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                val iconId = if (value.isNotEmpty()) {
-                    R.drawable.ic_close
-                } else {
-                    R.drawable.ic_search
+            BasicTextField(
+                value = value,
+                onValueChange = onValueChange,
+                textStyle = TextStyle.Default.copy(color = Color.Black, fontSize = 16.sp),
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus(force = true) }),
+                modifier = Modifier
+                    .weight(1f)
+                    .focusRequester(focusRequester)
+                    .onFocusChanged {
+                        isFocusedSearchView = it.isFocused
+                        onFocusChangedParent(it.isFocused)
+                    },
+                decorationBox = { innerTextField ->
+                    Box(
+                        modifier = Modifier.fillMaxSize().padding(start = 7.dp),
+                        contentAlignment = Alignment.CenterStart
+                    ) {
+                        if (!isFocusedSearchView && value.isEmpty()) {
+                            Text(
+                                text = viewModel.getTranslateString(stringResource(R.string.ui_text_find), 6002),
+                                fontSize = 16.sp,
+                                color = colorResource(R.color.hintColorDefault)
+                            )
+                        }
+                        innerTextField()
+                    }
                 }
+            )
 
-                BasicTextField(
-                    value = value,
-                    onValueChange = onValueChange,
-                    textStyle = TextStyle.Default.copy(
-                        color = Color.Black,
-                        fontSize = 16.sp
-                    ),
-                    maxLines = 1,
-                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-                    keyboardActions = KeyboardActions(
-                        onDone = {
-                            focusManager.clearFocus(force = true)
-                        }
-                    ),
-                    modifier = Modifier
-                        .focusRequester(focusRequester)
-                        .align(Alignment.CenterVertically)
-                        .padding(start = 7.dp)
-                        .weight(1f)
-                )
-
-                Image(
-                    painter = painterResource(id = iconId),
-                    contentDescription = "",
-                    colorFilter = ColorFilter.tint(Color.Black),
-                    modifier = Modifier
-                        .padding(end = 7.dp, start = 7.dp)
-                        .size(30.dp)
-                        .clickable(
-                            indication = null,
-                            interactionSource = remember { MutableInteractionSource() }
-                        ) {
-                            if (value.isNotEmpty()) {
-                                onValueChange("")
-                                activateSearch()
-                            } else {
-                                activateSearch()
-                            }
-                        }
-                )
-            }
+            Image(
+                painter = painterResource(if (value.isEmpty()) R.drawable.ic_search else R.drawable.ic_close),
+                contentDescription = "",
+                colorFilter = ColorFilter.tint(Color.Black),
+                modifier = Modifier
+                    .padding(horizontal = 7.dp)
+                    .size(30.dp)
+                    .clickable(
+                        indication = null,
+                        interactionSource = remember { MutableInteractionSource() }
+                    ) {
+                        if (value.isNotEmpty()) onValueChange("")
+                        activateSearch()
+                    }
+            )
         }
 
         if (suggestions.isNotEmpty()) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(top = 4.dp)
+                    .padding(top = SearchFieldSpacing)
                     .shadow(6.dp, RoundedCornerShape(8.dp))
                     .clip(RoundedCornerShape(8.dp))
                     .background(Color.White)

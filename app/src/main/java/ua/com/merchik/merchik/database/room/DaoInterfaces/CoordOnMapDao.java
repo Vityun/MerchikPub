@@ -21,11 +21,13 @@ public interface CoordOnMapDao {
     CoordOnMapSDB getById(long id);
 
     class AddressOperator {
-        public Long coordId;
+        public Long geoCode;
         public Long operatorId;
     }
 
-    @Query("SELECT a.coord_id AS coordId, c.operator_id AS operatorId FROM address a " +
-            "LEFT JOIN coord_on_map c ON c.ID = a.coord_id AND a.coord_id > 0 WHERE a.id = :addrId")
+    String SELECT_ADDRESS_OPERATOR = "SELECT a.geo_code AS geoCode, c.operator_id AS operatorId FROM address a "
+            + "LEFT JOIN coord_on_map c ON c.ID = a.geo_code AND a.geo_code > 0 WHERE a.id = :addrId";
+
+    @Query(SELECT_ADDRESS_OPERATOR)
     AddressOperator getAddressOperator(int addrId);
 }

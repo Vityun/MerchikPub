@@ -18,11 +18,9 @@ import androidx.compose.animation.animateContentSize
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
-import androidx.compose.animation.expandHorizontally
 import androidx.compose.animation.expandVertically
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
-import androidx.compose.animation.shrinkHorizontally
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.Image
@@ -33,7 +31,6 @@ import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.aspectRatio
@@ -70,6 +67,7 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.Stable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
@@ -123,6 +121,7 @@ import com.google.gson.JsonElement
 import com.google.gson.JsonObject
 import kotlinx.coroutines.Dispatchers
 import ua.com.merchik.merchik.dialogs.CatalogPhotoLoader
+import ua.com.merchik.merchik.dialogs.CatalogPhotoSource
 import androidx.compose.ui.layout.boundsInWindow
 import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -159,6 +158,7 @@ import ua.com.merchik.merchik.dataLayer.DataObjectUI
 import ua.com.merchik.merchik.dataLayer.ModeUI
 import ua.com.merchik.merchik.dataLayer.SelectedMode
 import ua.com.merchik.merchik.dataLayer.common.ServerIssueScenario
+import ua.com.merchik.merchik.dataLayer.common.awaitImeDismissal
 import ua.com.merchik.merchik.dataLayer.common.rememberImeVisible
 import ua.com.merchik.merchik.dataLayer.getCommentsForImageKeys
 import ua.com.merchik.merchik.dataLayer.model.ClickTextAction
@@ -204,6 +204,7 @@ import ua.com.merchik.merchik.features.main.componentsUI.QuestionAnswerDialog
 import ua.com.merchik.merchik.features.main.componentsUI.QuestionAnswerDialogUiState
 import ua.com.merchik.merchik.features.main.componentsUI.ROUND_CHECKBOX_SIZE
 import ua.com.merchik.merchik.features.main.componentsUI.RoundCheckbox
+import ua.com.merchik.merchik.features.main.componentsUI.SearchFieldSpacing
 import ua.com.merchik.merchik.features.main.componentsUI.TextFieldInputRounded
 import ua.com.merchik.merchik.features.main.componentsUI.TextInStrokeCircle
 import ua.com.merchik.merchik.features.main.componentsUI.Tooltip
@@ -448,14 +449,27 @@ private fun MainUIContent(modifier: Modifier, viewModel: MainViewModel, context:
     )
 
     var searchFocused by remember { mutableStateOf(false) }
-
     val keyboardController = LocalSoftwareKeyboardController.current
+    val imeVisible = rememberImeVisible()
 
-    val imeVisible by rememberImeVisible()
+    LaunchedEffect(searchFocused, focusManager) {
+        if (searchFocused) {
+            snapshotFlow { imeVisible.value }.awaitImeDismissal()
+            if (searchFocused) focusManager.clearFocus(force = true)
+        }
+    }
+    BackHandler(enabled = searchFocused) {
+        keyboardController?.hide()
+        focusManager.clearFocus(force = true)
+    }
 
 //        ## проверим, как будет работать без него
     val dataItemsUI_ by viewModel.dataItems.collectAsState()
     val groupsUI by viewModel.groups.collectAsState()
+    val searchText = uiState.filters?.searchText.orEmpty()
+    val isProductList = viewModel is TovarDBViewModel
+    val emptyProductSearch = isProductList && viewModel.searchHasNoMatches.collectAsState().value
+    val toolbarMode = searchToolbarMode(searchFocused, searchText, emptyProductSearch)
 
     var flying by remember { mutableStateOf<Flying<DataItemUI>?>(null) }
     // === 2) Новый режим: призрак для перетаскивания + сжатие при отпускании ===
@@ -503,19 +517,6 @@ private fun MainUIContent(modifier: Modifier, viewModel: MainViewModel, context:
     val headerCount = if (viewModel is TarCommentsViewModel) 1 else 0
     // хотим зазор сверху после скролла
     val topOffsetPx = -with(LocalDensity.current) { 38.dp.roundToPx() }
-
-    // На кнопку Back тоже корректно сворачиваем
-    BackHandler(enabled = searchFocused) {
-        keyboardController?.hide()
-        focusManager.clearFocus(force = true)
-    }
-
-    // как только клавиатура скрылась — снимаем фокус → панель схлопнется
-//    LaunchedEffect(imeVisible) {
-//        if (!imeVisible && searchFocused) {
-//            focusManager.clearFocus(force = true)
-//        }
-//    }
 
     viewModel.launcher = launcher
 
@@ -1109,7 +1110,7 @@ private fun MainUIContent(modifier: Modifier, viewModel: MainViewModel, context:
                     )
                     HorizontalDivider()
                 } else if ((viewModel.typeWindow ?: "").equals("container", true)) {
-                    Spacer(modifier = Modifier.padding(4.dp))
+                    Spacer(modifier = Modifier.height(SearchFieldSpacing))
                 }
 
                 // TODO убрать пересчет из MainUI
@@ -1158,7 +1159,7 @@ private fun MainUIContent(modifier: Modifier, viewModel: MainViewModel, context:
                 uiState.title?.let {
                     Text(
                         text = it, fontSize = (16 + offsetSizeFont).sp, modifier = Modifier
-                            .padding(start = 10.dp, bottom = 7.dp, end = 10.dp, top = 10.dp)
+                            .padding(start = 10.dp, top = 10.dp, end = 10.dp, bottom = SearchFieldSpacing)
                             .align(Alignment.CenterHorizontally),
                         fontWeight = FontWeight.Bold
                     )
@@ -1194,7 +1195,7 @@ private fun MainUIContent(modifier: Modifier, viewModel: MainViewModel, context:
                             ) Color.DarkGray else Color.Black,
                             textDecoration = if (maxLinesSubTitle == 1) TextDecoration.Underline else null,
                             modifier = Modifier
-                                .padding(start = 10.dp, bottom = 7.dp, end = 10.dp)
+                                .padding(start = 10.dp, end = 10.dp, bottom = SearchFieldSpacing)
                                 .clickable {
                                     maxLinesSubTitle = if (maxLinesSubTitle == 1) 99 else 1
                                 }
@@ -1204,9 +1205,10 @@ private fun MainUIContent(modifier: Modifier, viewModel: MainViewModel, context:
 
 
                 Row(
+                    verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(start = 10.dp, bottom = 10.dp, end = 10.dp)
+                        .padding(start = 10.dp, end = 10.dp, bottom = SearchFieldSpacing)
                         // плавная перестройка строки при появлении/исчезновении кнопок
                         .animateContentSize(animationSpec = tween(durationMillis = 220))
                 ) {
@@ -1214,7 +1216,7 @@ private fun MainUIContent(modifier: Modifier, viewModel: MainViewModel, context:
                     // Поле ввода — всегда стоит первым, а при фокусе перекрывает остальных
                     TextFieldInputRounded(
                         viewModel = viewModel,
-                        value = uiState.filters?.searchText ?: "",
+                        value = searchText,
                         onValueChange = {
                             val current = uiState.filters
                             if (current != null)
@@ -1228,138 +1230,75 @@ private fun MainUIContent(modifier: Modifier, viewModel: MainViewModel, context:
                         },
                         modifier = Modifier
                             .weight(1f)
-                            .height(40.dp)
                             // при фокусе поле поднимаем над соседями
                             .zIndex(if (searchFocused) 2f else 0f),
                         onFocusChangedParent = { focused -> searchFocused = focused }
                     )
 
-                    // Все кнопки показываем только когда поле НЕ в фокусе
-                    AnimatedVisibility(
-                        visible = !searchFocused,
-                        enter = expandHorizontally(expandFrom = Alignment.End) + fadeIn(),
-                        exit = shrinkHorizontally(shrinkTowards = Alignment.End) + fadeOut()
-                    ) {
-                        Row {
-
-                            if (isImageDisplayModeToolbarContext) {
-                                ImageButton(
-                                    sizeButton = 40.dp, sizeImage = 24.dp,
-                                    modifier = Modifier.padding(start = 7.dp),
-                                    onClick = {
-//                                    ##
-                                        showAdditionalContent = true
-                                    },
-                                    shape = RoundedCornerShape(4.dp),
-                                    id = R.drawable.ic_plus
-                                )
-
-                                if (showImageDisplayModeButton) {
-                                    ImageDisplayModeToolbarButton(
-                                        imageDisplayMode = uiState.imageDisplayMode,
-                                        modifier = Modifier.padding(start = 7.dp),
-                                        onClick = {
-                                            viewModel.updateImageDisplayMode(
-                                                uiState.imageDisplayMode.next()
-                                            )
-                                        }
+                    SearchToolbarActions(
+                        mode = toolbarMode,
+                        isProductList = isProductList,
+                        hasAddButton = viewModel.contextUI != ContextUI.WORK_REQUEST_FROM_CHAT,
+                        onAdd = {
+                            if (toolbarMode == SearchToolbarMode.SEARCH_WITH_ADD) {
+                                focusManager.clearFocus(force = true)
+                                keyboardController?.hide()
+                            }
+                            showAdditionalContent = true
+                        },
+                        beforeAdd = {
+                            if (!isImageDisplayModeToolbarContext) {
+                                if (viewModel.contextUI != ContextUI.WORK_REQUEST_FROM_CHAT &&
+                                    viewModel.contextUI != ContextUI.CHATS_IN_CONTAINER &&
+                                    viewModel !is TarHomeViewModel && viewModel !is TarCommentsViewModel
+                                ) {
+                                    SearchToolbarIconButton(
+                                        id = R.drawable.ic_maps,
+                                        modifier = Modifier.captureBoundsInWindow { mapsBtnRect = it },
+                                        iconModifier = Modifier.pulseOn(mapsPulse),
+                                        onClick = { showMapsDialog = true }
                                     )
                                 }
-
-                                ImageButton(
-                                    id = if (isActiveSorted) R.drawable.ic_sort_down_checked else R.drawable.ic_sort_down,
-                                    sizeButton = 40.dp, sizeImage = 24.dp,
-                                    modifier = Modifier
-                                        .padding(start = 7.dp)
-                                        .pulseOn(sortingPulse)
-                                        .captureBoundsInWindow { sortingBtnRect = it },
-                                    onClick = { showSortingDialog = true },
-                                    shape = RoundedCornerShape(4.dp)
-                                )
-
-                                ImageButton(
-                                    id = if (isActiveFiltered) R.drawable.ic_filterbold else R.drawable.ic_filter,
-                                    sizeButton = 40.dp, sizeImage = 24.dp,
-                                    modifier = Modifier
-                                        .padding(start = 7.dp)
-                                        .pulseOn(filterPulse)
-                                        .captureBoundsInWindow { filterBtnRect = it },
-                                    onClick = { showFilteringDialog = true },
-                                    shape = RoundedCornerShape(4.dp)
-                                )
-                            } else {
-                                if (viewModel.contextUI != ContextUI.WORK_REQUEST_FROM_CHAT &&
-                                    viewModel.contextUI != ContextUI.CHATS_IN_CONTAINER && viewModel !is TarHomeViewModel &&
-                                    viewModel !is TarCommentsViewModel) ImageButton(
-                                    id = R.drawable.ic_maps,
-                                    shape = RoundedCornerShape(4.dp),
-                                    sizeButton = 40.dp,
-                                    sizeImage = 24.dp,
-                                    modifier = Modifier
-                                        .padding(start = 7.dp)
-                                        .pulseOn(mapsPulse)
-                                        .captureBoundsInWindow { mapsBtnRect = it },
-                                    onClick = {
-                                        showMapsDialog = true
-//                                        Toast.makeText(context, "Карта в разработке", Toast.LENGTH_SHORT).show()
-                                    }
-                                )
-
-                                if ((viewModel.typeWindow ?: "").equals("container", true)) {
-                                    ImageButton(
+                                if (viewModel.typeWindow.equals("container", ignoreCase = true)) {
+                                    SearchToolbarIconButton(
                                         id = R.drawable.ic_settings_empt,
-                                        shape = RoundedCornerShape(4.dp),
-                                        sizeButton = 40.dp, sizeImage = 24.dp,
-                                        modifier = Modifier
-                                            .padding(start = 7.dp)
-                                            .pulseOn(settingPulse)
-                                            .captureBoundsInWindow { settingsBtnRect = it },
+                                        modifier = Modifier.captureBoundsInWindow { settingsBtnRect = it },
+                                        iconModifier = Modifier.pulseOn(settingPulse),
                                         onClick = { showSettingsDialog = true }
                                     )
-
-                                    ImageButton(
+                                    SearchToolbarIconButton(
                                         id = R.drawable.ic_refresh,
-                                        shape = RoundedCornerShape(4.dp),
-                                        sizeButton = 40.dp, sizeImage = 24.dp,
-                                        modifier = Modifier.padding(start = 7.dp),
                                         onClick = { viewModel.updateContent() }
                                     )
                                 }
-
-                                if (viewModel.contextUI != ContextUI.WORK_REQUEST_FROM_CHAT) ImageButton(
-                                    id = R.drawable.ic_plus,
-                                    sizeButton = 40.dp, sizeImage = 24.dp,
-                                    modifier = Modifier.padding(start = 7.dp),
-                                    onClick = {
-//                                    ##
-                                        showAdditionalContent = true
-                                    },
-                                    shape = RoundedCornerShape(4.dp)
-                                )
-
-                                ImageButton(
-                                    id = if (isActiveSorted) R.drawable.ic_sort_down_checked else R.drawable.ic_sort_down,
-                                    sizeButton = 40.dp, sizeImage = 24.dp,
-                                    modifier = Modifier
-                                        .padding(start = 7.dp)
-                                        .pulseOn(sortingPulse)
-                                        .captureBoundsInWindow { sortingBtnRect = it },
-                                    onClick = { showSortingDialog = true },
-                                    shape = RoundedCornerShape(4.dp)
-                                )
-
-                                ImageButton(
-                                    id = if (isActiveFiltered) R.drawable.ic_filterbold else R.drawable.ic_filter,
-                                    sizeButton = 40.dp, sizeImage = 24.dp,
-                                    modifier = Modifier
-                                        .padding(start = 7.dp)
-                                        .pulseOn(filterPulse)
-                                        .captureBoundsInWindow { filterBtnRect = it },
-                                    onClick = { showFilteringDialog = true },
-                                    shape = RoundedCornerShape(4.dp)
+                            }
+                        }
+                    ) {
+                        if (showImageDisplayModeButton) {
+                            SearchToolbarButton(
+                                onClick = { viewModel.updateImageDisplayMode(uiState.imageDisplayMode.next()) }
+                            ) {
+                                ImageDisplayModeIcon(
+                                    mode = uiState.imageDisplayMode,
+                                    iconSize = 30.dp,
+                                    showFrame = false,
+                                    strokeColor = Color.Black,
+                                    lineColor = Color.Black
                                 )
                             }
                         }
+                        SearchToolbarIconButton(
+                            id = if (isActiveSorted) R.drawable.ic_sort_down_checked else R.drawable.ic_sort_down,
+                            modifier = Modifier.captureBoundsInWindow { sortingBtnRect = it },
+                            iconModifier = Modifier.pulseOn(sortingPulse),
+                            onClick = { showSortingDialog = true }
+                        )
+                        SearchToolbarIconButton(
+                            id = if (isActiveFiltered) R.drawable.ic_filterbold else R.drawable.ic_filter,
+                            modifier = Modifier.captureBoundsInWindow { filterBtnRect = it },
+                            iconModifier = Modifier.pulseOn(filterPulse),
+                            onClick = { showFilteringDialog = true }
+                        )
                     }
                 }
 
@@ -1400,7 +1339,6 @@ private fun MainUIContent(modifier: Modifier, viewModel: MainViewModel, context:
                             ChatItemsUI(
                                 viewModel = viewModel,
                                 dataItems = dataItemsUI,
-                                groups = if (isActiveGrouped) groups else emptyList(),
                                 listState = listState
                             )
                         } else LazyColumn(
@@ -3001,6 +2939,7 @@ fun ItemUI(
     val rawObj = item.rawObj.firstOrNull()
     val reportPhotos = LocalReportPhotos.current
     val photoId = CatalogPhotoLoader.id(rawObj, reportPhotos)
+    val photoSource = if (rawObj is SamplePhotoSDB) CatalogPhotoSource.SAMPLE else CatalogPhotoSource.DEFAULT
     var inViewport by remember(photoId) { mutableStateOf(false) }
     val trackPhoto = if (photoId == null) Modifier else Modifier.onGloballyPositioned {
         inViewport = !it.boundsInWindow().isEmpty
@@ -3194,7 +3133,7 @@ fun ItemUI(
                     onLongClickProductCode = onLongClickProductCode
                 )
             } else if (appliedImageDisplayMode != ImageDisplayMode.DEFAULT) {
-                val (path, fetching) = catalogThumbnail(photoId, photoPath, visiblePhoto)
+                val (path, fetching) = catalogThumbnail(photoId, photoPath, visiblePhoto, photoSource)
                 ImageOnlyItemContent(
                     item = item,
                     path = path,
@@ -3227,7 +3166,7 @@ fun ItemUI(
                                     .clipToBounds(),
                                 contentAlignment = Alignment.Center
                             ) {
-                                val (catalogPath, fetching) = catalogThumbnail(photoId, photoPath, visiblePhoto)
+                                val (catalogPath, fetching) = catalogThumbnail(photoId, photoPath, visiblePhoto, photoSource)
                                 val images = mutableListOf<Painter>()
                                 val paths = if (catalogPath != null) listOf(catalogPath) else item.images
                                 if (paths.isNullOrEmpty()) {
@@ -3369,9 +3308,9 @@ fun ItemUI(
 }
 
 @Composable
-private fun catalogThumbnail(id: String?, path: String?, visible: Boolean): Pair<String?, Boolean> {
+private fun catalogThumbnail(id: String?, path: String?, visible: Boolean, source: CatalogPhotoSource): Pair<String?, Boolean> {
     if (id == null) return null to false
-    return androidx.compose.runtime.key(id, path) {
+    return androidx.compose.runtime.key(id, path, source) {
         var preview by remember { mutableStateOf(path?.takeIf(CatalogPhotoLoader::usable)) }
         var fetching by remember { mutableStateOf(false) }
         LaunchedEffect(visible) {
@@ -3379,7 +3318,7 @@ private fun catalogThumbnail(id: String?, path: String?, visible: Boolean): Pair
                 try {
                     delay(150) // Ignore rows that merely pass through during a fling.
                     fetching = true
-                    preview = CatalogPhotoLoader.load(id, false).photo_num
+                    preview = CatalogPhotoLoader.load(id, false, source).photo_num
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     throw e
                 } catch (e: Exception) {
@@ -3675,34 +3614,6 @@ private fun DataItemUI.primaryImageOverlayText(keys: List<String>): String? {
                 ?.value
                 ?.takeIf { value -> value.isValidImageOverlayText() }
         }
-}
-
-@Composable
-private fun ImageDisplayModeToolbarButton(
-    imageDisplayMode: ImageDisplayMode,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit
-) {
-    val shape = RoundedCornerShape(4.dp)
-
-    Button(
-        onClick = onClick,
-        shape = shape,
-        colors = ButtonDefaults.buttonColors(containerColor = Color.White),
-        contentPadding = PaddingValues(0.dp),
-        modifier = modifier
-            .size(40.dp)
-            .shadow(4.dp, shape = shape)
-            .clip(shape)
-    ) {
-        ImageDisplayModeIcon(
-            mode = imageDisplayMode,
-            iconSize = 30.dp,
-            showFrame = false,
-            strokeColor = Color.Black,
-            lineColor = Color.Black
-        )
-    }
 }
 
 private fun ContextUI.isImageDisplayModeToolbarContext(): Boolean = when (this) {

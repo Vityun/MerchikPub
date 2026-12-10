@@ -38,6 +38,11 @@ public final class ReferenceSyncPolicy {
 
     private ReferenceSyncPolicy() { }
 
+    public static String scope(Table table, int userId) {
+        // Reload existing addresses once; publishing geo_code need not change their timestamps.
+        return FilteredSyncPolicy.accountScope(userId, table == Table.VISIT_ADDRESSES ? "all:geo_code" : "all");
+    }
+
     public static JsonObject request(Table table, long fromSeconds) {
         JsonObject request = new JsonObject();
         request.addProperty("mod", table.mod);

@@ -55,6 +55,6 @@ object SamplePhotoPreview {
         dialog.setClose { dialog.dismiss() }
         dialog.show()
 
-        dialog.setCatalogPhotoWithDownload(photo, photoId)
+        dialog.setCatalogPhotoWithDownload(photo, photoId, CatalogPhotoSource.SAMPLE)
     }
 }

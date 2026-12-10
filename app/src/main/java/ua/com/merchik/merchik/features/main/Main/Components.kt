@@ -8,6 +8,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.AnimationVector1D
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
@@ -756,24 +757,24 @@ class PulseController {
 fun rememberPulseController() = remember { PulseController() }
 
 @Composable
-fun Modifier.pulseOn(controller: PulseController): Modifier {
+fun Modifier.pulseOn(controller: PulseController, pulseCount: Int = 2): Modifier {
     val scale = remember { Animatable(1f) }
-    val scope = rememberCoroutineScope()
 
-    LaunchedEffect(controller.trigger) {
-        // короткий “пульс”
-        if (controller.trigger != 0) {
-            scale.snapTo(1f)
-            scale.animateTo(0.85f, tween(110))
-            scale.animateTo(1f, tween(160))
-            scale.animateTo(0.85f, tween(110))
-            scale.animateTo(1f, tween(160))
-        }
+    LaunchedEffect(controller.trigger, pulseCount) {
+        if (controller.trigger != 0) scale.animatePulseBurst(pulseCount)
     }
 
     return this.graphicsLayer {
         scaleX = scale.value
         scaleY = scale.value
+    }
+}
+
+internal suspend fun Animatable<Float, AnimationVector1D>.animatePulseBurst(pulseCount: Int) {
+    snapTo(1f)
+    repeat(pulseCount) {
+        animateTo(0.85f, tween(110))
+        animateTo(1f, tween(160))
     }
 }
 

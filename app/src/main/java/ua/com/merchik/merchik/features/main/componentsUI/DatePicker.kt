@@ -34,7 +34,6 @@ fun DatePicker(
     var showDateDialog by remember { mutableStateOf(false) }
 
     Column(
-        modifier = Modifier.padding(bottom = 16.dp),
         verticalArrangement = Arrangement.Center
     ) {
         Text(text = "$title:")

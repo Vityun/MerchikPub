@@ -698,33 +698,14 @@ public class Exchange {
 
                         try {
                             getPhotoFromSite(); // Получаем ВСЕ фотки за сегодняшний день с сайта. Какие именно и сколько фото - зависит от пользователя.
-                            sendPhotoInformation(getPhotoInfoToUpload(UploadPhotoInfo.DVI), new ExchangeInterface.ExchangeResponseInterface() {
+                            int dviUser = Globals.getCurrentUserId();
+                            PhotoInformation dviRequest = getPhotoInfoToUpload(UploadPhotoInfo.DVI);
+                            sendPhotoInformation(dviRequest, new ExchangeInterface.ExchangeResponseInterface() {
                                 @Override
                                 public <T> void onSuccess(List<T> data) {
                                     try {
-                                        List<PhotoInfoResponseList> photo = (List<PhotoInfoResponseList>) data;
-                                        if (photo.size() > 0) {
-                                            Integer[] ids = new Integer[photo.size()];
-                                            int count = 0;
-                                            for (PhotoInfoResponseList item : photo) {
-                                                ids[count++] = item.elementId;
-                                            }
-
-                                            List<StackPhotoDB> stackPhoto = RealmManager.INSTANCE.copyFromRealm(StackPhotoRealm.getById(ids));
-
-                                            for (StackPhotoDB item : stackPhoto) {
-                                                for (PhotoInfoResponseList listItem : photo) {
-                                                    if (listItem.elementId.equals(item.getId())) {
-                                                        if (listItem.state) {
-                                                            item.setDviUpload(false);
-                                                        } else {
-                                                            item.setDviUpload(false);
-                                                            item.setComment(listItem.error);
-                                                        }
-                                                        StackPhotoRealm.setAll(Collections.singletonList(item));
-                                                    }
-                                                }
-                                            }
+                                        if (Globals.getCurrentUserId() == dviUser) {
+                                            StackPhotoRealm.acknowledgeDvi(dviRequest.data, (List<PhotoInfoResponseList>) data);
                                         }
                                     } catch (Exception e) {
                                         Globals.writeToMLOG("ERROR", "sendPhotoInformation(getPhotoInfoToUpload(UploadPhotoInfo.DVI)", "Exception e: " + e);
@@ -733,7 +714,7 @@ public class Exchange {
 
                                 @Override
                                 public void onFailure(String error) {
-
+                                    Globals.writeToMLOG("ERROR", "Exchange/set_dvi", error);
                                 }
                             });    // Выгрузка изменённых ДВИ
                             sendPhotoComments();
@@ -1506,8 +1487,8 @@ public class Exchange {
                             Globals.writeToMLOG("INFO", "sendPhotoInformation.onResponse", "response: " + response);
 
                             if (response.body() != null) {
-                                if ("set_comment".equals(data.act) && !response.body().state) {
-                                    exchange.onFailure("Server rejected set_comment: " + new Gson().toJson(response.body()));
+                                if (("set_comment".equals(data.act) || "set_dvi".equals(data.act)) && !response.body().state) {
+                                    exchange.onFailure("Server rejected " + data.act + ": " + new Gson().toJson(response.body()));
                                     return;
                                 }
                                 Globals.writeToMLOG("INFO", "sendPhotoInformation.onResponse", "response.body(): " + response.body());

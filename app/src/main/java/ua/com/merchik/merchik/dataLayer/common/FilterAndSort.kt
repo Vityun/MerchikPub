@@ -19,7 +19,10 @@ data class FilterAndSortResult(
     val isActiveFiltered: Boolean,
     val isActiveSorted: Boolean,
     val isActiveGrouped: Boolean
-)
+) {
+    fun hasNoSearchMatches(query: String?): Boolean =
+        isActiveFiltered && !query.isNullOrBlank() && items.isEmpty()
+}
 
 
 fun filterAndSortDataItems(
@@ -192,9 +195,9 @@ fun filterAndSortDataItems(
     }
 
     // 3) сортируем группы по ключам
-    val sortedGroupEntries = grouped.entries.sortedWith { e1, e2 ->
-        groupKeyComparator.compare(e1.key, e2.key)
-    }
+    val groupOrder = activeSorting.firstOrNull { it.key.equals(topGrouping.key, ignoreCase = true) }?.order
+    val orderedKeys = if (groupOrder == -1) groupKeyComparator.reversed() else groupKeyComparator
+    val sortedGroupEntries = grouped.entries.sortedWith(compareBy(orderedKeys) { it.key })
 
     // 4) разворачиваем в плоский список + считаем мету по группам
     val resultItems = mutableListOf<DataItemUI>()

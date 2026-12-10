@@ -1,15 +1,36 @@
 package ua.com.merchik.merchik.dialogs
 
+import com.google.gson.Gson
+import com.google.gson.JsonObject
 import org.junit.Assert.*
 import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
+import ua.com.merchik.merchik.ServerExchange.PhotoMetadataPolicy
 import ua.com.merchik.merchik.data.Database.Room.Planogram.PlanogrammSDB
 import ua.com.merchik.merchik.data.Database.Room.SamplePhotoSDB
 import ua.com.merchik.merchik.data.RealmModels.StackPhotoDB
 
 class CatalogPhotoLoaderTest {
     @get:Rule val folder = TemporaryFolder()
+
+    @Test fun singlePhotoRequestAddsType35OnlyForSamples() {
+        val id = "51067438"
+        fun request(source: CatalogPhotoSource): JsonObject {
+            val fields = Gson().toJsonTree(source.metadataRequest(id)).asJsonObject
+            return PhotoMetadataPolicy.request(fields, 0)
+        }
+        val expected = JsonObject().apply {
+            addProperty("mod", "images_view")
+            addProperty("act", "list_image")
+            addProperty("id_list", id)
+            addProperty("nolimit", "1")
+            addProperty("dt_change_from", "0")
+        }
+        assertEquals(expected, request(CatalogPhotoSource.DEFAULT))
+        expected.addProperty("photo_type", "35")
+        assertEquals(expected, request(CatalogPhotoSource.SAMPLE))
+    }
 
     @Test fun usesServerPhotoNotTheCatalogRowId() {
         assertEquals("17", CatalogPhotoLoader.id(SamplePhotoSDB().apply { id = 81; photoId = 17 }))

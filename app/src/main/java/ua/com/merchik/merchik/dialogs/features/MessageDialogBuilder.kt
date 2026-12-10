@@ -25,6 +25,7 @@ class MessageDialogBuilder(private val context: Activity) {
     private var okButtonName: String = "OK"
     private var onConfirmAction: (() -> Unit)? = null
     private var cancelButtonName: String = "Скасувати"
+    private var confirmButtonFirst = false
     private var onCancelAction: (() -> Unit?)? = null
     private var showCheckbox: Boolean = false
     private var checkboxPrefKey: String = "not_show_again"
@@ -90,6 +91,8 @@ class MessageDialogBuilder(private val context: Activity) {
 
     fun setOnCancelAction(actionCancel: (() -> Unit?)?) =
         apply { this.onCancelAction = actionCancel }
+
+    fun setConfirmButtonFirst(first: Boolean) = apply { confirmButtonFirst = first }
 
     fun setOnCancelAction(cancelButtonName: String, action: (() -> Unit)?) =
         apply {
@@ -181,6 +184,7 @@ class MessageDialogBuilder(private val context: Activity) {
                                 }
                             },
                             okButtonName = okButtonName,
+                            confirmButtonFirst = confirmButtonFirst,
                             onConfirmAction = if (onConfirmAction == null) null else {
                                 {
                                     onConfirmAction?.invoke()

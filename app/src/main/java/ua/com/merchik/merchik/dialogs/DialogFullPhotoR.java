@@ -267,11 +267,15 @@ public class DialogFullPhotoR {
     }
 
     public void setPhotoWithDownload(StackPhotoDB preview, String serverId) {
-        setPhotoWithDownload(preview, serverId, false);
+        setPhotoWithDownload(preview, serverId, null);
     }
 
     public void setCatalogPhotoWithDownload(StackPhotoDB preview, String serverId) {
-        setPhotoWithDownload(preview, serverId, true);
+        setPhotoWithDownload(preview, serverId, CatalogPhotoSource.DEFAULT);
+    }
+
+    public void setCatalogPhotoWithDownload(StackPhotoDB preview, String serverId, CatalogPhotoSource source) {
+        setPhotoWithDownload(preview, serverId, source);
     }
 
     private void closePhotoRequest() {
@@ -280,7 +284,7 @@ public class DialogFullPhotoR {
         catalogOriginal = null;
     }
 
-    private void setPhotoWithDownload(StackPhotoDB preview, String serverId, boolean catalog) {
+    private void setPhotoWithDownload(StackPhotoDB preview, String serverId, CatalogPhotoSource source) {
         closePhotoRequest();
         View status = dialog.findViewById(R.id.photoLoadStatus);
         View progress = dialog.findViewById(R.id.photoLoadProgress);
@@ -288,16 +292,16 @@ public class DialogFullPhotoR {
         Button retry = dialog.findViewById(R.id.photoLoadRetry);
         photoLoader = new PhotoPreviewLoader<>(new PhotoPreviewLoader.Source<StackPhotoDB>() {
             @Override public boolean isReady(StackPhotoDB value) {
-                return catalog ? CatalogPhotoLoader.INSTANCE.canDisplay(value, true) : hasOriginal(value);
+                return source != null ? CatalogPhotoLoader.INSTANCE.canDisplay(value, true) : hasOriginal(value);
             }
 
             @Override public void download(StackPhotoDB value, PhotoPreviewLoader.Callback<StackPhotoDB> callback) {
-                if (catalog) {
+                if (source != null) {
                     if (serverId == null || !serverId.matches("[1-9][0-9]*")) {
                         callback.onFailure("No catalog photo ID");
                         return;
                     }
-                    catalogOriginal = CatalogPhotoLoader.INSTANCE.original(serverId, new Clicks.clickObjectAndStatus<StackPhotoDB>() {
+                    catalogOriginal = CatalogPhotoLoader.INSTANCE.original(serverId, source, new Clicks.clickObjectAndStatus<StackPhotoDB>() {
                         @Override public void onSuccess(StackPhotoDB data) { callback.onSuccess(data); }
                         @Override public void onFailure(String error) { callback.onFailure(error); }
                     });
@@ -327,7 +331,7 @@ public class DialogFullPhotoR {
         }, new PhotoPreviewLoader.Listener<StackPhotoDB>() {
             @Override public void showPhoto(StackPhotoDB value) {
                 if (localFile(value) != null) renderPhoto(value, hasOriginal(value));
-                if (!catalog) setComment(value.getComment());
+                if (source == null) setComment(value.getComment());
             }
 
             @Override public void setLoading(boolean loading) {

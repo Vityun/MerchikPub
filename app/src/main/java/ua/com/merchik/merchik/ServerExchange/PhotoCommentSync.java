@@ -138,7 +138,7 @@ public final class PhotoCommentSync {
             }
             List<PhotoInformationData> accepted = new ArrayList<>();
             for (PhotoInformationData sent : request.data) {
-                if (StackPhotoSyncPolicy.commentAccepted(sent, response)) {
+                if (StackPhotoSyncPolicy.photoInfoAccepted(sent, response)) {
                     accepted.add(sent);
                 } else {
                     Globals.writeToMLOG("ERROR", "StackPhotoSync", "commentNotAccepted: localId="

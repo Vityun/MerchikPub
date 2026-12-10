@@ -85,6 +85,7 @@ import ua.com.merchik.merchik.features.main.DBViewModels.WpDataDBViewModel
 import ua.com.merchik.merchik.features.main.componentsUI.ContextMenu
 import ua.com.merchik.merchik.features.main.componentsUI.DatePicker
 import ua.com.merchik.merchik.features.main.componentsUI.ImageButton
+import ua.com.merchik.merchik.features.main.componentsUI.SearchFieldSpacing
 import ua.com.merchik.merchik.features.main.componentsUI.TextFieldInputRounded
 import ua.com.merchik.merchik.features.main.componentsUI.Tooltip
 import java.time.LocalDate
@@ -180,21 +181,21 @@ fun FilteringDialog(
                 modifier = Modifier.padding(10.dp)
             ) {
                 Text(
-                    modifier = Modifier
-                        .padding(start = 10.dp, bottom = 7.dp, end = 10.dp),
+                    modifier = Modifier.padding(horizontal = 10.dp),
                     fontWeight = FontWeight.Bold,
-                    text = viewModel.uiState.value.filters?.title ?: "Фільтри"
+                    text = uiState.filters?.title ?: "Фільтри"
                 )
 
-                viewModel.uiState.collectAsState().value.filters?.subTitle?.let {
+                uiState.filters?.subTitle?.let {
                     Text(
                         text = it,
                         modifier = Modifier
-                            .padding(start = 10.dp, bottom = 7.dp, end = 10.dp)
+                            .padding(start = 10.dp, top = 7.dp, end = 10.dp)
                     )
                 }
 
                 uiState.filters?.rangeDataByKey?.let {
+                    Spacer(Modifier.height(7.dp))
                     if (it.enabled)
                         ItemDateFilterUI(
                             it, selectedFilterDateStart, selectedFilterDateEnd,
@@ -223,12 +224,13 @@ fun FilteringDialog(
                         viewModel.updateFilters(updated)
                         FilteringDialogDataHolder.instance().filters = updated
                     },
-                    modifier = Modifier
-                        .padding(horizontal = 10.dp)
-                        .height(40.dp)
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = SearchFieldSpacing)
                 )
-                if (viewModel.contextUI == ContextUI.WP_DATA_ADDITIONAL_IN_CONTAINER) {
-                    Spacer(modifier = Modifier.padding(4.dp))
+
+                val showDistanceSlider = viewModel.contextUI == ContextUI.WP_DATA_ADDITIONAL_IN_CONTAINER
+                val showSelectionMode =
+                    viewModel.modeUI == ModeUI.FILTER_SELECT || viewModel.modeUI == ModeUI.MULTI_SELECT
+                if (showDistanceSlider) {
                     val dossierSotrSDBList =
                         RoomManager.SQL_DB.dossierSotrDao().getData(null, 1367L, null)
                     val sotrudnikDistance = (dossierSotrSDBList.maxOfOrNull { it.examId }?.toFloat() ?: 3000f)
@@ -243,11 +245,14 @@ fun FilteringDialog(
                     }
                     Spacer(modifier = Modifier.padding(2.dp))
                 }
-                val mode = viewModel.modeUI
-                if (mode == ModeUI.FILTER_SELECT || mode == ModeUI.MULTI_SELECT) {
+                if (showSelectionMode) {
                     SelectedModeDropDown(
                         modifier = Modifier
-                            .padding(start = 10.dp, top = 10.dp, bottom = 2.dp)
+                            .padding(
+                                start = 10.dp,
+                                top = if (showDistanceSlider) 14.dp else 0.dp,
+                                bottom = 2.dp
+                            )
                             .graphicsLayer {
                                 scaleX = pulseScale.value
                                 scaleY = pulseScale.value
@@ -262,7 +267,11 @@ fun FilteringDialog(
                 uiState.filters?.items?.let {
                     LazyColumnScrollbar(
                         modifier = Modifier
-                            .padding(start = 10.dp, top = 10.dp, bottom = 7.dp)
+                            .padding(
+                                start = 10.dp,
+                                top = if (showDistanceSlider || showSelectionMode) 10.dp else 0.dp,
+                                bottom = 7.dp
+                            )
                             .weight(1f),
                         state = listState,
                         settings = ScrollbarSettings(
@@ -737,8 +746,6 @@ fun SelectedModeDropDown(
     }
 
     Column(modifier = modifier) {
-        Spacer(modifier = Modifier.height(4.dp))
-
         Text (
             text = "Отбор",
 //            color = Color.DarkGray

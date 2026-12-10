@@ -38,7 +38,6 @@ import ua.com.merchik.merchik.FabYoutube;
 import ua.com.merchik.merchik.Globals;
 import ua.com.merchik.merchik.MakePhoto.MakePhoto;
 import ua.com.merchik.merchik.R;
-import ua.com.merchik.merchik.Utils.PhotoEvidencePolicy;
 import ua.com.merchik.merchik.ViewHolders.Clicks;
 import ua.com.merchik.merchik.data.Database.Room.TasksAndReclamationsSDB;
 import ua.com.merchik.merchik.data.RealmModels.StackPhotoDB;
@@ -149,16 +148,17 @@ public class Tab3Fragment extends Fragment {
         }
 
         photoId = id;
-        TARCommentsDB tarCommentsDB = RealmManager.INSTANCE.copyFromRealm(storedComment);
-        tarCommentsDB.photo = PhotoEvidencePolicy.hasServerPhotoId(photoDB.getPhotoServerId())
-                ? photoDB.getPhotoServerId() : "0";
-        tarCommentsDB.photo_hash = photoDB.getPhoto_hash();
-        tarCommentsDB.dtUpdate = System.currentTimeMillis()/1000;
-        tarCommentsDB.startUpdate = true;
-
-        Globals.writeToMLOG("INFO", "setPhotoTARComment/ОбновилФотоУКомментария", "tarCommentsDB: " + new Gson().toJson(tarCommentsDB));
-
-        TARCommentsRealm.saveOrUpdate(Collections.singletonList(tarCommentsDB));
+        try {
+            RealmManager.INSTANCE.executeTransaction(realm -> {
+                TARCommentPhoto.attach(realm, storedComment, photoDB);
+                storedComment.dtUpdate = System.currentTimeMillis() / 1000;
+                storedComment.startUpdate = true;
+            });
+        } catch (RuntimeException e) {
+            Globals.writeToMLOG("ERROR", "Tab3Fragment/setPhotoTARComment", "Could not attach photo: " + e);
+            Toast.makeText(requireContext(), "Не вдалося додати фото до відповіді.", Toast.LENGTH_LONG).show();
+            return;
+        }
 
         pendingPhotoCommentId = null;
     }
@@ -302,32 +302,16 @@ public class Tab3Fragment extends Fragment {
                     row.setDt(String.valueOf(System.currentTimeMillis() / 1000));
                     row.setRId(String.valueOf(tarData.id));
                     row.startUpdate = true;
-                    try {
-                        if (dialog.photo != null){
-                            row.setPhoto(dialog.photo.getPhotoServerId()); // должно быть ID с сайта
-                            row.photo_hash = dialog.photo.getPhoto_hash(); // Хэш фотографии
-                        }
-                    }catch (Exception e){
-                        Toast.makeText(requireContext(), "Фото сохранить не удалось!", Toast.LENGTH_LONG).show();
-                        Globals.writeToMLOG("INFO", "Tab3Fragment.dialog.clickSave", "Фото сохранить не удалось!");
-                    }
-
-                    if (photoRequired && !hasValidCommentPhoto(row)) {
-                        DialogData dialogNoPhoto = new DialogData(requireContext());
-                        dialogNoPhoto.setTitle("Ошибка комментария");
-                        dialogNoPhoto.setText("Для этой темы комментарий обязательно должен содержать фотографию. Добавьте фото перед сохранением комментария.");
-                        dialogNoPhoto.setDialogIco();
-                        dialogNoPhoto.setClose(dialogNoPhoto::dismiss);
-                        dialogNoPhoto.show();
-
-                        Globals.writeToMLOG("INFO", "Tab3Fragment.dialog.clickSave", "Required photo is missing in TAR comment row. TAR: " + this.tarData.id);
-                        return;
-                    }
-
                     row.setTp(String.valueOf(tarData.tp));
                     row.setWho(String.valueOf(tarData.vinovnik));
 
-
+                    StackPhotoDB selected = dialog.photo;
+                    RealmManager.INSTANCE.executeTransaction(realm -> {
+                        if (selected != null) TARCommentPhoto.attach(realm, row, selected);
+                        realm.copyToRealm(row);
+                    });
+                    Globals.writeToMLOG("INFO", "Tab3Fragment.dialog.clickSave",
+                            "Saved reply " + row.getID() + ", photo=" + row.getPhoto());
 
                     tarData.lastAnswer = res;
                     tarData.lastAnswerUserId = Globals.userId;
@@ -346,14 +330,6 @@ public class Tab3Fragment extends Fragment {
                             });
 
 
-                    RealmManager.INSTANCE.executeTransaction((realm -> {
-                        RealmManager.INSTANCE.copyToRealm(row);
-
-                        Globals.writeToMLOG("INFO", "Tab3Fragment.dialog.clickSave", "save DB");
-                        String stackJson = new Gson().toJson(row);
-                        Globals.writeToMLOG("INFO", "Tab3Fragment.dialog.clickSave", "row: " + stackJson);
-                    }));
-
                     // Моментальная попытка выгрузить комментарий
 //                    Exchange exchange = new Exchange();
 //                    exchange.uploadTARComments(row);
@@ -362,6 +338,7 @@ public class Tab3Fragment extends Fragment {
                     dialog.dismiss();
                 }catch (Exception e){
                     Globals.writeToMLOG("ERROR", "Tab3Fragment.dialog.clickSave", "Exception e: " + e);
+                    Toast.makeText(requireContext(), "Не вдалося зберегти відповідь.", Toast.LENGTH_LONG).show();
                 }
 
             }, 2);
@@ -462,10 +439,6 @@ public class Tab3Fragment extends Fragment {
 
     private boolean hasValidPhoto(StackPhotoDB photo) {
         return photo != null && (hasValidPhotoValue(photo.getPhotoServerId()) || hasValidPhotoValue(photo.getPhoto_hash()));
-    }
-
-    private boolean hasValidCommentPhoto(TARCommentsDB row) {
-        return row != null && (hasValidPhotoValue(row.getPhoto()) || hasValidPhotoValue(row.photo_hash));
     }
 
     private boolean hasValidPhotoValue(String value) {

@@ -13,10 +13,23 @@ import java.io.File
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 
+internal enum class CatalogPhotoSource(private val photoType: String?) {
+    DEFAULT(null),
+    SAMPLE("35");
+
+    fun metadataRequest(id: String) = PhotoTableRequest().apply {
+        mod = "images_view"
+        act = "list_image"
+        nolimit = "1"
+        id_list = id
+        photo_type = photoType
+    }
+}
+
 internal object CatalogPhotoLoader {
     private val scope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
     private val transfers = PhotoTransferGate()
-    private data class Key(val user: Int, val id: String, val stage: String)
+    private data class Key(val user: Int, val id: String, val source: CatalogPhotoSource)
     private val pending = mutableMapOf<Key, Deferred<StackPhotoDB>>()
 
     fun id(row: Any?, reportPhotos: Boolean = false): String? = when (row) {
@@ -35,27 +48,37 @@ internal object CatalogPhotoLoader {
         usable(photo.photo_num) && (!full || photo.photo_size.equals("Full", ignoreCase = true) ||
             (photo.photo_size == null && photo.photoServerURL.isNullOrBlank()))
 
-    suspend fun metadata(id: String): StackPhotoDB = withContext(Dispatchers.Main.immediate) {
+    suspend fun metadata(
+        id: String,
+        source: CatalogPhotoSource = CatalogPhotoSource.DEFAULT
+    ): StackPhotoDB = withContext(Dispatchers.Main.immediate) {
         require((id.toLongOrNull() ?: 0) > 0)
         val user = Globals.getCurrentUserId()
         RealmManager.getPhotoById(null, id)?.takeIf { it.id > 0 && !it.photoServerURL.isNullOrBlank() }
-            ?: shared(Key(user, id, "info")) {
-                val request = PhotoTableRequest().apply {
-                    mod = "images_view"; act = "list_image"; nolimit = "1"; id_list = id
-                }
+            ?: shared(Key(user, id, source)) {
+                val request = source.metadataRequest(id)
                 awaitPhoto { callback -> PhotoDownload().getPhotoInfoAndSaveItToDB(request, callback) }
             }.also { check(user == Globals.getCurrentUserId() && it.id > 0 && it.photoServerId == id) }
     }
 
-    fun original(id: String, callback: Clicks.clickObjectAndStatus<StackPhotoDB>): Job = scope.launch {
+    @JvmOverloads
+    fun original(
+        id: String,
+        source: CatalogPhotoSource = CatalogPhotoSource.DEFAULT,
+        callback: Clicks.clickObjectAndStatus<StackPhotoDB>
+    ): Job = scope.launch {
         try {
-            callback.onSuccess(load(id, true))
+            callback.onSuccess(load(id, true, source))
         } catch (e: Exception) {
             if (isActive) callback.onFailure(e.message ?: "Photo unavailable")
         }
     }
 
-    suspend fun load(id: String, full: Boolean): StackPhotoDB = withContext(Dispatchers.Main.immediate) {
+    suspend fun load(
+        id: String,
+        full: Boolean,
+        source: CatalogPhotoSource
+    ): StackPhotoDB = withContext(Dispatchers.Main.immediate) {
         require((id.toLongOrNull() ?: 0) > 0)
         val user = Globals.getCurrentUserId()
         val demand = currentCoroutineContext()
@@ -64,7 +87,7 @@ internal object CatalogPhotoLoader {
             check(user == Globals.getCurrentUserId())
             val cached = RealmManager.getPhotoById(null, id)
             if (cached != null && canDisplay(cached, full)) return@run cached
-            val row = metadata(id)
+            val row = metadata(id, source)
             demand.ensureActive()
             check(user == Globals.getCurrentUserId() && row.id > 0 && row.photoServerId == id)
             awaitPhoto { callback ->

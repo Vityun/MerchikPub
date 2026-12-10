@@ -715,6 +715,9 @@ abstract class MainViewModel(
 
     private val _dataItems = MutableStateFlow<List<DataItemUI>>(emptyList())
     val dataItems: StateFlow<List<DataItemUI>> = _dataItems.asStateFlow()
+    private var hasLoadedItems = false
+    private val _searchHasNoMatches = MutableStateFlow(false)
+    internal val searchHasNoMatches = _searchHasNoMatches.asStateFlow()
 
     private val _groups = MutableStateFlow<List<GroupMeta>>(emptyList())
     val groups: StateFlow<List<GroupMeta>> get() = _groups
@@ -1170,7 +1173,8 @@ abstract class MainViewModel(
         val selectedIdsSnapshot = ScrollDataHolder.instance().getAllSnapshot()
         var filterLog: String? = null
 
-        val (combined, shiftedGroups) = withContext(Dispatchers.Default) {
+        val query = uiState.filters?.searchText
+        val (combined, shiftedGroups, noSearchMatches) = withContext(Dispatchers.Default) {
             val header = uiState.itemsHeader.filter(::isItemAvailable)
             val footer = uiState.itemsFooter.filter(::isItemAvailable)
 
@@ -1187,7 +1191,7 @@ abstract class MainViewModel(
                     groupingFields = uiState.groupingFields,
                     rangeStart = rangeStart,
                     rangeEnd = rangeEnd,
-                    searchText = uiState.filters?.searchText
+                    searchText = query
                 )
             } catch (e: Throwable) {
                 filterError = e.javaClass.simpleName
@@ -1229,7 +1233,7 @@ abstract class MainViewModel(
                 addAll(footer)
             }
 
-            combinedList to groupsWithOffset
+            Triple(combinedList, groupsWithOffset, result.hasNoSearchMatches(query))
         }
 
         if (_dataItems.value != combined) {
@@ -1238,6 +1242,9 @@ abstract class MainViewModel(
 
         if (_groups.value != shiftedGroups) {
             _groups.value = shiftedGroups
+        }
+        if (uiState === _uiState.value) {
+            _searchHasNoMatches.value = hasLoadedItems && noSearchMatches
         }
         filterLog?.let { message ->
             if (message != lastWorkPlanFilterLog) {
@@ -1530,6 +1537,7 @@ abstract class MainViewModel(
             updateFilters()
 
             val dataItemUIS = getItems()
+            hasLoadedItems = true
 
             _uiState.update { old ->
                 val titleResolved = title?.split(",")?.map { it.trim() }?.let {
@@ -1619,6 +1627,9 @@ abstract class MainViewModel(
     }
 
     fun updateFilters(filter: Filters) {
+        if (filter.searchText.isBlank() || _uiState.value.filters?.searchText.isNullOrBlank()) {
+            _searchHasNoMatches.value = false
+        }
         this.filters = filter
 //        viewModelScope.launch {
         _uiState.update {

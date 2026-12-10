@@ -24,6 +24,7 @@ import ua.com.merchik.merchik.ServerExchange.PhotoCommentSync;
 import ua.com.merchik.merchik.ServerExchange.StackPhotoSyncPolicy;
 import ua.com.merchik.merchik.ServerExchange.TarCommentPhotoLinks;
 import ua.com.merchik.merchik.data.RealmModels.StackPhotoDB;
+import ua.com.merchik.merchik.data.RetrofitResponse.photos.PhotoInfoResponseList;
 import ua.com.merchik.merchik.data.TestJsonUpload.PhotoFromSite.PhotoInformationData;
 import ua.com.merchik.merchik.database.realm.RealmManager;
 
@@ -133,15 +134,11 @@ public class StackPhotoRealm {
     public static boolean saveDvi(StackPhotoDB snapshot, int dvi) {
         long now = System.currentTimeMillis() / 1000;
         boolean saved = updateExisting(snapshot, "editDvi", current -> {
-            current.setDvi(dvi);
-            current.setDviUpload(true);
-            current.setVpi(now);
+            StackPhotoSyncPolicy.editDvi(current, dvi, now);
             return true;
         });
         if (saved && !RealmObject.isManaged(snapshot)) {
-            snapshot.setDvi(dvi);
-            snapshot.setDviUpload(true);
-            snapshot.setVpi(now);
+            StackPhotoSyncPolicy.editDvi(snapshot, dvi, now);
         }
         return saved;
     }
@@ -155,6 +152,17 @@ public class StackPhotoRealm {
                 Globals.writeToMLOG("INFO", "StackPhotoSync", "commentAck: localId=" + localId
                         + ", serverId=" + item.id + ", cleared=" + cleared
                         + (cleared ? "" : ", reason=changed_or_missing"));
+            }
+        });
+    }
+
+    public static void acknowledgeDvi(List<PhotoInformationData> sent, List<PhotoInfoResponseList> response) {
+        INSTANCE.executeTransaction(realm -> {
+            for (PhotoInformationData item : sent) {
+                if (!StackPhotoSyncPolicy.photoInfoAccepted(item, response)) continue;
+                StackPhotoDB current = realm.where(StackPhotoDB.class)
+                        .equalTo("id", Integer.parseInt(item.element_id)).findFirst();
+                StackPhotoSyncPolicy.acknowledgeDvi(current, item);
             }
         });
     }

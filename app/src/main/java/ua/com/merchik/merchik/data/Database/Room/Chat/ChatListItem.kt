@@ -14,19 +14,21 @@ data class ChatListItem(
     val kolRead: Int,
     val kolUnread: Int,
     val kolVsego: Int,
-    val readState: Int
+    val readState: Int,
+    val theme: String
 ) : DataObjectUI {
     @Ignore
-    constructor() : this(0, "", 0, 0, "", 0, 0, 0, 0)
+    constructor() : this(0, "", 0, 0, "", 0, 0, 0, 0, "")
 
     override fun getHidedFieldsOnUI() = "readState,kolRead,kolVsego"
 
     override fun getPreferredFieldOrder() =
-        listOf("nm", "lastMsg", "lastUpdate", "kolRead", "kolUnread", "kolVsego", "id", "dt")
+        listOf("nm", "theme", "lastMsg", "lastUpdate", "kolRead", "kolUnread", "kolVsego", "id", "dt")
 
     fun fieldTitle(key: String): String = when (key) {
         "id" -> "ID чату"
         "nm" -> "Назва чату"
+        "theme" -> "Тема"
         "dt" -> "Дата створення"
         "lastUpdate" -> "Останнє повідомлення"
         "lastMsg" -> "Текст повідомлення"
@@ -38,6 +40,7 @@ data class ChatListItem(
     }
 
     override fun getValueUI(key: String, value: Any): String = when (key) {
+        "theme" -> value.toString().trim().ifEmpty { "Без теми" }
         "dt", "lastUpdate" -> value.toString().toLongOrNull()?.takeIf { it > 0 }
             ?.let { Clock.getHumanTimeSecPattern(it, "HH:mm dd.MM.yyyy") }.orEmpty()
         else -> value.toString()

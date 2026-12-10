@@ -83,7 +83,7 @@ public class StackPhotoSyncPolicyTest {
         assertTrue(receivedServerDetails(current, sent, "59663971", "url", 100));
         assertTrue(current.isCommentUpload());
         PhotoInformationData request = request(current);
-        assertTrue(commentAccepted(request, Collections.singletonList(result(7, true))));
+        assertTrue(photoInfoAccepted(request, Collections.singletonList(result(7, true))));
         assertTrue(acknowledgeComment(current, request));
         assertFalse(current.isCommentUpload());
         assertEquals("Warehouse is empty", current.getComment());
@@ -133,7 +133,7 @@ public class StackPhotoSyncPolicyTest {
     @Test
     public void rejectedCommentIsNotAccepted() {
         StackPhotoDB current = pendingPhoto();
-        assertFalse(commentAccepted(request(current), Collections.singletonList(result(7, false))));
+        assertFalse(photoInfoAccepted(request(current), Collections.singletonList(result(7, false))));
         assertTrue(current.isCommentUpload());
         assertEquals("Pending text", current.getComment());
     }
@@ -141,24 +141,24 @@ public class StackPhotoSyncPolicyTest {
     @Test
     public void missingUnknownOrMalformedResultCannotAcknowledgeComment() {
         PhotoInformationData sent = request(pendingPhoto());
-        assertFalse(commentAccepted(sent, null));
-        assertFalse(commentAccepted(sent, Collections.emptyList()));
-        assertFalse(commentAccepted(sent, Arrays.asList(null, result(null, true), result(8, true))));
+        assertFalse(photoInfoAccepted(sent, null));
+        assertFalse(photoInfoAccepted(sent, Collections.emptyList()));
+        assertFalse(photoInfoAccepted(sent, Arrays.asList(null, result(null, true), result(8, true))));
     }
 
     @Test
     public void conflictingResultsDoNotAcknowledgeComment() {
         PhotoInformationData sent = request(pendingPhoto());
-        assertFalse(commentAccepted(sent, Arrays.asList(result(7, true), result(7, false))));
-        assertFalse(commentAccepted(sent, Arrays.asList(result(7, false), result(7, true))));
+        assertFalse(photoInfoAccepted(sent, Arrays.asList(result(7, true), result(7, false))));
+        assertFalse(photoInfoAccepted(sent, Arrays.asList(result(7, false), result(7, true))));
     }
 
     @Test
     public void partialResponseOnlyAcceptsMatchingLocalId() {
         PhotoInformationData sent = request(pendingPhoto());
-        assertTrue(commentAccepted(sent, Arrays.asList(result(8, false), result(7, true))));
+        assertTrue(photoInfoAccepted(sent, Arrays.asList(result(8, false), result(7, true))));
         sent.element_id = "8";
-        assertFalse(commentAccepted(sent, Collections.singletonList(result(7, true))));
+        assertFalse(photoInfoAccepted(sent, Collections.singletonList(result(7, true))));
     }
 
     @Test
@@ -282,6 +282,28 @@ public class StackPhotoSyncPolicyTest {
             sent.id = id;
             assertFalse(acknowledgeComment(current, sent));
         }
+    }
+
+    @Test
+    public void onlyAckForCurrentDviAndPhotoClearsPendingChange() {
+        StackPhotoDB current = pendingPhoto();
+        editDvi(current, 0, 200);
+        PhotoInformationData sent = request(current);
+        sent.state = "1";
+        acknowledgeDvi(current, sent);
+        assertTrue(current.isDviUpload());
+        sent.state = "0";
+        sent.id = "800001";
+        acknowledgeDvi(current, sent);
+        assertTrue(current.isDviUpload());
+        sent.id = current.getPhotoServerId();
+        acknowledgeDvi(current, sent);
+        assertFalse(current.isDviUpload());
+        sent.state = "1";
+        acknowledgeDvi(current, sent);
+        assertTrue(current.isDviUpload());
+        assertEquals(Integer.valueOf(0), current.getDvi());
+        assertEquals("Pending text", current.getComment());
     }
 
     private static StackPhotoDB photo() {

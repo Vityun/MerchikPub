@@ -83,6 +83,7 @@ import ua.com.merchik.merchik.features.main.Main.FilteringDialog
 import ua.com.merchik.merchik.features.main.Main.MainViewModel
 import ua.com.merchik.merchik.features.main.Main.captureBoundsInScreen
 import ua.com.merchik.merchik.features.main.componentsUI.ImageButton
+import ua.com.merchik.merchik.features.main.componentsUI.SearchFieldSpacing
 import ua.com.merchik.merchik.features.main.componentsUI.TextFieldInputRounded
 import ua.com.merchik.merchik.features.main.componentsUI.TextFieldInputRoundedSuggestion
 import ua.com.merchik.merchik.features.maps.domain.isValidLatLon
@@ -734,16 +735,12 @@ fun MapsDialog(
                         ) Color.DarkGray else Color.Black,
                         textDecoration = if (maxLinesSubTitle == 1) TextDecoration.Underline else null,
                         modifier = Modifier
-                            .padding(start = 1.dp, bottom = 4.dp, end = 1.dp)
+                            .padding(horizontal = 1.dp)
                             .clickable {
                                 maxLinesSubTitle = if (maxLinesSubTitle == 1) 99 else 1
                             }
                     )
                 }
-
-
-//                    CollapsibleSubtitle(text = mapSubheaderText)
-                Spacer(Modifier.height(8.dp))
 
                 if (isAdditionalWorksMap) {
                     TextFieldInputRounded(
@@ -799,6 +796,7 @@ fun MapsDialog(
                         },
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(vertical = SearchFieldSpacing)
                             .shadow(3.dp, RoundedCornerShape(8.dp))
                     )
 
@@ -806,11 +804,11 @@ fun MapsDialog(
                         Text(
                             text = errorText,
                             color = Color(0xFFD32F2F),
-                            modifier = Modifier.padding(top = 6.dp, start = 2.dp)
+                            modifier = Modifier.padding(start = 2.dp, bottom = 8.dp)
                         )
                     }
-
-                    Spacer(Modifier.height(8.dp))
+                } else {
+                    Spacer(Modifier.height(12.dp))
                 }
 
 

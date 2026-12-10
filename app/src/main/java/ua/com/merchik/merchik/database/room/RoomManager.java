@@ -61,7 +61,7 @@ public class RoomManager {
                         MIGRATION_84_85,
                         MIGRATION_85_86,
                         MIGRATION_86_87, MIGRATION_87_88, MIGRATION_88_89, MIGRATION_89_90, MIGRATION_90_91,
-                        MIGRATION_91_92
+                        MIGRATION_91_92, MIGRATION_92_93
                 )
                 .build();
 
@@ -1109,6 +1109,23 @@ public class RoomManager {
                             "WHERE tableName = 'achievements'"
             );
             achievementsSchemaMigrated = true;
+        }
+    };
+
+    public static final Migration MIGRATION_92_93 = new Migration(92, 93) {
+        @Override
+        public void migrate(@NonNull SupportSQLiteDatabase database) {
+            // Older Android SQLite versions do not support ALTER TABLE RENAME COLUMN.
+            database.execSQL("CREATE TABLE address_geo_code_new ("
+                    + "id INTEGER NOT NULL, nm TEXT, city_id INTEGER, geo_code INTEGER, tp_id INTEGER, "
+                    + "obl_id INTEGER, tt_id INTEGER, dt_update INTEGER, location_xd REAL, location_yd REAL, "
+                    + "kol_kass INTEGER, kol_kass_so INTEGER, nomer_tt INTEGER, kps INTEGER, PRIMARY KEY(id))");
+            database.execSQL("INSERT INTO address_geo_code_new (id, nm, city_id, geo_code, tp_id, obl_id, tt_id, "
+                    + "dt_update, location_xd, location_yd, kol_kass, kol_kass_so, nomer_tt, kps) "
+                    + "SELECT id, nm, city_id, coord_id, tp_id, obl_id, tt_id, dt_update, location_xd, location_yd, "
+                    + "kol_kass, kol_kass_so, nomer_tt, kps FROM address");
+            database.execSQL("DROP TABLE address");
+            database.execSQL("ALTER TABLE address_geo_code_new RENAME TO address");
         }
     };
 

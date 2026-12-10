@@ -258,11 +258,12 @@ public final class ReportConductUi {
                     .setTitle("Перепрацювання")
                     .setStatus(DialogStatus.NORMAL)
                     .setMessage(OvertimeOfferManager.message(offer))
-                    .setOnConfirmAction("Оформити заявку", () -> {
+                    .setConfirmButtonFirst(true)
+                    .setOnConfirmAction("ТАК", () -> {
                         OvertimeOfferManager.open(activity, offer);
                         return Unit.INSTANCE;
                     })
-                    .setOnCancelAction("Не зараз", () -> Unit.INSTANCE);
+                    .setOnCancelAction("НІ", () -> Unit.INSTANCE);
             if (offer.fromWorkEnd) dialog.setOnShownListener(() -> {
                 if (SESSIONS.get(activity) == session && session.dialogToken == token
                         && session.userId == Globals.getCurrentUserId())

@@ -41,10 +41,10 @@ public class AddressSDB implements DataObjectUI {
     @ColumnInfo(name = "city_id")
     public Integer cityId;
 
-    @SerializedName("coord_id")
+    @SerializedName("geo_code")
     @Expose
-    @ColumnInfo(name = "coord_id")
-    public Long coordId;
+    @ColumnInfo(name = "geo_code")
+    public Long geoCode;
 
 //    группа юрлиц (торговая марка)
     @SerializedName("tp_id")

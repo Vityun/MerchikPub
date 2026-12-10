@@ -1,7 +1,6 @@
 package ua.com.merchik.merchik.features.main.Main
 
 import android.view.View
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -36,7 +35,6 @@ import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.dimensionResource
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -54,6 +52,7 @@ import ua.com.merchik.merchik.dataLayer.model.SettingsItemUI
 import ua.com.merchik.merchik.dialogs.features.indicator.LineSpinFadeLoaderIndicator
 import ua.com.merchik.merchik.features.main.DBViewModels.ChatSDBViewModel
 import ua.com.merchik.merchik.features.main.chat.ChatDateFormatter
+import ua.com.merchik.merchik.features.main.chat.groupChats
 import ua.com.merchik.merchik.features.main.componentsUI.CounterBadge
 import ua.com.merchik.merchik.features.main.componentsUI.RoundCheckbox
 import ua.com.merchik.merchik.features.main.componentsUI.SectionToolbarTitle
@@ -63,7 +62,6 @@ import java.time.LocalDate
 fun ChatItemsUI(
     viewModel: ChatSDBViewModel,
     dataItems: List<DataItemUI>,
-    groups: List<GroupMeta>,
     listState: LazyListState
 ) {
     val uiState by viewModel.uiState.collectAsState()
@@ -82,7 +80,15 @@ fun ChatItemsUI(
         }
     }
     val showSelection = viewModel.modeUI in listOf(ModeUI.FILTER_SELECT, ModeUI.MULTI_SELECT, ModeUI.ONE_SELECT)
-    val itemContent: @Composable (DataItemUI) -> Unit = { item ->
+    val groupingFields = remember(uiState.groupingFields) {
+        uiState.groupingFields.filter { !it.key.isNullOrBlank() }.sortedBy { it.priority }
+    }
+    val groupingKey = groupingFields.firstOrNull()?.key
+    val groups = remember(dataItems, groupingKey) {
+        groupingKey?.let { groupChats(dataItems, it) }.orEmpty()
+    }
+    val columnNamesVisible = uiState.settingsItems.any { it.key == "column_name" && it.isEnabled }
+    val chatCard: @Composable (DataItemUI) -> Unit = { item ->
         ChatItemUI(item, uiState.settingsItems, fontOffset, showSelection, today,
             onClick = {
                 focusManager.clearFocus()
@@ -100,16 +106,20 @@ fun ChatItemsUI(
             }
             LazyColumn(Modifier.weight(1f).fillMaxWidth(), state = listState, contentPadding = PaddingValues(vertical = 2.dp)) {
                 if (groups.isEmpty()) {
-                    items(dataItems, key = { it.stableId }) { itemContent(it) }
+                    items(dataItems, key = { it.stableId }) { chatCard(it) }
                 } else {
-                    items(groups, key = { "${it.groupKey}_${it.startIndex}" }) { group ->
+                    items(groups, key = { it.meta.groupKey }) { group ->
                         GroupDeck(
-                            groupMeta = group,
-                            items = dataItems.subList(group.startIndex, group.endIndexExclusive),
-                            visibilityColumName = if (uiState.settingsItems.any { it.key == "column_name" && it.isEnabled }) View.VISIBLE else View.GONE,
-                            settingsItems = uiState.settingsItems, viewModel = viewModel,
-                            context = context, groupingFields = uiState.groupingFields,
-                            level = 0, itemContent = itemContent
+                            groupMeta = group.meta,
+                            items = group.items,
+                            visibilityColumName = if (columnNamesVisible) View.VISIBLE else View.GONE,
+                            settingsItems = uiState.settingsItems,
+                            viewModel = viewModel,
+                            context = context,
+                            groupingFields = groupingFields,
+                            level = 0,
+                            showSummaryDeckForSingleItem = true,
+                            itemContent = chatCard
                         )
                     }
                 }
@@ -175,7 +185,7 @@ private fun ChatItemUI(
                     borderAndTextColor = Color.DarkGray)
             }
         }
-        item.fields.filter { it.key in visibleKeys && it.key in listOf("id", "dt") }
+        item.fields.filter { it.key in visibleKeys && it.key in listOf("theme", "id", "dt") }
             .forEach { field ->
                 Text(if (showLabels) "${field.field.value} ${field.value.value}" else field.value.value,
                     fontSize = (14 + fontOffset).sp, color = Color.DarkGray,

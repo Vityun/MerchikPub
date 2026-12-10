@@ -24,21 +24,24 @@ public interface ChatGrpDao {
     @Query("SELECT * FROM chat_grp WHERE id = :id LIMIT 1")
     Single<ChatGrpSDB> getById(int id);
 
-    // Observe both tables without rebuilding the shared temporary table.
-    @Query("SELECT chg.id AS id, COALESCE(chg.nm, '') AS nm, COALESCE(chg.dt, 0) AS dt, " +
+    String CHAT_LIST_QUERY = "SELECT chg.id AS id, COALESCE(chg.nm, '') AS nm, COALESCE(chg.dt, 0) AS dt, " +
+            "COALESCE(theme.nm, '') AS theme, " +
             "MAX(COALESCE(chg.dt_last_update, 0), COALESCE(latest.dt, 0)) AS lastUpdate, " +
             "CASE WHEN COALESCE(latest.dt, 0) >= COALESCE(chg.dt_last_update, 0) " +
             "THEN COALESCE(latest.msg, chg.last_msg, '') ELSE COALESCE(chg.last_msg, latest.msg, '') END AS lastMsg, " +
             "stats.kolRead AS kolRead, stats.kolUnread AS kolUnread, stats.kolVsego AS kolVsego, " +
             "CASE WHEN stats.kolUnread > 0 THEN 1 ELSE 0 END AS readState " +
             "FROM chat_grp AS chg " +
+            "LEFT JOIN theme_list AS theme ON chg.theme_id > 0 AND theme.id = CAST(chg.theme_id AS TEXT) " +
             "INNER JOIN (SELECT chat_id, COUNT(*) AS kolVsego, " +
             "SUM(CASE WHEN dt_read > 0 THEN 1 ELSE 0 END) AS kolRead, " +
             "SUM(CASE WHEN dt_read > 0 THEN 0 ELSE 1 END) AS kolUnread FROM chat GROUP BY chat_id) AS stats " +
             "ON stats.chat_id = chg.id " +
             "LEFT JOIN chat AS latest ON latest.id = " +
             "(SELECT id FROM chat WHERE chat_id = chg.id ORDER BY dt DESC, id DESC LIMIT 1) " +
-            "ORDER BY chg.dt DESC, chg.id DESC")
+            "ORDER BY chg.dt DESC, chg.id DESC";
+
+    @Query(CHAT_LIST_QUERY)
     Flowable<List<ChatListItem>> observeChatList();
 
     // Match the chat list: only messages belonging to an available chat group.

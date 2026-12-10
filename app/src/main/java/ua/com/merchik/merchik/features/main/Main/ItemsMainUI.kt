@@ -272,6 +272,7 @@ fun GroupDeck(
     level: Int,
     maxStackSize: Int = 5,
     stackOffset: Dp = 4.dp,
+    showSummaryDeckForSingleItem: Boolean = false,
     itemContent: (@Composable (DataItemUI) -> Unit)? = null
 ) {
 
@@ -359,7 +360,7 @@ fun GroupDeck(
     }
 
     val stackSize = min(maxStackSize, items.size)
-    val hasDeck = items.size > 1
+    val hasDeck = items.size > 1 || showSummaryDeckForSingleItem
     val count = items.size.coerceAtMost(4)
 
     val forceColumnNameForDeck = hasDeck && !expanded && forcedGroupTitleKey == null
@@ -942,6 +943,7 @@ fun GroupDeck(
                                     level = nextLevel,
                                     maxStackSize = maxStackSize,
                                     stackOffset = stackOffset,
+                                    showSummaryDeckForSingleItem = showSummaryDeckForSingleItem,
                                     itemContent = itemContent
                                 )
                             }

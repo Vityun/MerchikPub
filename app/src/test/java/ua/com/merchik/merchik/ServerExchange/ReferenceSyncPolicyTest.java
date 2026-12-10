@@ -120,6 +120,21 @@ public class ReferenceSyncPolicyTest {
         assertNotEquals(FilteredSyncPolicy.accountScope(1, "all"), FilteredSyncPolicy.accountScope(2, "all"));
     }
 
+    @Test public void addressGeoCodesBootstrapSeparatelyFromLegacyAndOtherDatasets() {
+        String newScope = ReferenceSyncPolicy.scope(Table.VISIT_ADDRESSES, 7);
+        assertNotEquals(FilteredSyncPolicy.accountScope(7, "all"), newScope);
+        assertNotEquals(ReferenceSyncPolicy.scope(Table.VISIT_ADDRESSES, 8), newScope);
+        for (Table table : Table.values()) {
+            if (table != Table.VISIT_ADDRESSES) assertEquals("7:all", ReferenceSyncPolicy.scope(table, 7));
+        }
+        long from = FilteredSyncPolicy.requestWatermark(null, NOW, false);
+        assertEquals("0", ReferenceSyncPolicy.request(Table.VISIT_ADDRESSES, from).get("dt_change_from").getAsString());
+        assertNull(FilteredSyncPolicy.savedCursor(Table.VISIT_ADDRESSES.resource(), newScope, from, NOW, 3, 0));
+        SynchronizationCursorSDB saved = FilteredSyncPolicy.savedCursor(
+                Table.VISIT_ADDRESSES.resource(), newScope, from, NOW, 3, 3);
+        assertEquals(NOW - 120, FilteredSyncPolicy.requestWatermark(saved, NOW + 600, true));
+    }
+
     @Test public void emptySuccessfulDeltaIsAccepted() {
         assertTrue(ReferenceSyncPolicy.rows(true, null, Collections.<Long>emptyList(), id -> id).isEmpty());
     }

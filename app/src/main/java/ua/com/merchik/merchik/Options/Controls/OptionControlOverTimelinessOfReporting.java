@@ -150,10 +150,11 @@ public class OptionControlOverTimelinessOfReporting<T> extends OptionControl {
             boolean indulgence = optionDB != null && optionDB.getIndulgence() == 1;
             CoordOnMapDao.AddressOperator address = !indulgence && SQL_DB != null && addrId > 0
                     ? SQL_DB.coordOnMapDao().getAddressOperator(addrId) : null;
+
             replacementException = hasReplacementException(optionDB, address, Globals.userId);
             Globals.writeToMLOG("INFO", "Option1474/replacement", "dad2=" + wpDataDB.getCode_dad2()
                     + ", addr_id=" + addrId + ", user_id=" + Globals.userId + ", indulgence=" + indulgence
-                    + (indulgence ? "" : ", coord_id=" + (address == null ? null : address.coordId)
+                    + (indulgence ? "" : ", geo_code=" + (address == null ? null : address.geoCode)
                     + ", operator_id=" + (address == null ? null : address.operatorId))
                     + ", replacement=" + replacementException);
         } else {
@@ -203,7 +204,7 @@ public class OptionControlOverTimelinessOfReporting<T> extends OptionControl {
 
     static boolean hasReplacementException(OptionsDB option, CoordOnMapDao.AddressOperator address, int userId) {
         return (option != null && option.getIndulgence() == 1)
-                || (userId > 0 && address != null && address.coordId != null && address.coordId > 0
+                || (userId > 0 && address != null && address.geoCode != null && address.geoCode > 0
                 && address.operatorId != null && address.operatorId == (long) userId);
     }
 

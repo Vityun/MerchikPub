@@ -123,6 +123,7 @@ fun MessageDialog(
     showCloseButton: Boolean = true,
     checkboxLabel: String? = null,
     compactLayout: Boolean = false,
+    confirmButtonFirst: Boolean = false,
     onShown: (() -> Unit)? = null
 ) {
     Log.e("additionalEarningsDialogData", "MessageDialog ++")
@@ -452,10 +453,7 @@ fun MessageDialog(
 
                         when {
                             confirmAction != null && cancelAction != null -> {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
+                                DialogActionRow(confirmButtonFirst, cancelButton = {
                                     Button(
                                         onClick = {
                                             cancelAction()
@@ -469,7 +467,7 @@ fun MessageDialog(
                                     ) {
                                         Text(cancelButtonName, style = LocalTextStyle.current.withDialogFontSize())
                                     }
-
+                                }, confirmButton = {
                                     Box(modifier = Modifier.weight(1f)) {
                                         Button(
                                             onClick = {
@@ -489,7 +487,7 @@ fun MessageDialog(
                                             Box(Modifier.matchParentSize().then(disabledConfirmHintModifier))
                                         }
                                     }
-                                }
+                                })
                             }
 
                             cancelAction != null -> {
@@ -566,6 +564,23 @@ fun MessageDialog(
         }
     }
     Log.e("additionalEarningsDialogData", "MessageDialog --")
+}
+
+@Composable
+private fun DialogActionRow(
+    confirmButtonFirst: Boolean,
+    cancelButton: @Composable RowScope.() -> Unit,
+    confirmButton: @Composable RowScope.() -> Unit
+) {
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+        if (confirmButtonFirst) {
+            confirmButton()
+            cancelButton()
+        } else {
+            cancelButton()
+            confirmButton()
+        }
+    }
 }
 
 //@Composable
