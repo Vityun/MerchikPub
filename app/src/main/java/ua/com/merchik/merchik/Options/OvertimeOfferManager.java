@@ -88,18 +88,20 @@ public final class OvertimeOfferManager {
             return this;
         }
 
-        LogDB workEndShownEvent(long shownAt, String session) {
-            if (!fromWorkEnd || !"ready".equals(status)) return null;
+        LogDB choiceEvent(long chosenAt, String session, boolean declined) {
+            if (!"ready".equals(status)) return null;
             BigDecimal actual = BigDecimal.valueOf(end - start);
-            String comment = "Показано предложение оформить переработку. План: "
-                    + OvertimeOfferPolicy.exactDuration(planSeconds)
+            String comment = (declined ? OvertimeOfferPolicy.DECLINED_PREFIX : "") + "Показано предложение оформить переработку. План: "
+                    + OvertimeOfferPolicy.roundedDuration(planSeconds)
                     + (isPlanned() ? ". Порог Витмарка (+" + OvertimeOfferPolicy.DEFAULT_OVERTIME_PERCENT + "%): "
-                    + OvertimeOfferPolicy.exactDuration(OvertimeOfferPolicy.thresholdSeconds(
+                    + OvertimeOfferPolicy.roundedDuration(OvertimeOfferPolicy.thresholdSeconds(
                             planSeconds, OvertimeOfferPolicy.DEFAULT_OVERTIME_PERCENT)) : "")
-                    + ". Факт: " + OvertimeOfferPolicy.exactDuration(actual)
-                    + ". Переработка сверх плана: " + OvertimeOfferPolicy.exactDuration(actual.subtract(planSeconds)) + ".";
-            return new LogDB(null, shownAt, comment, OvertimeOfferPolicy.ACHIEVEMENT_THEME,
+                    + ". Факт: " + OvertimeOfferPolicy.roundedDuration(actual)
+                    + ". Переработка сверх плана: " + OvertimeOfferPolicy.roundedDuration(actual.subtract(planSeconds)) + ".";
+            LogDB event = new LogDB(null, chosenAt, comment, OvertimeOfferPolicy.ACHIEVEMENT_THEME,
                     clientId, addrId, dad2, userId, null, session, null);
+            event.setCode_dad2(String.valueOf(dad2));
+            return event;
         }
     }
 
@@ -317,11 +319,30 @@ public final class OvertimeOfferManager {
                 + "<br>Бажаєте оформити заявку на разове підвищення оплати за перепрацювання?";
     }
 
-    static void recordWorkEndOfferShown(Offer offer) {
+    static void recordOfferShown(Offer offer) {
+        log(offer.dad2, "offer_shown, source=" + (offer.fromWorkEnd ? "work_end" : "visit_action"));
+    }
+
+    static void recordOfferChoice(Offer offer, boolean declined) {
         try {
-            LogDB event = offer.workEndShownEvent(System.currentTimeMillis() / 1000L, Globals.session);
-            if (event != null) LogRealm.insertOnceForObjectAndTheme(event);
-        } catch (Exception e) { log(offer.dad2, "offer shown LogDB write failed: " + e); }
+            LogDB event = offer.choiceEvent(System.currentTimeMillis() / 1000L, Globals.session, declined);
+            if (event != null) {
+                LogRealm.insertOnceForObjectAndTheme(event);
+                log(offer.dad2, "offer_choice=" + (declined ? "declined" : "accepted"));
+            }
+        } catch (Exception e) { log(offer.dad2, "offer choice LogDB write failed: " + e); }
+    }
+
+    public static void onAchievementSaved(AchievementsSDB achievement) {
+        if (!Integer.valueOf(OvertimeOfferPolicy.ACHIEVEMENT_THEME).equals(achievement.themeId)
+                || achievement.codeDad2 == null || achievement.codeDad2 <= 0) return;
+        int author = Globals.getCurrentUserId();
+        if (author <= 0) return;
+        try {
+            if (LogRealm.clearOvertimeRefusal(achievement.codeDad2, author)) {
+                log(achievement.codeDad2, "offer_refusal_cleared_after_request_saved");
+            }
+        } catch (Exception e) { log(achievement.codeDad2, "offer refusal LogDB update failed: " + e); }
     }
 
     public static void dismiss(Offer offer) {

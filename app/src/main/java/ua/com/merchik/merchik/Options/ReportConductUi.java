@@ -254,36 +254,72 @@ public final class ReportConductUi {
                     || session.dialogToken != null || !canShow(activity)) continue;
             session.closeWorkEndNotice();
             Object token = new Object();
+            boolean[] declined = {false};
             MessageDialogBuilder dialog = new MessageDialogBuilder(activity)
                     .setTitle("Перепрацювання")
                     .setStatus(DialogStatus.NORMAL)
                     .setMessage(OvertimeOfferManager.message(offer))
                     .setConfirmButtonFirst(true)
                     .setOnConfirmAction("ТАК", () -> {
-                        OvertimeOfferManager.open(activity, offer);
+                        if (ownsOvertimeDialog(activity, session, token)) {
+                            OvertimeOfferManager.recordOfferChoice(offer, false);
+                            OvertimeOfferManager.open(activity, offer);
+                        }
                         return Unit.INSTANCE;
                     })
-                    .setOnCancelAction("НІ", () -> Unit.INSTANCE);
-            if (offer.fromWorkEnd) dialog.setOnShownListener(() -> {
-                if (SESSIONS.get(activity) == session && session.dialogToken == token
-                        && session.userId == Globals.getCurrentUserId())
-                    OvertimeOfferManager.recordWorkEndOfferShown(offer);
-            });
+                    .setOnCancelAction("НІ", () -> {
+                        if (ownsOvertimeDialog(activity, session, token)) {
+                            declined[0] = true;
+                            OvertimeOfferManager.recordOfferChoice(offer, true);
+                        }
+                        return Unit.INSTANCE;
+                    })
+                    .setOnShownListener(() -> {
+                        if (ownsOvertimeDialog(activity, session, token)) OvertimeOfferManager.recordOfferShown(offer);
+                    });
             session.overtimeShowing = true;
             session.dialogToken = token;
             session.dismiss = dialog::dismiss;
             dialog.setOnDismissListener((DialogDismissListener) () -> {
-                if (SESSIONS.get(activity) != session || session.dialogToken != token
-                        || session.userId != Globals.getCurrentUserId()) return;
-                session.overtimeShowing = false;
-                session.dialogToken = null;
-                session.dismiss = null;
+                if (!ownsOvertimeDialog(activity, session, token)) return;
                 OvertimeOfferManager.dismiss(offer);
-                showResult(dad2);
+                if (declined[0] && canShow(activity)) showOvertimeDeclineNotice(activity, session);
+                else finishOvertimeDialog(activity, session, token);
             });
             dialog.show();
             return;
         }
+    }
+
+    private static boolean ownsOvertimeDialog(Activity activity, Session session, Object token) {
+        return SESSIONS.get(activity) == session && session.dialogToken == token
+                && session.userId == Globals.getCurrentUserId();
+    }
+
+    private static void showOvertimeDeclineNotice(Activity activity, Session session) {
+        Object token = new Object();
+        MessageDialogBuilder notice = new MessageDialogBuilder(activity)
+                .setTitle("Перепрацювання")
+                .setStatus(DialogStatus.INFO)
+                .setMessage(activity.getString(R.string.overtime_offer_declined_info))
+                .setOnConfirmAction(() -> Unit.INSTANCE)
+                .setOnDismissListener((DialogDismissListener) () -> finishOvertimeDialog(activity, session, token));
+        session.dialogToken = token;
+        session.dismiss = notice::dismiss;
+        try {
+            notice.show();
+        } catch (Exception e) {
+            ReportConductManager.log("ERROR", session.dad2, "overtime decline notice: " + e);
+            finishOvertimeDialog(activity, session, token);
+        }
+    }
+
+    private static void finishOvertimeDialog(Activity activity, Session session, Object token) {
+        if (!ownsOvertimeDialog(activity, session, token)) return;
+        session.overtimeShowing = false;
+        session.dialogToken = null;
+        session.dismiss = null;
+        showResult(session.dad2);
     }
 
     public static void showResult(long dad2) {

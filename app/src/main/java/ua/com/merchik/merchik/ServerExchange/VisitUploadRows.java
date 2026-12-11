@@ -295,9 +295,7 @@ final class VisitUploadRows {
     }
 
     private static JsonObject log(LogDB r) {
-        return object(new LogUploadToServ(String.valueOf(r.getId()), String.valueOf(r.getDt_action()), r.getComments(),
-                String.valueOf(r.getTp()), r.getClient_id(), String.valueOf(r.getAddr_id()), String.valueOf(r.getObj_id()),
-                null, r.getObj_id2(), r.getObj_id2_theme_id()));
+        return object(LogUploadToServ.forVisitSnapshot(r));
     }
 
     static void resolvePhotoReferences(VisitUploadBatch batch) {

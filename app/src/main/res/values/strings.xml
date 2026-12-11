@@ -305,6 +305,7 @@
     <string name="open_visit">Открыть посещение</string>
 
     <string name="end_work">Окончание работы</string>
+    <string name="overtime_offer_declined_info">Оформить переработку по данному визиту вы можете в любой момент. Для этого откройте этот визит и нажмите на кнопку \"Окончание работы\".</string>
     <string name="your_click">Вы нажали</string>
     <string name="test_ping">Тест скорости связи с сервером</string>
     <string name="connection_time">Время подключения к серверу заняло: %.3f секунды, что является отличным показателем</string>

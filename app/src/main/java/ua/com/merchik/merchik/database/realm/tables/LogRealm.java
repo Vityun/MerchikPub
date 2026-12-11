@@ -5,6 +5,7 @@ import static ua.com.merchik.merchik.database.realm.RealmManager.getLastIdLogDB;
 
 import java.util.List;
 
+import ua.com.merchik.merchik.Options.OvertimeOfferPolicy;
 import ua.com.merchik.merchik.data.RealmModels.LogDB;
 
 public class LogRealm {
@@ -54,6 +55,31 @@ public class LogRealm {
             event.setId(getLastIdLogDB() + 1);
             realm.insert(event);
         });
+    }
+
+    public static boolean clearOvertimeRefusal(long dad2, int author) {
+        boolean[] updated = {false};
+        INSTANCE.executeTransaction(realm -> {
+            LogDB row = realm.where(LogDB.class)
+                    .equalTo("tp", OvertimeOfferPolicy.ACHIEVEMENT_THEME)
+                    .equalTo("author", author)
+                    .beginGroup()
+                    .equalTo("code_dad2", String.valueOf(dad2))
+                    .or()
+                    .isNull("code_dad2").equalTo("obj_id", dad2)
+                    .endGroup()
+                    .beginsWith("comments", OvertimeOfferPolicy.DECLINED_PREFIX)
+                    .findFirst();
+            updated[0] = clearRefusalComment(row);
+        });
+        return updated[0];
+    }
+
+    static boolean clearRefusalComment(LogDB row) {
+        if (row == null || row.getComments() == null
+                || !row.getComments().startsWith(OvertimeOfferPolicy.DECLINED_PREFIX)) return false;
+        row.setComments(row.getComments().substring(OvertimeOfferPolicy.DECLINED_PREFIX.length()));
+        return true;
     }
 
 }

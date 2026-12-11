@@ -9,6 +9,7 @@ public final class OvertimeOfferPolicy {
     public static final String VITMARK = "9382";
     public static final int SUPPR_THEME = 1132;
     public static final int ACHIEVEMENT_THEME = 1378;
+    public static final String DECLINED_PREFIX = "ВІДМОВИВСЯ! ";
     public static final int DEFAULT_OVERTIME_PERCENT = 30;
     static final int MIN_OVERTIME_PERCENT = 10;
     private static final int MAX_AVERAGE_SHORTFALL_PERCENT = 30;
@@ -80,9 +81,7 @@ public final class OvertimeOfferPolicy {
         return seconds.divide(SECONDS_PER_MINUTE, 0, RoundingMode.HALF_UP).toPlainString();
     }
 
-    static String exactDuration(BigDecimal seconds) {
-        BigDecimal[] parts = seconds.divideAndRemainder(SECONDS_PER_MINUTE);
-        String minutes = parts[0].toBigInteger() + " мин";
-        return parts[1].signum() == 0 ? minutes : minutes + " " + parts[1].stripTrailingZeros().toPlainString() + " с";
+    static String roundedDuration(BigDecimal seconds) {
+        return minutes(seconds) + " мин";
     }
 }

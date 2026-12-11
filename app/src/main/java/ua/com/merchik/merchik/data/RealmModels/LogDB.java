@@ -2,6 +2,7 @@ package ua.com.merchik.merchik.data.RealmModels;
 
 import androidx.annotation.NonNull;
 
+import com.google.gson.annotations.JsonAdapter;
 import com.google.gson.annotations.SerializedName;
 
 import org.jetbrains.annotations.NotNull;
@@ -15,6 +16,7 @@ import io.realm.annotations.PrimaryKey;
 import ua.com.merchik.merchik.features.main.LogDBOverride;
 import ua.com.merchik.merchik.dataLayer.DataObjectUI;
 import ua.com.merchik.merchik.dataLayer.model.MerchModifier;
+import ua.com.merchik.merchik.retrofit.JsonTextAdapter;
 
 public class LogDB extends RealmObject implements DataObjectUI{
 
@@ -33,6 +35,11 @@ public class LogDB extends RealmObject implements DataObjectUI{
     private String obj_date;
     private String obj_id2;
     private String obj_id2_theme_id;
+    @SerializedName("code_dad2")
+    private String code_dad2;
+    @SerializedName("additional_data")
+    @JsonAdapter(JsonTextAdapter.class)
+    private String additional_data;
 
     public LogDB() {
     }
@@ -172,6 +179,21 @@ public class LogDB extends RealmObject implements DataObjectUI{
         this.obj_id2 = obj_id2;
     }
 
+    public String getCode_dad2() {
+        return code_dad2;
+    }
+
+    public void setCode_dad2(String code_dad2) {
+        this.code_dad2 = code_dad2;
+    }
+
+    public String getAdditional_data() {
+        return additional_data;
+    }
+
+    public void setAdditional_data(String additional_data) {
+        this.additional_data = additional_data;
+    }
 
     @NonNull
     @Override

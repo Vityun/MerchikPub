@@ -1,5 +1,10 @@
 package ua.com.merchik.merchik.data.UploadToServ;
 
+import com.google.gson.annotations.SerializedName;
+
+import ua.com.merchik.merchik.Options.OvertimeOfferPolicy;
+import ua.com.merchik.merchik.data.RealmModels.LogDB;
+
 public class LogUploadToServ {
 
     private String element_id;
@@ -12,6 +17,10 @@ public class LogUploadToServ {
     private String upload_date;     //
     private String obj_id2;
     private String obj_id2_theme_id;
+    @SerializedName("code_dad2")
+    private String code_dad2;
+    @SerializedName("additional_data")
+    private String additional_data;
 
 
     public LogUploadToServ() {
@@ -28,6 +37,26 @@ public class LogUploadToServ {
         this.upload_date = upload_date;
         this.obj_id2 = objId2;
         this.obj_id2_theme_id = objId2ThemeId;
+    }
+
+    public static LogUploadToServ forExchange(LogDB row, long uploadTime) {
+        return from(row, String.valueOf(uploadTime),
+                String.valueOf(row.getObj_id2()), String.valueOf(row.getObj_id2_theme_id()));
+    }
+
+    public static LogUploadToServ forVisitSnapshot(LogDB row) {
+        return from(row, null, row.getObj_id2(), row.getObj_id2_theme_id());
+    }
+
+    private static LogUploadToServ from(LogDB row, String uploadDate, String objectId2, String objectThemeId2) {
+        LogUploadToServ upload = new LogUploadToServ(String.valueOf(row.getId()), String.valueOf(row.getDt_action()),
+                row.getComments(), String.valueOf(row.getTp()), row.getClient_id(), String.valueOf(row.getAddr_id()),
+                String.valueOf(row.getObj_id()), uploadDate, objectId2, objectThemeId2);
+        if (Integer.valueOf(OvertimeOfferPolicy.ACHIEVEMENT_THEME).equals(row.getTp())) {
+            upload.code_dad2 = row.getCode_dad2();
+            upload.additional_data = row.getAdditional_data();
+        }
+        return upload;
     }
 
     public String getElement_id() {

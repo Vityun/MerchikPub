@@ -413,6 +413,17 @@ public class MyMigration implements RealmMigration {
                 photos.addField("gallerySourceHash", String.class);
             }
         }
+        if (newVersion >= 38) {
+            RealmObjectSchema log = schema.get("LogDB");
+            if (log != null) {
+                if (!log.hasField("code_dad2")) {
+                    log.addField("code_dad2", String.class);
+                }
+                if (!log.hasField("additional_data")) {
+                    log.addField("additional_data", String.class);
+                }
+            }
+        }
 
     }
 }

@@ -69,43 +69,57 @@ public class OvertimeOfferActionTest {
         return offer;
     }
 
-    @Test public void vitmarkShownEventCapturesTheVisitAndExactThresholdAtDisplayTime() {
+    @Test public void acceptedVitmarkOfferRecordsTheVisitAndRoundedTimes() {
         visit.setCode_dad2(1041226031282061812L);
         visit.setVisit_end_dt(visit.getVisit_start_dt() + 193 * 60 + 10);
         Offer offer = ready(snapshot().forCheck(null, false), "78");
-        long shownAt = offer.end + 20;
-        LogDB event = offer.workEndShownEvent(shownAt, "test-session");
+        long chosenAt = offer.end + 20;
+        LogDB event = offer.choiceEvent(chosenAt, "test-session", false);
         assertEquals(Long.valueOf(visit.getCode_dad2()), event.getObj_id());
+        assertEquals(String.valueOf(visit.getCode_dad2()), event.getCode_dad2());
         assertEquals(Integer.valueOf(1378), event.getTp());
         assertEquals(Integer.valueOf(42), event.getAuthor());
         assertEquals("9382", event.getClient_id());
         assertEquals(Integer.valueOf(17), event.getAddr_id());
-        assertEquals(Long.valueOf(shownAt), event.getDt_action());
+        assertEquals(Long.valueOf(chosenAt), event.getDt_action());
         assertEquals("test-session", event.getSession());
         assertNull(event.getDt());
         assertEquals("Показано предложение оформить переработку. План: 78 мин. Порог Витмарка (+30%): "
-                + "101 мин 24 с. Факт: 193 мин 10 с. Переработка сверх плана: 115 мин 10 с.", event.getComments());
+                + "101 мин. Факт: 193 мин. Переработка сверх плана: 115 мин.", event.getComments());
     }
 
     @Test public void otherClientOmitsThresholdAndMeasuresOvertimeAgainstPlanNotAverage() {
         visit.setClient_id("42");
         Offer offer = ready(snapshot().forCheck(null, false), "30.5");
         offer.baselineSeconds = OvertimeOfferPolicy.plannedSeconds("40");
-        assertEquals("Показано предложение оформить переработку. План: 30 мин 30 с. Факт: 50 мин. "
-                + "Переработка сверх плана: 19 мин 30 с.", offer.workEndShownEvent(4100, null).getComments());
+        assertEquals("Показано предложение оформить переработку. План: 31 мин. Факт: 50 мин. "
+                + "Переработка сверх плана: 20 мин.", offer.choiceEvent(4100, null, false).getComments());
     }
 
-    @Test public void onlyTheWorkEndPresentationCanProduceAnEvent() {
+    @Test public void declinedOfferPrefixesTheSameCommentForTheSameVisit() {
+        Offer offer = ready(snapshot().forCheck(null, true), "30");
+        LogDB accepted = offer.choiceEvent(4100, null, false);
+        LogDB declined = offer.choiceEvent(4200, null, true);
+        assertEquals("ВІДМОВИВСЯ! " + accepted.getComments(), declined.getComments());
+        assertEquals(Long.valueOf(visit.getCode_dad2()), declined.getObj_id());
+        assertEquals(String.valueOf(visit.getCode_dad2()), declined.getCode_dad2());
+        assertEquals(Integer.valueOf(1378), declined.getTp());
+        assertEquals(Long.valueOf(4200L), declined.getDt_action());
+        assertNull(declined.getDt());
+    }
+
+    @Test public void onlyReadyOffersCanRecordAChoice() {
         Offer workEnd = snapshot().forCheck(null, false);
-        assertNull(workEnd.workEndShownEvent(4100, null));
+        assertNull(workEnd.choiceEvent(4100, null, false));
+        assertNull(workEnd.choiceEvent(4100, null, true));
         ready(workEnd, "30");
-        assertNotNull(workEnd.workEndShownEvent(4100, null));
+        assertNotNull(workEnd.choiceEvent(4100, null, false));
+        assertNotNull(workEnd.choiceEvent(4100, null, true));
         workEnd.status = "done";
-        assertNull(workEnd.workEndShownEvent(4100, null));
+        assertNull(workEnd.choiceEvent(4100, null, false));
+        assertNull(workEnd.choiceEvent(4100, null, true));
         Offer reopened = ready(snapshot().forCheck(workEnd, true), "30");
-        assertNull(reopened.workEndShownEvent(4200, null));
-        Offer imported = ready(snapshot().forCheck(null, true), "30");
-        assertNull(imported.workEndShownEvent(4300, null));
+        assertNotNull(reopened.choiceEvent(4200, null, true));
     }
 
     @Test public void deferredWorkEndSurvivesRestartAndPressWhileWaitingForTheAverage() {
@@ -114,14 +128,15 @@ public class OvertimeOfferActionTest {
         Gson gson = new Gson();
         Offer restored = gson.fromJson(gson.toJson(pending), Offer.class);
         Offer resumed = snapshot().forCheck(restored, true);
-        assertNotNull(ready(resumed, "30").workEndShownEvent(4100, null));
+        assertTrue(resumed.fromWorkEnd);
+        assertNotNull(ready(resumed, "30").choiceEvent(4100, null, false));
     }
 
-    @Test public void legacySavedOfferWithoutKnownOriginDoesNotWriteAnEvent() {
+    @Test public void legacySavedOfferWithoutKnownOriginCanRecordAChoice() {
         Gson gson = new Gson();
         JsonObject oldOffer = gson.toJsonTree(ready(snapshot().forCheck(null, false), "30")).getAsJsonObject();
         oldOffer.remove("fromWorkEnd");
         Offer restored = gson.fromJson(oldOffer, Offer.class);
-        assertNull(snapshot().forCheck(restored, true).workEndShownEvent(4100, null));
+        assertNotNull(snapshot().forCheck(restored, true).choiceEvent(4100, null, false));
     }
 }

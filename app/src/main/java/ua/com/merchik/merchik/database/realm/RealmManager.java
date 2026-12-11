@@ -90,7 +90,7 @@ public class RealmManager {
         Realm.init(context);
 
         RealmConfiguration config = new RealmConfiguration.Builder().name("myrealm.realm")
-                .schemaVersion(37)
+                .schemaVersion(38)
                 .allowWritesOnUiThread(true)
                 .allowQueriesOnUiThread(true)
                 .migration(new MyMigration()).build();
@@ -1785,18 +1785,7 @@ public class RealmManager {
 
         if (list != null) {
             for (LogDB l : list) {
-                logList.add(new LogUploadToServ(
-                        String.valueOf(l.getId()),
-                        String.valueOf(l.getDt_action()),
-                        l.getComments(),
-                        String.valueOf(l.getTp()),
-                        l.getClient_id(),
-                        String.valueOf(l.getAddr_id()),
-                        String.valueOf(l.getObj_id()),
-                        String.valueOf(System.currentTimeMillis() / 1000),
-                        String.valueOf(l.getObj_id2()),
-                        String.valueOf(l.getObj_id2_theme_id())
-                ));
+                logList.add(LogUploadToServ.forExchange(l, System.currentTimeMillis() / 1000));
 
             }
         } else {
