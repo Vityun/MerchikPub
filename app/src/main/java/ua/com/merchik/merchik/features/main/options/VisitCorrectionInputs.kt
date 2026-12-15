@@ -6,6 +6,8 @@ import androidx.room.InvalidationTracker
 import io.realm.OrderedRealmCollectionChangeListener
 import io.realm.RealmModel
 import io.realm.RealmResults
+import ua.com.merchik.merchik.Globals
+import ua.com.merchik.merchik.Options.Controls.OptionControlEndAnotherWork
 import ua.com.merchik.merchik.data.RealmModels.TARCommentsDB
 import ua.com.merchik.merchik.data.RealmModels.AdditionalRequirementsMarkDB
 import ua.com.merchik.merchik.data.RealmModels.WpDataDB
@@ -42,9 +44,12 @@ internal class VisitCorrectionInputs(visit: WpDataDB, onSaved: () -> Unit) {
         watch(realm.where(AdditionalRequirementsMarkDB::class.java).equalTo("userId", visit.user_id.toString()).findAll())
         watch(realm.where(WpDataDB::class.java).equalTo("code_dad2", visit.code_dad2).findAll())
         // 156928 depends on a different visit leaving the executor's set of unfinished jobs.
-        watch(realm.where(WpDataDB::class.java).equalTo("user_id", visit.user_id)
-            .notEqualTo("code_dad2", visit.code_dad2).greaterThan("visit_start_dt", 0L)
-            .equalTo("visit_end_dt", 0L).findAll(), membershipOnly = true)
+        val currentUserId = Globals.getCurrentUserId()
+        if (OptionControlEndAnotherWork.isCurrentExecutor(visit.user_id, currentUserId)) {
+            watch(realm.where(WpDataDB::class.java).equalTo("user_id", currentUserId)
+                .notEqualTo("code_dad2", visit.code_dad2).greaterThan("visit_start_dt", 0L)
+                .equalTo("visit_end_dt", 0L).findAll(), membershipOnly = true)
+        }
         tracker.addObserver(roomObserver)
     }
 

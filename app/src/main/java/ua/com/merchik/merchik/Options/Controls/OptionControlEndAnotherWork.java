@@ -16,6 +16,7 @@ import android.view.View;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Calendar;
+import java.util.Collections;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
@@ -31,7 +32,6 @@ import ua.com.merchik.merchik.data.RealmModels.OptionsDB;
 import ua.com.merchik.merchik.data.RealmModels.WpDataDB;
 import ua.com.merchik.merchik.data.WPDataObj;
 import ua.com.merchik.merchik.database.realm.RealmManager;
-import ua.com.merchik.merchik.database.realm.tables.WpDataRealm;
 
 public class OptionControlEndAnotherWork<T> extends OptionControl {
     public int OPTION_CONTROL_EndAnotherWork_ID = 156928;
@@ -87,22 +87,26 @@ public class OptionControlEndAnotherWork<T> extends OptionControl {
         }
     }
 
-    private void executeOption() {
-        // ---  Получаем данные с БД для подальшей обработке
-        RealmResults<WpDataDB> wp = WpDataRealm.getWpData();
-//        wp = wp.where()
-//                .equalTo("dt", date)
-//                .equalTo("user_id", userId)
-//                .notEqualTo("code_dad2", codeDad2)
-//                .findAll();
+    public static boolean isCurrentExecutor(int visitUserId, int currentUserId) {
+        return currentUserId > 0 && visitUserId == currentUserId;
+    }
 
-        wp = wp.where()
+    private List<WpDataDB> otherVisits() {
+        int currentUserId = Globals.getCurrentUserId();
+        // A trainer can open a trainee's visit. Neither person's other work should block it.
+        if (!isCurrentExecutor(userId, currentUserId)) return Collections.emptyList();
+
+        RealmResults<WpDataDB> wp = RealmManager.INSTANCE.where(WpDataDB.class)
                 .greaterThanOrEqualTo("dt", oneDayBefore)
                 .lessThanOrEqualTo("dt", oneDayAfter)
-                .equalTo("user_id", userId)
+                .equalTo("user_id", currentUserId)
                 .notEqualTo("code_dad2", codeDad2)
                 .findAll();
-        List<WpDataDB> wpDataDB = RealmManager.INSTANCE.copyFromRealm(wp);
+        return RealmManager.INSTANCE.copyFromRealm(wp);
+    }
+
+    private void executeOption() {
+        List<WpDataDB> wpDataDB = otherVisits();
 
         // ---  Создаём место куда будем писать ошибки
         List<WpDataDB> result = new ArrayList<>();

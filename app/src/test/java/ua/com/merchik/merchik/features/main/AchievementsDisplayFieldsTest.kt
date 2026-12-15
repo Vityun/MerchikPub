@@ -11,6 +11,8 @@ import ua.com.merchik.merchik.data.Database.Room.AchievementsSDB
 import ua.com.merchik.merchik.dataLayer.ContextUI
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 class AchievementsDisplayFieldsTest {
     @Test fun modelOffersOnlyFieldsWithTitlesAndOneDate() {
@@ -35,23 +37,67 @@ class AchievementsDisplayFieldsTest {
         assertEquals(shownDate, AchievementsSDBOverride.getValueUI("dt_ut", timestamp))
     }
 
-    @Test fun detailsTranslatesEveryModelFieldWithoutChangingTheList() {
+    @Test fun detailsOffersOnlyRetainedFieldsWithTranslatedTitles() {
         val modelKeys = GsonBuilder().serializeNulls().create()
             .toJsonTree(AchievementsSDB()).asJsonObject.keySet() + AchievementsSDBOverride.BONUS_STATUS_KEY
         val details = ContextUI.ACHIEVEMENT_DETAILS
 
-        assertEquals(modelKeys, modelKeys.filter { AchievementsSDBOverride.isDisplayField(it, details) }.toSet())
-        for (key in modelKeys) {
+        val excluded = setOf(
+            "adresa_nm", "adresa_addr", "comment_user", "img_before_id", "img_before",
+            "img_before_big", "img_after_id", "img_after", "img_after_big", "img_before_hash", "img_after_hash",
+            "spiskli_nm", "dvi", "add_requirement_id", "manufacturer", "dt_ut", "showcase_id"
+        )
+        assertEquals(excluded, modelKeys.filterNot { AchievementsSDBOverride.isDisplayField(it, details) }.toSet())
+        for (key in modelKeys - excluded) {
             val title = AchievementsSDBOverride.detailsFieldTitle(key, details)
             assertFalse("Missing label for $key", title.isNullOrBlank())
             assertNotEquals(key, title)
         }
-        assertNotEquals(
-            AchievementsSDBOverride.detailsFieldTitle("dt", details),
-            AchievementsSDBOverride.detailsFieldTitle("dt_ut", details)
-        )
+        assertNull(AchievementsSDBOverride.detailsFieldTitle("dt_ut", details))
         assertNull(AchievementsSDBOverride.detailsFieldTitle("dt_ut", ContextUI.ACHIEVEMENT))
         assertNull(AchievementsSDBOverride.detailsFieldTitle("sotr_fio", ContextUI.ACHIEVEMENT_FROM_CHAT))
+    }
+
+    @Test fun detailsOptionalFieldsStartUncheckedEvenWhenPopulatedAndCanBeEnabled() {
+        val optional = setOf(
+            "code_dad2", "score_dt", "client_id", "addr_id", "user_id", "sotr_fio", "comment_dt", "dt_change",
+            "confirm_state", "adresa_tp"
+        )
+        assertEquals(optional, AchievementsSDBOverride.detailsHiddenByDefault.toSet())
+        val defaults = optional.associateWith { key ->
+            assertTrue(AchievementsSDBOverride.isDisplayField(key, ContextUI.ACHIEVEMENT_DETAILS))
+            AchievementsSDBOverride.isDetailsFieldVisibleByDefault(key, "123")
+        }
+        assertTrue(defaults.values.none { it })
+        val edited = defaults + ("code_dad2" to true)
+        assertEquals(mapOf("code_dad2" to true),
+            AchievementsSDBOverride.updateDetailsVisibilityOverrides(defaults, emptyMap(), edited))
+        assertTrue(AchievementsSDBOverride.isDetailsFieldVisibleByDefault("score", 0))
+        assertFalse(AchievementsSDBOverride.isDetailsFieldVisibleByDefault("comment_txt", " "))
+    }
+
+    @Test fun detailsShowsShowcaseNumberOnlyOnce() {
+        fun name(raw: String, id: Int?) = AchievementsSDBOverride.detailsValueUI("showcase_nm", raw, id)
+        for (value in listOf("Молоко", "№65753 Молоко", "(65753) Молоко")) {
+            assertEquals("(65753) Молоко", name(value, 65753))
+        }
+        assertEquals("Молоко", name("Молоко", null))
+        assertEquals("Молоко", name("Молоко", 0))
+        assertEquals("Не визначено", name("", 65753))
+    }
+
+    @Test fun detailsShowsAllTimestampsToTheMinuteButNeverFormatsAnIdAsADate() {
+        val time = LocalDateTime.of(2026, 12, 14, 12, 30, 59)
+        val instant = time.atZone(ZoneId.systemDefault()).toInstant()
+        val expected = time.format(DateTimeFormatter.ofPattern("dd MMM yyyy HH:mm", Locale.getDefault()))
+        for (key in listOf("dt", "score_dt", "comment_dt", "prem_amount_dt", "dt_change")) {
+            for (value in listOf(instant.epochSecond.toString(), instant.toEpochMilli(), "2026-12-14 12:30:59")) {
+                assertEquals(key, expected, AchievementsSDBOverride.detailsValueUI(key, value, null))
+            }
+            assertEquals("Не визначено", AchievementsSDBOverride.detailsValueUI(key, 0, null))
+        }
+        assertEquals("1151226027528061761",
+            AchievementsSDBOverride.detailsValueUI("code_dad2", 1151226027528061761L, null))
     }
 
     @Test fun detailsHidesMissingValuesButKeepsMeaningfulZeros() {

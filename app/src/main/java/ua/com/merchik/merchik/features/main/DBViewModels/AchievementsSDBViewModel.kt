@@ -25,6 +25,7 @@ import ua.com.merchik.merchik.Clock
 import ua.com.merchik.merchik.Globals
 import ua.com.merchik.merchik.R
 import ua.com.merchik.merchik.ServerExchange.PhotoDownload
+import ua.com.merchik.merchik.Utils.PhotoEvidencePolicy
 import ua.com.merchik.merchik.Utils.TrustedTime
 import ua.com.merchik.merchik.ViewHolders.Clicks
 import ua.com.merchik.merchik.data.Database.Room.AchievementsSDB
@@ -45,10 +46,12 @@ import ua.com.merchik.merchik.dataLayer.model.DataItemUI
 import ua.com.merchik.merchik.dataLayer.model.rawAs
 import ua.com.merchik.merchik.database.realm.RealmManager
 import ua.com.merchik.merchik.database.room.RoomManager
+import ua.com.merchik.merchik.dialogs.CatalogPhotoLoader
 import ua.com.merchik.merchik.dialogs.DialogAchievement.DialogCreateAchievement
 import ua.com.merchik.merchik.dialogs.DialogAchievement.FilteringDialogDataHolder
 import ua.com.merchik.merchik.dialogs.DialogData
 import ua.com.merchik.merchik.dialogs.DialogData.DialogClickListener
+import ua.com.merchik.merchik.dialogs.DialogFullPhotoR
 import ua.com.merchik.merchik.dialogs.features.MessageDialogBuilder
 import ua.com.merchik.merchik.features.main.AchievementsSDBOverride
 import ua.com.merchik.merchik.features.main.Main.Filters
@@ -102,14 +105,14 @@ class AchievementsSDBViewModel @Inject constructor(
     }
 
     override fun getDefaultHideUserFields(): List<String> =
-        if (contextUI == ContextUI.ACHIEVEMENT_DETAILS) emptyList()
+        if (contextUI == ContextUI.ACHIEVEMENT_DETAILS) AchievementsSDBOverride.detailsHiddenByDefault
         else listOf("id", "user_id", "addr_id", "client_id", "showcase_id")
 
     override fun getDefaultHideFieldsForCards(): List<String> = getDefaultHideUserFields()
 
     private fun detailsVisibilityDefaults(items: List<DataItemUI>): Map<String, Boolean> =
         items.singleOrNull()?.rawFields.orEmpty().associate { field ->
-            field.key to AchievementsSDBOverride.hasDetailsFieldValue(field.key, field.value.rawValue)
+            field.key to AchievementsSDBOverride.isDetailsFieldVisibleByDefault(field.key, field.value.rawValue)
         }
 
     private fun loadDetailsVisibilityOverrides(): Map<String, Boolean> {
@@ -560,6 +563,26 @@ class AchievementsSDBViewModel @Inject constructor(
             ?.takeIf { it.isNotEmpty() && it != "0" && !it.equals("null", ignoreCase = true) }
     }
 
+    override fun onClickItemImage(clickedDataItemUI: DataItemUI, context: Context, index: Int) {
+        val ref = clickedDataItemUI.rawAs<AchievementsSDB>()?.photoForPreview(index) ?: return
+        val preview = ref.serverId?.let(::getLocalStackPhotoByServerId)
+            ?: ref.hash?.let(RealmManager::getPhotoByHash)
+        val serverId = ref.serverId ?: preview?.photoServerId?.takeIf(PhotoEvidencePolicy::hasServerPhotoId)
+        if (serverId == null && !CatalogPhotoLoader.usable(preview?.photo_num)) {
+            Toast.makeText(context, "Фото недоступне", Toast.LENGTH_SHORT).show()
+            return
+        }
+
+        DialogFullPhotoR(context).apply {
+            hideCamera()
+            hideComment()
+            setClose { dismiss() }
+            if (serverId == null || preview?.hasFullLocalPhotoFile() == true) setPhoto(preview)
+            else setCatalogPhotoWithDownload(preview, serverId)
+            show()
+        }
+    }
+
     override fun onClickItem(itemUI: DataItemUI, context: Context) {
         when {
             contextUI == ContextUI.ACHIEVEMENT_FROM_CHAT -> showLinkedAchievementCreationNotice(context)
@@ -789,6 +812,20 @@ class AchievementsSDBViewModel @Inject constructor(
         private const val ACHIEVEMENT_PHOTO_PREFETCH_DELAY_MS = 350L
         private const val ACHIEVEMENT_PHOTO_PREFETCH_STEP_DELAY_MS = 80L
     }
+}
+
+internal data class AchievementPhotoRef(val serverId: String?, val hash: String?)
+
+internal fun AchievementsSDB.photoForPreview(index: Int): AchievementPhotoRef? {
+    val (id, hash) = when (index) {
+        0 -> imgBeforeId to img_before_hash
+        1 -> imgAfterId to img_after_hash
+        else -> return null
+    }
+    return AchievementPhotoRef(
+        id?.takeIf { it > 0 }?.toString(),
+        hash?.trim()?.takeIf(PhotoEvidencePolicy::isUsableHash)
+    )
 }
 
 internal fun linkedAchievementFilters(

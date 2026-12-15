@@ -48,13 +48,20 @@ public class RnoVisitDataPolicyTest {
         assertFalse(request.has("date_to"));
     }
 
-    @Test public void productsUseExistingDad2ContractWithoutGlobalVpi() {
+    @Test public void productsPairExactDad2WithHashWithoutGlobalVpi() {
         JsonObject request = request(Part.PRODUCTS, DAD2, "access-key");
         assertEquals("data_list", request.get("mod").getAsString());
         assertEquals("tovar_list", request.get("act").getAsString());
         assertEquals(0, request.get("dt").getAsLong());
-        assertFalse(request.has("code_dad2_hash"));
+        assertFalse(request.has("dt_change_from"));
+        assertEquals(1, request.getAsJsonArray("code_dad2").size());
         assertEquals(Long.toString(DAD2), request.getAsJsonArray("code_dad2").get(0).getAsString());
+        assertEquals(1, request.getAsJsonArray("code_dad2_hash").size());
+        assertEquals("access-key", request.getAsJsonArray("code_dad2_hash").get(0).getAsString());
+    }
+
+    @Test(expected = IllegalArgumentException.class) public void productsRequireVisitHash() {
+        request(Part.PRODUCTS, DAD2, " ");
     }
 
     @Test(expected = IllegalArgumentException.class) public void missingHashIsNotAnUnscopedRequest() {

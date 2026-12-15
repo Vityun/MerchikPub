@@ -62,15 +62,10 @@ public final class RnoVisitDataPolicy {
         JsonArray visits = new JsonArray();
         visits.add(String.valueOf(dad2));
         request.add("code_dad2", visits);
-        if (part != Part.PRODUCTS) {
-            JsonArray hashes = new JsonArray();
-            hashes.add(hash);
-            request.add("code_dad2_hash", hashes);
-            request.addProperty("dt_change_from", "0");
-        } else {
-            // Keep the existing tovar_list contract; never reuse its global VPI here.
-            request.addProperty("dt", "0");
-        }
+        JsonArray hashes = new JsonArray();
+        hashes.add(hash);
+        request.add("code_dad2_hash", hashes);
+        request.addProperty(part == Part.PRODUCTS ? "dt" : "dt_change_from", "0");
         return request;
     }
 }

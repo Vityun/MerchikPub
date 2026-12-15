@@ -193,6 +193,10 @@ public class DialogFullPhotoR {
         camera.setVisibility(View.GONE);
     }
 
+    public void hideComment() {
+        comment1.setVisibility(View.GONE);
+    }
+
     public void setCameraPulseEnabled(boolean enabled) {
         cameraPulseEnabled = enabled;
         startCameraPulse();

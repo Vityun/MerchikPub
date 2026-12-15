@@ -26,6 +26,7 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.text.SimpleDateFormat
 import java.time.Instant
+import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Date
@@ -259,57 +260,46 @@ object OrderDataSDBOverride {
 object AchievementsSDBOverride {
     const val BONUS_STATUS_KEY = "bonus_status"
 
+    internal val detailsHiddenByDefault = listOf(
+        "code_dad2", "score_dt", "client_id", "addr_id", "user_id", "sotr_fio", "comment_dt", "dt_change",
+        "confirm_state", "adresa_tp"
+    )
+
     fun getFallbackTitle(key: String): String? = when (key) {
         BONUS_STATUS_KEY -> "Статус премії"
         else -> null
     }
 
     internal fun isDisplayField(key: String, contextUI: ContextUI? = null): Boolean =
-        contextUI == ContextUI.ACHIEVEMENT_DETAILS ||
-                (key != "dt_ut" && (getTranslateId(key) != null || getFallbackTitle(key) != null))
+        if (contextUI == ContextUI.ACHIEVEMENT_DETAILS) detailsFieldTitle(key, contextUI) != null
+        else key != "dt_ut" && (getTranslateId(key) != null || getFallbackTitle(key) != null)
 
+    // Only these fields are available in both the details card and its settings.
     internal fun detailsFieldTitle(key: String, contextUI: ContextUI?): String? =
         if (contextUI != ContextUI.ACHIEVEMENT_DETAILS) null else when (key) {
             "id" -> "Локальний ID"
             "ID" -> "ID на сервері"
             "dt" -> "Дата досягнення"
-            "dt_ut" -> "Дата (Unix)"
-            "img_before_id" -> "ID фото «до»"
-            "img_before" -> "Посилання на фото «до»"
-            "img_before_big" -> "Посилання на повнорозмірне фото «до»"
-            "img_after_id" -> "ID фото «після»"
-            "img_after" -> "Посилання на фото «після»"
-            "img_after_big" -> "Посилання на повнорозмірне фото «після»"
-            "img_before_hash" -> "Хеш фото «до»"
-            "img_after_hash" -> "Хеш фото «після»"
             "score" -> "Оцінка"
             "score_who_nm" -> "Хто оцінив"
             "score_dt" -> "Дата оцінювання"
-            "adresa_nm" -> "Назва торгової точки"
-            "adresa_addr" -> "Адреса торгової точки"
             "adresa_tp" -> "Тип торгової точки"
             "addr_id" -> "Адреса"
-            "spiskli_nm" -> "Назва клієнта"
             "client_id" -> "Клієнт"
             "code_dad2" -> "Код ДАД2"
             "user_id" -> "Виконавець"
             "sotr_fio" -> "ПІБ виконавця"
             "comment_dt" -> "Дата коментаря"
             "comment_txt" -> "Коментар"
-            "comment_user" -> "ID автора коментаря"
             "prem_reason" -> "Підстава для премії"
             "prem_amount" -> "Сума премії"
             "prem_amount_dt" -> "Дата нарахування премії"
             "prem_sotr" -> "Працівник (премія)"
-            "dvi" -> "Для внутрішнього використання (ДВІ)"
             "confirm_state" -> "Стан підтвердження"
             "theme_id" -> "Тема досягнення"
-            "add_requirement_id" -> "ID додаткової вимоги"
-            "manufacturer" -> "ID виробника"
             "tovar_id" -> "ID товару"
-            "showcase_id" -> "ID вітрини"
             "showcase_nm" -> "Назва вітрини"
-            "dt_change" -> "Час останньої зміни (Unix)"
+            "dt_change" -> "Час останньої зміни"
             "error" -> "Код помилки"
             "note" -> "Примітка контролю"
             "currentVisit" -> "Поточний візит"
@@ -321,7 +311,10 @@ object AchievementsSDBOverride {
         "addr_id", "client_id", "user_id", "comment_user", "theme_id", "add_requirement_id",
         "manufacturer", "tovar_id", "showcase_id"
     )
-    private val detailDateFields = setOf("dt", "score_dt", "comment_dt", "prem_amount_dt")
+    private val detailDateFields = setOf("dt", "score_dt", "comment_dt", "prem_amount_dt", "dt_change")
+
+    internal fun isDetailsFieldVisibleByDefault(key: String, rawValue: Any?): Boolean =
+        key !in detailsHiddenByDefault && hasDetailsFieldValue(key, rawValue)
 
     internal fun hasDetailsFieldValue(key: String, rawValue: Any?): Boolean {
         val value = rawValue?.let(::cleanValue).orEmpty()
@@ -330,6 +323,32 @@ object AchievementsSDBOverride {
         if (key in detailDateFields) return value != "0" && !value.startsWith("0000-00-00")
         return true
     }
+
+    internal fun detailsValueUI(key: String, value: Any, showcaseId: Int?): String {
+        if (!hasDetailsFieldValue(key, value)) return "Не визначено"
+        return when (key) {
+            "showcase_nm" -> {
+                val name = cleanValue(value)
+                if (showcaseId == null || showcaseId <= 0) return name
+                val title = name.removePrefix("№$showcaseId ").removePrefix("($showcaseId)").trimStart()
+                "($showcaseId) $title".trimEnd()
+            }
+            in detailDateFields -> formatDetailsDate(cleanValue(value))
+            else -> getValueUI(key, value)
+        }
+    }
+
+    private fun formatDetailsDate(value: String): String = runCatching {
+        val timestamp = value.toLongOrNull()
+        val dateTime = if (timestamp != null) {
+            val instant = if (timestamp >= 100_000_000_000L) Instant.ofEpochMilli(timestamp)
+                          else Instant.ofEpochSecond(timestamp)
+            instant.atZone(ZoneId.systemDefault()).toLocalDateTime()
+        } else {
+            LocalDateTime.parse(value.replace(' ', 'T'))
+        }
+        dateTime.format(DateTimeFormatter.ofPattern("dd MMM yyyy HH:mm", Locale.getDefault()))
+    }.getOrElse { formatDateString(value) }
 
     internal fun updateDetailsVisibilityOverrides(
         defaults: Map<String, Boolean>,

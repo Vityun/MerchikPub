@@ -132,8 +132,8 @@ fun DataObjectUI.toItemUI(
     groupingKeys: List<String> = emptyList(),
     contextUI: ContextUI? = null
 ): DataItemUI {
-    val isAchievementDetails = this is AchievementsSDB && contextUI == ContextUI.ACHIEVEMENT_DETAILS
-    val gson = if (isAchievementDetails) GsonBuilder().serializeNulls().create() else Gson()
+    val achievementDetails = if (contextUI == ContextUI.ACHIEVEMENT_DETAILS) this as? AchievementsSDB else null
+    val gson = if (achievementDetails != null) GsonBuilder().serializeNulls().create() else Gson()
     val jsonObject = try {
         JSONObject(gson.toJson(this))
     } catch (e: Throwable) {
@@ -219,6 +219,8 @@ fun DataObjectUI.toItemUI(
     val hashByIdKey = mapOf(
         "photoServerId" to "photo_hash",
         "photo_do_id" to "photo_do_hash",
+        "img_before_id" to "img_before_hash",
+        "img_after_id" to "img_after_hash",
         // добавь остальные пары при необходимости:
         // "photo_posle_id" to "photo_posle_hash",
     )
@@ -265,13 +267,16 @@ fun DataObjectUI.toItemUI(
 
     fun updateFields(key: String) {
         val valueRaw = jsonObject.opt(key) ?: return
-        val detailTitle = if (isAchievementDetails) AchievementsSDBOverride.detailsFieldTitle(key, contextUI) else null
-        val label = detailTitle ?: nameUIRepository.getTranslateString(fieldTitleSource(key), this.getFieldTranslateId(key))
+        val label = if (achievementDetails != null) {
+            AchievementsSDBOverride.detailsFieldTitle(key, contextUI) ?: return
+        } else {
+            nameUIRepository.getTranslateString(fieldTitleSource(key), this.getFieldTranslateId(key))
+        }
         val fieldModifier = this.getFieldModifier(key, jsonObject)
-        val valueText = when {
-            isAchievementDetails && !AchievementsSDBOverride.hasDetailsFieldValue(key, valueRaw) -> "Не визначено"
-            isAchievementDetails && key == "dt_ut" -> valueRaw.toString()
-            else -> this.getValueUI(key, valueRaw)
+        val valueText = if (achievementDetails != null) {
+            AchievementsSDBOverride.detailsValueUI(key, valueRaw, achievementDetails.showcaseId)
+        } else {
+            this.getValueUI(key, valueRaw)
         }
         val valueModifier = this.getValueModifier(key, jsonObject)
 
