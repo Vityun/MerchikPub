@@ -2,6 +2,7 @@ package ua.com.merchik.merchik.ServerExchange;
 
 import java.util.List;
 import ua.com.merchik.merchik.Globals;
+import ua.com.merchik.merchik.retrofit.ExchangeRequestTiming;
 
 /** Bounded response metadata, without copying/logging HTTP bodies or row contents. */
 public final class SyncExchangeTrace {
@@ -11,10 +12,31 @@ public final class SyncExchangeTrace {
     private Boolean state;
     private String error;
     private int rows = -1;
+    private ExchangeRequestTiming request;
+    private ExchangeRequestTiming.DbWrite write;
+    private boolean committed;
 
     public SyncExchangeTrace(String resource, long from) {
         this.resource = resource;
         this.from = from;
+    }
+
+    @FunctionalInterface
+    public interface RequestOperation<T, E extends Exception> { T run() throws E; }
+
+    public <T, E extends Exception> T request(RequestOperation<T, E> operation) throws E {
+        try (ExchangeRequestTiming.Capture capture = ExchangeRequestTiming.capture()) {
+            try { return operation.run(); }
+            finally { request = capture.request(); }
+        }
+    }
+
+    public void saving(String target) { write = ExchangeRequestTiming.beginSave(request, target); }
+
+    public void committed() {
+        if (write != null) write.saved();
+        write = null;
+        committed = true;
     }
 
     public void response(Boolean state, String error, List<?> rows) {
@@ -24,8 +46,15 @@ public final class SyncExchangeTrace {
     }
 
     public void saved(long vpi) { finish(vpi, null); }
-    public void unchanged() { finish(null, null); }
-    public void failed(Throwable failure) { finish(null, failure); }
+    public void unchanged() {
+        if (!committed && request != null) request.skipSave("empty_or_unchanged");
+        finish(null, null);
+    }
+    public void failed(Throwable failure) {
+        if (write != null) write.failed(failure);
+        else if (!committed && request != null) request.skipSave("request_or_response_failed");
+        finish(null, failure);
+    }
 
     private void finish(Long savedVpi, Throwable failure) {
         Globals.writeToMLOG(failure == null ? "INFO" : "ERROR", "SyncExchange/result",

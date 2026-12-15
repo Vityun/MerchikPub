@@ -103,8 +103,8 @@ public final class PhotoMetadataExchange {
         log("INFO", "request=" + request);
         SyncExchangeTrace trace = new SyncExchangeTrace("images_view/list_image", from);
         try {
-            Response<ModImagesView> response = RetrofitBuilder.getRetrofitInterface()
-                    .MOD_IMAGES_VIEW_CALL(RetrofitBuilder.contentType, request).execute();
+            Response<ModImagesView> response = trace.request(() -> RetrofitBuilder.getRetrofitInterface()
+                    .MOD_IMAGES_VIEW_CALL(RetrofitBuilder.contentType, request).execute());
             if (!response.isSuccessful()) {
                 if (response.errorBody() != null) response.errorBody().close();
                 throw new IllegalStateException("list_image HTTP " + response.code());
@@ -119,6 +119,7 @@ public final class PhotoMetadataExchange {
                 return new Result(rows, Collections.emptyList());
             }
             List<StackPhotoDB> photos;
+            trace.saving(context.incremental ? "Realm_Room" : "Realm");
             try (Realm realm = Realm.getDefaultInstance()) {
                 photos = save(realm, rows, startedLocal, context::requireCurrent);
                 count = realm.where(StackPhotoDB.class).count();
@@ -135,6 +136,7 @@ public final class PhotoMetadataExchange {
                 });
                 savedVpi = saved.vpi;
             }
+            trace.committed();
             trace.saved(savedVpi);
             log("INFO", "saved=" + photos.size() + ", received=" + response.body().getList().size()
                     + ", incremental=" + context.incremental + ", scope=" + context.scope);

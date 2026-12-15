@@ -9,13 +9,9 @@ import android.text.SpannableString;
 import android.text.Spanned;
 import android.text.TextPaint;
 import android.text.style.ClickableSpan;
-import android.util.Log;
 import android.view.View;
 
 import androidx.annotation.RequiresApi;
-
-import com.google.gson.Gson;
-import com.google.gson.JsonObject;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -82,11 +78,8 @@ public class OptionControlTaskAnswer<T> extends OptionControl {
     }
 
     private void getDocumentVar() {
-        Log.e("OptionControlTask", "here");
         if (document instanceof WpDataDB) {
             wpDataDB = (WpDataDB) document;
-
-            Globals.writeToMLOG("INFO", "OptionControlTaskAnswer/getDocumentVar/WpDataDB", "WpDataDB: " + wpDataDB.getId());
 
             documentDate = Clock.getHumanTimeYYYYMMDD(wpDataDB.getDt().getTime() / 1000);     //+TODO CHANGE DATE
 
@@ -102,8 +95,10 @@ public class OptionControlTaskAnswer<T> extends OptionControl {
 
     @RequiresApi(api = Build.VERSION_CODES.N)
     private void executeOption() {
-        Log.e("OptionControlTask", "here");
+        int tasks = 0, checkedComments = 0, tasksMissingPhoto = 0;
+        String dad2 = "unknown";
         try {
+            dad2 = String.valueOf(wpDataDB.getCode_dad2());
             // todo использовать дату ДОКУМЕНТ-30 и ДОКУМЕНТ-1 день, а не ТЕКУЩИЙ-30 и ТЕКУЩИЙ-1
             // todo [Док-30 -- Док-НачалоРабот]
             long date1 = Clock.getDatePeriodLong(-30) / 1000;
@@ -121,12 +116,11 @@ public class OptionControlTaskAnswer<T> extends OptionControl {
             } else {
                 tarList = SQL_DB.tarDao().getTARForOptionControl150822(1, addressId, clientId, userId, 0, date1, date2);
             }
-            Globals.writeToMLOG("INFO", "OptionControlTaskAnswer/executeOption/List<TasksAndReclamationsSDB>", "tarList(" + (tarList != null ? tarList.size() : "null") + "): ");
-
-            // todo Как лучше это оформить?
             if (tarList == null) {
+                Globals.writeToMLOG("ERROR", "OptionControlTaskAnswer/executeOption", "dad2=" + dad2 + ", tarList=null");
                 return;
             }
+            tasks = tarList.size();
 
             // Получаю список клиентов изза изменения за 11.10.22. Новая строчка ниже
             List<String> customerIds = new ArrayList<>();
@@ -155,16 +149,6 @@ public class OptionControlTaskAnswer<T> extends OptionControl {
 
                 ThemeDB theme = ThemeRealm.getThemeById(String.valueOf(item.themeId));
 
-                Log.e("ControlTaskAnswer", "theme: " + new Gson().toJson(theme));
-                Log.e("ControlTaskAnswer", "TasksAndReclamationsSDB: " + new Gson().toJson(item));
-                Globals.writeToMLOG("INFO", "OptionControlTaskAnswer/executeOption/for/data", "item: " + item.id);
-                Globals.writeToMLOG("INFO", "OptionControlTaskAnswer/executeOption/for/data", "theme: " + theme.getID());
-                try {
-                    Globals.writeToMLOG("INFO", "OptionControlTaskAnswer/executeOption/for/TasksAndReclamationsSDB", "TasksAndReclamationsSDB: " + new Gson().fromJson(new Gson().toJson(item), JsonObject.class));
-                } catch (Exception e) {
-                    Globals.writeToMLOG("ERROR", "OptionControlTaskAnswer/executeOption/for/TasksAndReclamationsSDB", "Exception e: " + e);
-                }
-
                 if (theme.getTp().equals("2")) {
                     if (item.noNeedReply == 1) {
                         String msg = context.getString(R.string.option_control_135329_no_need_reply);
@@ -178,7 +162,6 @@ public class OptionControlTaskAnswer<T> extends OptionControl {
                         result.add(item);
 
 //                    } else if (item.lastAnswer.length() == 0 || item.author.equals(item.lastAnswerUserId)) {
-                        Log.e("ControlTaskAnswer", "popali: 1");
 
                     } else if (item.lastAnswer.length() == 0 || userId != item.lastAnswerUserId) {
                         String msg = context.getString(R.string.option_control_135329_not_write_tar_comment);
@@ -190,7 +173,6 @@ public class OptionControlTaskAnswer<T> extends OptionControl {
                         spannableStringBuilder.append(msg).append(": ").append(createLinkedString(item.id1c, item.id)).append("\n");
 
                         result.add(item);
-                        Log.e("ControlTaskAnswer", "popali: 2");
 
                     } else if ((!item.author.equals(item.lastAnswerUserId) && item.lastAnswer.length() < 10)
                             || (!item.author.equals(item.lastAnswerUserId) && countChar(item.lastAnswer, ' ') < 2)) {
@@ -207,7 +189,6 @@ public class OptionControlTaskAnswer<T> extends OptionControl {
                             spannableStringBuilder.append(msg).append(": ").append(createLinkedString(item.id1c, item.id)).append("\n");
                             result.add(item);
                         }
-                        Log.e("ControlTaskAnswer", "popali: 3");
 
                     } else if (theme.need_photo == 1) {
                         String msg = context.getString(R.string.option_control_135329_no_photo);
@@ -223,14 +204,10 @@ public class OptionControlTaskAnswer<T> extends OptionControl {
                             commentsRealm = TARCommentsRealm.getTARCommentsToOptionControl(item.id, item.vinovnik, null);
                             if (commentsRealm != null) {
                                 for (TARCommentsDB tarCommentItem : commentsRealm) {
-                                    Globals.writeToMLOG("INFO", "OptionControlTaskAnswer/executeOption/for/data/need_photo", "tarCommentItem.photo: " + tarCommentItem.photo);
-                                    Globals.writeToMLOG("INFO", "OptionControlTaskAnswer/executeOption/for/data/need_photo", "tarCommentItem.photo_hash: " + tarCommentItem.photo_hash);
-
+                                    checkedComments++;
                                     if (!checkHavePhoto(tarCommentItem)) {
                                         missingPhoto = true;
                                         comm = tarCommentItem.comment == null ? "" : tarCommentItem.comment;
-                                        Globals.writeToMLOG("INFO", "OptionControlTaskAnswer/executeOption/for/data/need_photo", "comm: " + comm);
-
                                         break;
                                     }
                                 }
@@ -238,22 +215,18 @@ public class OptionControlTaskAnswer<T> extends OptionControl {
                         }
 
                         if (!comm.equals("")) {
+                            tasksMissingPhoto++;
                             spannableStringBuilder.append("Для даної теми ви повинні додати ФотоЗвіт до коментаря: <")
                                     .append(comm).append("> (").append(createLinkedString(item.id1c, item.id)).append(" от ").append(Clock.getHumanTimeSecPattern(item.dtRealPost / 1000, "dd-MM")).append(")").append("\n");
 
                             result.add(item);
                         } else if (missingPhoto || commentsRealm == null || commentsRealm.isEmpty()) {
-                            Globals.writeToMLOG("INFO", "OptionControlTaskAnswer/executeOption/for/data/need_photo", "Missing photo evidence, tarId=" + item.id);
-
+                            tasksMissingPhoto++;
                             massageToUser = msg;
                             spannableStringBuilder.append(msg).append(": ").append(createLinkedString(item.id1c, item.id)).append("\n");
 
                             result.add(item);
-                        } else {
-                            Globals.writeToMLOG("INFO", "OptionControlTaskAnswer/executeOption/for/data/need_photo",
-                                    "Photo check passed for comments: tarId=" + item.id + ", userId=" + item.vinovnik);
                         }
-                        Log.e("ControlTaskAnswer", "popali: 4");
 
                     } else if (theme.need_report == 1) {
 
@@ -267,22 +240,10 @@ public class OptionControlTaskAnswer<T> extends OptionControl {
                             spannableStringBuilder.append(msg).append(": ").append(createLinkedString(item.id1c, item.id)).append("\n");
 
                             result.add(item);
-                        } else {
-                            Globals.writeToMLOG("INFO", "OptionControlTaskAnswer/executeOption/for/data", "rp: " + rp.size());
                         }
-                        Log.e("ControlTaskAnswer", "popali: 5");
-
-                    } else {
-                        // Смотрю в потолок
-                        Log.e("ControlTaskAnswer", "theme.getTp(): " + theme.getTp());
-
                     }
-                } else {
-                    // Смотрю в потолок, бо тема у задачи = 3 и ничего блокироваться не должно
                 }
             }
-
-            Globals.writeToMLOG("INFO", "OptionControlTaskAnswer/executeOption/List<TasksAndReclamationsSDB>", "result: " + result.size());
 
             taskCount = result.size(); // Число задач по которым возникли проблемы.
             // Блокировка
@@ -321,10 +282,14 @@ public class OptionControlTaskAnswer<T> extends OptionControl {
             setIsBlockOption(signal);    // Установка блокирует ли опция работу приложения или нет
 
             checkUnlockCode(optionDB);
-            Globals.writeToMLOG("INFO", "OptionControlTaskAnswer/executeOption/spannableStringBuilder", "spannableStringBuilder: " + spannableStringBuilder);
+            Globals.writeToMLOG("INFO", "OptionControlTaskAnswer/summary",
+                    "dad2=" + dad2 + ", option=135329, mode=" + nnkMode + ", tasks=" + tasks
+                            + ", checkedComments=" + checkedComments + ", tasksMissingPhoto=" + tasksMissingPhoto
+                            + ", problems=" + taskCount + ", signal=" + signal);
         } catch (Exception e) {
             e.printStackTrace();
-            Globals.writeToMLOG("ERROR", "OptionControlTaskAnswer/executeOption/Exception", "Exception e: " + e);
+            Globals.writeToMLOG("ERROR", "OptionControlTaskAnswer/executeOption/Exception",
+                    "dad2=" + dad2 + ", tasks=" + tasks + ", checkedComments=" + checkedComments + ", error=" + e);
         }
     }
 

@@ -38,6 +38,7 @@ import ua.com.merchik.merchik.data.RetrofitResponse.tables.planogramm.Planogramm
 import ua.com.merchik.merchik.data.RetrofitResponse.tables.planogramm.PlanogrammVizitShowcaseResponse;
 import ua.com.merchik.merchik.database.room.AppDatabase;
 import ua.com.merchik.merchik.database.room.RoomManager;
+import ua.com.merchik.merchik.retrofit.ExchangeRequestTiming;
 import ua.com.merchik.merchik.retrofit.RetrofitBuilder;
 
 import static ua.com.merchik.merchik.ServerExchange.TablesExchange.CatalogSyncPolicy.Table;
@@ -185,20 +186,26 @@ public final class CatalogDataExchange {
         log(context, "request: full=" + full + ", knownRows=" + knownRows + ", excludedIds="
                 + (full ? 0 : ids.size()) + ", exclusion=" + context.table.exclusion
                 + ", idField=" + context.table.exclusionIdField() + ", scope=" + context.scope + ", VPI=none");
-        List<T> rows = dataset.load(request);
+        List<T> rows;
+        ExchangeRequestTiming timing;
+        try (ExchangeRequestTiming.Capture capture = ExchangeRequestTiming.capture()) {
+            rows = dataset.load(request);
+            timing = capture.request();
+        }
         context.requireCurrent();
         if (rows.isEmpty()) {
+            if (timing != null) timing.skipSave("empty_catalog");
             log(context, "empty; local rows and full-refresh time unchanged");
             return rows;
         }
-        db.runInTransaction(() -> {
+        ExchangeRequestTiming.saveCaptured(timing, "Room_catalog", () -> db.runInTransaction(() -> {
             context.requireCurrent();
             dataset.save(db, rows);
             SynchronizationCursorSDB saved = CatalogSyncPolicy.fullReceipt(context.table, context.scope, full,
                     TrustedTime.nowServerSecOrLocalSec(), rows.size(), dataset.downloadedCount(dataset.local(db)));
             if (saved != null) db.synchronizationCursorDao().save(saved);
             context.requireCurrent();
-        });
+        }));
         log(context, "saved: full=" + full + ", rows=" + rows.size());
         return rows;
     }

@@ -167,6 +167,7 @@ import ua.com.merchik.merchik.Options.Controls.OptionControlTwoWorkInOneDay;
 import ua.com.merchik.merchik.PhotoReports;
 import ua.com.merchik.merchik.R;
 import ua.com.merchik.merchik.Utils.CustomString;
+import ua.com.merchik.merchik.Utils.UiWorkTiming;
 import ua.com.merchik.merchik.ServerExchange.Exchange;
 import ua.com.merchik.merchik.ServerExchange.ReportPrepareSync;
 import ua.com.merchik.merchik.VersionApp;
@@ -255,7 +256,12 @@ public class Options {
     // =============================================================================================
     // КОНТРОЛЬ ОПЦИЙ - закладинка або сигнал
     public <T> void optionControl(Context context, T dataDB, OptionsDB optionsDB, OptionMassageType type, NNKMode mode, OptionControl.UnlockCodeResultListener unlockCodeResultListener) {
+        optionControl(context, dataDB, optionsDB, type, mode, unlockCodeResultListener, null);
+    }
 
+    public <T> void optionControl(Context context, T dataDB, OptionsDB optionsDB, OptionMassageType type, NNKMode mode,
+                                  OptionControl.UnlockCodeResultListener unlockCodeResultListener, OptionRowCounters counters) {
+        UiWorkTiming.Option timing = UiWorkTiming.INSTANCE.check("optionControl", optionsDB, mode);
         try {
             Log.e("OPTION_CONTROL", "=======================================================");
             Log.e("OPTION_CONTROL", "HERE(0): " + optionsDB.getOptionControlId());
@@ -291,6 +297,7 @@ public class Options {
             int optionControlId = Integer.parseInt(controlId);
             if (mode == NNKMode.NULL_AND_COLLUM_A_B && optionControlId == 0)
                 optionControlId = Integer.parseInt(optionsDB.getOptionId());
+            timing.resolvedControl(optionControlId);
 
             OptionMassageType newOptionType = new OptionMassageType();
             switch (mode) {
@@ -352,6 +359,7 @@ public class Options {
                 case 160568:
                     OptionControlPhotoShowcase<?> optionControlPhotoShowcase = new OptionControlPhotoShowcase<>(context, dataDB, optionsDB, newOptionType, mode, unlockCodeResultListener);
                     optionControlPhotoShowcase.showOptionMassage("");
+                    if (counters != null) counters.put(optionsDB, optionControlId, optionControlPhotoShowcase.getCounter());
                     break;
 
                 case 135708:
@@ -445,6 +453,7 @@ public class Options {
                 case 135330:
                     OptionControlReclamationAnswer<?> optionControlReclamationAnswer = new OptionControlReclamationAnswer<>(context, dataDB, optionsDB, newOptionType, mode, unlockCodeResultListener);
                     optionControlReclamationAnswer.showOptionMassage("");
+                    if (counters != null) counters.put(optionsDB, optionControlId, String.valueOf(optionControlReclamationAnswer.problemReclamationCount()));
                     break;
 
                 case 132624:
@@ -460,6 +469,7 @@ public class Options {
                 case 84001:
                     OptionControlAddOpinion<?> optionControlAddOpinion = new OptionControlAddOpinion<>(context, dataDB, optionsDB, newOptionType, mode, unlockCodeResultListener);
                     optionControlAddOpinion.showOptionMassage("");
+                    if (counters != null) counters.put(optionsDB, optionControlId, optionControlAddOpinion.currentOpinionStatus());
                     break;
 
                 case 168439:
@@ -471,6 +481,7 @@ public class Options {
                 case 135329:
                     OptionControlTaskAnswer<?> optionControlTaskAnswer = new OptionControlTaskAnswer<>(context, dataDB, optionsDB, newOptionType, mode, unlockCodeResultListener);
                     optionControlTaskAnswer.showOptionMassage("");
+                    if (counters != null) counters.put(optionsDB, optionControlId, String.valueOf(optionControlTaskAnswer.problemTaskCount()));
                     break;
 
                 case 141893:
@@ -644,6 +655,9 @@ public class Options {
                     try {
                         OptionControlAdditionalRequirementsMark<?> optionControlAdditionalRequirementsMark = new OptionControlAdditionalRequirementsMark<>(context, dataDB, optionsDB, newOptionType, mode, unlockCodeResultListener);
                         optionControlAdditionalRequirementsMark.showOptionMassage("");
+                        if (counters != null && optionControlAdditionalRequirementsMark.getRequirementCount() != null) {
+                            counters.put(optionsDB, optionControlId, optionControlAdditionalRequirementsMark.getRequirementCount().toString());
+                        }
                     } catch (Exception e) {
                         Globals.writeToMLOG("ERROR", "OptionControlAdditionalRequirementsMark", "Exception e: " + e);
                         Globals.writeToMLOG("ERROR", "OptionControlAdditionalRequirementsMark", "e.printStackTrace(): " + Arrays.toString(e.getStackTrace()));
@@ -654,6 +668,9 @@ public class Options {
                     try {
                         OptionControlAdditionalMaterialsMark<?> optionControlAdditionalMaterialsMark = new OptionControlAdditionalMaterialsMark<>(context, dataDB, optionsDB, newOptionType, mode, unlockCodeResultListener);
                         optionControlAdditionalMaterialsMark.showOptionMassage("");
+                        if (counters != null && optionControlAdditionalMaterialsMark.getMaterialCount() != null) {
+                            counters.put(optionsDB, optionControlId, optionControlAdditionalMaterialsMark.getMaterialCount().toString());
+                        }
                     } catch (Exception e) {
                         Globals.writeToMLOG("ERROR", "OptionControlAdditionalMaterialsMark", "Exception e: " + e);
                         Globals.writeToMLOG("ERROR", "OptionControlAdditionalMaterialsMark", "e.printStackTrace(): " + Arrays.toString(e.getStackTrace()));
@@ -667,6 +684,7 @@ public class Options {
                 case 141067:
                     OptionControlStockBalanceTovar<?> optionControlStockBalanceTovar = new OptionControlStockBalanceTovar<>(context, dataDB, optionsDB, newOptionType, mode, unlockCodeResultListener);
                     optionControlStockBalanceTovar.showOptionMassage("");
+                    if (counters != null) counters.put(optionsDB, optionControlId, optionControlStockBalanceTovar.currentStockBalanceCount());
                     break;
 
                 case 135448:
@@ -699,7 +717,10 @@ public class Options {
                 }
             }
         } catch (Exception e) {
+            timing.failed();
             OptionControl.logOptionError("Options/optionControl", optionsDB, mode, e);
+        } finally {
+            timing.close();
         }
 
     }
@@ -1891,12 +1912,17 @@ public class Options {
 
     /* Проверка Опции - кнопка, провести отчет */
     public <T> int optControl(View view, Context context, T dataDB, OptionsDB optionCurrent, int optionId, OptionsDB optionBlock, OptionMassageType type, NNKMode mode, OptionControl.UnlockCodeResultListener unlockCodeResultListener) {
+        UiWorkTiming.Option timing = UiWorkTiming.INSTANCE.check("optControl", optionCurrent, mode);
+        timing.resolvedControl(optionId);
         try {
             return executeOptionControl(view, context, dataDB, optionCurrent, optionId, optionBlock, type, mode, unlockCodeResultListener);
         } catch (RuntimeException e) {
+            timing.failed();
             OptionControl.logOptionError("Options/optControl/" + optionId,
                     mode == NNKMode.BLOCK ? optionBlock : optionCurrent, mode, e);
             throw e;
+        } finally {
+            timing.close();
         }
     }
 

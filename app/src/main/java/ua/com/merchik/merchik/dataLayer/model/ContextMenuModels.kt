@@ -119,6 +119,7 @@ data class ContextMenuActionEvent(
 )
 
 object ContextMenuActionIds {
+    const val OPEN = "open"
     const val EDIT = "edit"
     const val OPEN_ORDER = "open_order"
     const val OPEN_UFMD_SELECTOR = "open_ufmd_selector"
@@ -204,6 +205,14 @@ data class ContextMenuActionPreset(
 }
 
 object ContextMenuPresets {
+    private const val CHOOSE_ACTION_TITLE = "Обрати дію"
+
+    val Open = ContextMenuActionPreset(
+        actionId = ContextMenuActionIds.OPEN,
+        title = "Відкрити",
+        leading = MenuLeading.DrawableIcon(R.drawable.ic_eye)
+    )
+
     val Add = ContextMenuActionPreset(
         actionId = "add",
         title = "Додати",
@@ -344,6 +353,56 @@ object ContextMenuPresets {
         leading = MenuLeading.DrawableIcon(R.drawable.ic_sort_down)
     )
 
+    internal fun listItemEntries(
+        primary: List<ContextMenuEntry.Action>,
+        selection: List<ContextMenuEntry.Action>,
+        grouped: Boolean,
+        actions: ContextMenuEntry.Submenu? = null
+    ): List<ContextMenuEntry> = withClose(buildList {
+        addAll(primary)
+        if (selection.isNotEmpty()) {
+            add(ContextMenuEntry.Divider("selection_section"))
+            add(ContextMenuEntry.Submenu(
+                id = "list_selection",
+                title = "Позначення елементів",
+                leading = MenuLeading.DrawableIcon(R.drawable.ic_multiple_select),
+                items = selection
+            ))
+        }
+        add(ContextMenuEntry.Divider("list_section"))
+        add(if (grouped) {
+            ContextMenuEntry.Submenu(
+                id = "list_grouping",
+                title = "Групування",
+                leading = ListSettings.leading,
+                items = listOf(CollapseList.toEntry(), ExpandList.toEntry())
+            )
+        } else ListSettings.toEntry())
+        if (actions != null) {
+            add(ContextMenuEntry.Divider("actions_section"))
+            add(actions)
+        }
+    })
+
+    internal fun chooseActionMenu(id: String, entries: List<ContextMenuEntry.Action>) =
+        ContextMenuEntry.Submenu(
+            id = id,
+            title = CHOOSE_ACTION_TITLE,
+            leading = AdditionalWorkAdd.leading,
+            items = withClose(entries),
+            presentation = SubmenuPresentation.OVERLAY
+        )
+
+    internal fun chooseActionDialog(payload: ContextMenuPayload, entries: List<ContextMenuEntry.Action>) =
+        ContextMenuUiState(
+            payload = payload,
+            header = ContextMenuHeaderUi(title = CHOOSE_ACTION_TITLE),
+            entries = withClose(entries)
+        )
+
+    private fun withClose(entries: List<ContextMenuEntry>): List<ContextMenuEntry> =
+        if (entries.isEmpty()) listOf(Close.toEntry())
+        else entries + listOf(ContextMenuEntry.Divider("close_section"), Close.toEntry())
 }
 
 inline fun <reified T : DataObjectUI> DataItemUI.rawAs(): T? =

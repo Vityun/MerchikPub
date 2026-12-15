@@ -57,14 +57,15 @@ public final class LocationDevicesExchange {
         request.addProperty("dt_change_from", Long.toString(from));
         SyncExchangeTrace trace = new SyncExchangeTrace("location/device_list", from);
         try {
-            LocationDevicesResponse response = RetrofitBuilder.getRetrofitInterface()
-                    .GET_LOCATION_DEVICES_RX(RetrofitBuilder.contentType, request).blockingGet();
+            LocationDevicesResponse response = trace.request(() -> RetrofitBuilder.getRetrofitInterface()
+                    .GET_LOCATION_DEVICES_RX(RetrofitBuilder.contentType, request).blockingGet());
             trace.response(response == null ? null : response.state, response == null ? null : response.error,
                     response == null ? null : response.list);
             List<LocationDevices> rows = LocationDevicesSyncPolicy.rows(response);
             long watermark = SyncResponsePolicy.downloadWatermark(previous.getLastDownloadTime(),
                     LocationDevicesSyncPolicy.savedWatermark(from, started), rows.size());
             // Data and cursor commit together. An account change or failed batch rolls both back.
+            trace.saving("Room");
             db.runInTransaction(() -> {
                 context.requireCurrent();
                 for (int offset = 0; offset < rows.size(); offset += 1000) {
@@ -79,6 +80,7 @@ public final class LocationDevicesExchange {
                         current.isUserGenerated(), DownloadStatus.SUCCESS, current.getLastUploadStatus()));
                 context.requireCurrent();
             });
+            trace.committed();
             trace.saved(watermark);
         } catch (RuntimeException error) {
             trace.failed(error);

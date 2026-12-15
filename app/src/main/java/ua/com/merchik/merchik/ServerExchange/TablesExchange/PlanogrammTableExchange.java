@@ -18,6 +18,7 @@ import ua.com.merchik.merchik.Globals;
 import ua.com.merchik.merchik.ViewHolders.Clicks;
 import ua.com.merchik.merchik.data.Database.Room.Planogram.PlanogrammVizitShowcaseSDB;
 import ua.com.merchik.merchik.data.TestJsonUpload.StandartData;
+import ua.com.merchik.merchik.retrofit.ExchangeRequestTiming;
 import ua.com.merchik.merchik.retrofit.RetrofitBuilder;
 
 
@@ -107,7 +108,8 @@ public class PlanogrammTableExchange {
 
                             // Если есть что обновлять
                             if (!idsToUpdate.isEmpty()) {
-                                SQL_DB.planogrammVizitShowcaseDao().markUploaded(idsToUpdate);
+                                ExchangeRequestTiming.save(response, "Room_planogram_ack",
+                                        () -> SQL_DB.planogrammVizitShowcaseDao().markUploaded(idsToUpdate));
                                 Log.d("Planogram", "Обновлено uploadStatus=0 для ID: " + idsToUpdate);
                                 Globals.writeToMLOG("INFO", "1_D_PlanogrammSDB", "Обновлено uploadStatus=0 для ID: " + idsToUpdate);
 

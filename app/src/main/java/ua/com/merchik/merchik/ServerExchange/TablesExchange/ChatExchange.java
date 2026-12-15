@@ -83,8 +83,8 @@ public final class ChatExchange {
             Runnable saveRows;
             int count;
             if (table == TableName.CHAT) {
-                ChatResponse body = execute(RetrofitBuilder.getRetrofitInterface()
-                        .GET_TABLE_CHAT(RetrofitBuilder.contentType, request));
+                ChatResponse body = trace.request(() -> execute(RetrofitBuilder.getRetrofitInterface()
+                        .GET_TABLE_CHAT(RetrofitBuilder.contentType, request)));
                 trace.response(body.state, body.error, body.list);
                 List<ChatSDB> rows = ChatSyncPolicy.requireSuccessfulList(body.state, body.error, body.list);
                 for (ChatSDB row : rows) {
@@ -98,8 +98,8 @@ public final class ChatExchange {
                     ReportConductRecovery.stage(userId, db, session, rows);
                 };
             } else {
-                ChatGrpResponse body = execute(RetrofitBuilder.getRetrofitInterface()
-                        .CHAT_GRP_DOWNLOAD(RetrofitBuilder.contentType, request));
+                ChatGrpResponse body = trace.request(() -> execute(RetrofitBuilder.getRetrofitInterface()
+                        .CHAT_GRP_DOWNLOAD(RetrofitBuilder.contentType, request)));
                 trace.response(body.state, body.error, body.list);
                 List<ChatGrpSDB> rows = ChatSyncPolicy.requireSuccessfulList(body.state, body.error, body.list);
                 for (ChatGrpSDB row : rows) {
@@ -110,6 +110,7 @@ public final class ChatExchange {
             }
             long watermark = SyncResponsePolicy.downloadWatermark(sync.getLastDownloadTime(),
                     ChatSyncPolicy.savedWatermark(from, started), count);
+            trace.saving("Room");
             db.runInTransaction(() -> {
                 requireCurrentAccount(db, userId, session);
                 saveRows.run();
@@ -122,6 +123,7 @@ public final class ChatExchange {
                         DownloadStatus.SUCCESS, current.getLastUploadStatus()));
                 requireCurrentAccount(db, userId, session);
             });
+            trace.committed();
             Globals.writeToMLOG("INFO", "ChatExchange/saved", "table=" + table.getCode()
                     + ", rows=" + count + ", vpi=" + watermark + ", requestStartedSec=" + started);
             trace.saved(watermark);

@@ -324,24 +324,24 @@ fun GroupDeck(
         keepTopCardVisibleWhenExpanded,
         settingsItems
     ) {
-        Log.e(
-            GROUP_DECK_DEBUG,
-            """
-        GroupDeck compose:
-        level=$level
-        groupKey=${groupMeta?.groupKey}
-        groupTitle=${groupMeta?.title}
-        expanded=$expanded
-
-        hasGroupTitle=$hasGroupTitle
-        isGroupHeaderEnabled=$isGroupHeaderEnabled
-        showGroupHeader=$showGroupHeader
-        keepTopCardVisibleWhenExpanded=$keepTopCardVisibleWhenExpanded
-
-        enabledSettings=${settingsItems.enabledKeysDebug()}
-        allSettings=${settingsItems.allKeysDebug()}
-        """.trimIndent()
-        )
+//        Log.e(
+//            GROUP_DECK_DEBUG,
+//            """
+//        GroupDeck compose:
+//        level=$level
+//        groupKey=${groupMeta?.groupKey}
+//        groupTitle=${groupMeta?.title}
+//        expanded=$expanded
+//
+//        hasGroupTitle=$hasGroupTitle
+//        isGroupHeaderEnabled=$isGroupHeaderEnabled
+//        showGroupHeader=$showGroupHeader
+//        keepTopCardVisibleWhenExpanded=$keepTopCardVisibleWhenExpanded
+//
+//        enabledSettings=${settingsItems.enabledKeysDebug()}
+//        allSettings=${settingsItems.allKeysDebug()}
+//        """.trimIndent()
+//        )
     }
 
     val currentGroupingKey = remember(groupingFields, level) {
@@ -445,20 +445,20 @@ fun GroupDeck(
         forcedTopCardKeys,
         topCardVisibilityColumName
     ) {
-        Log.e(
-            GROUP_DECK_DEBUG,
-            """
-        GroupDeck top-card:
-        level=$level
-        groupKey=${groupMeta?.groupKey}
-        hasDeck=$hasDeck
-        expanded=$expanded
-        forceColumnNameForDeck=$forceColumnNameForDeck
-        forcedGroupTitleKey=$forcedGroupTitleKey
-        forcedTopCardKeys=${forcedTopCardKeys.joinToString(", ").ifBlank { "<none>" }}
-        topCardVisibilityColumName=$topCardVisibilityColumName
-        """.trimIndent()
-        )
+//        Log.e(
+//            GROUP_DECK_DEBUG,
+//            """
+//        GroupDeck top-card:
+//        level=$level
+//        groupKey=${groupMeta?.groupKey}
+//        hasDeck=$hasDeck
+//        expanded=$expanded
+//        forceColumnNameForDeck=$forceColumnNameForDeck
+//        forcedGroupTitleKey=$forcedGroupTitleKey
+//        forcedTopCardKeys=${forcedTopCardKeys.joinToString(", ").ifBlank { "<none>" }}
+//        topCardVisibilityColumName=$topCardVisibilityColumName
+//        """.trimIndent()
+//        )
     }
 
 
@@ -529,17 +529,17 @@ fun GroupDeck(
                     keepTopCardVisibleWhenExpanded,
                     showTopCardBlock
                 ) {
-                    Log.e(
-                        GROUP_DECK_DEBUG,
-                        """
-        GroupDeck visibility:
-        level=$level
-        groupKey=${groupMeta?.groupKey}
-        expanded=$expanded
-        keepTopCardVisibleWhenExpanded=$keepTopCardVisibleWhenExpanded
-        showTopCardBlock=$showTopCardBlock
-        """.trimIndent()
-                    )
+//                    Log.e(
+//                        GROUP_DECK_DEBUG,
+//                        """
+//        GroupDeck visibility:
+//        level=$level
+//        groupKey=${groupMeta?.groupKey}
+//        expanded=$expanded
+//        keepTopCardVisibleWhenExpanded=$keepTopCardVisibleWhenExpanded
+//        showTopCardBlock=$showTopCardBlock
+//        """.trimIndent()
+//                    )
                 }
 
                 if (hasDeck && showTopCardBlock) {

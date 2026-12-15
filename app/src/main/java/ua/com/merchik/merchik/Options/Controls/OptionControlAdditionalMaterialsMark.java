@@ -33,6 +33,11 @@ import ua.com.merchik.merchik.database.realm.tables.CustomerRealm;
 public class OptionControlAdditionalMaterialsMark<T> extends OptionControl {
     public int OPTION_CONTROL_ADD_COMMENT_ID = 138342;
     public boolean signal = true;
+    private Integer materialCount;
+
+    public Integer getMaterialCount() {
+        return materialCount;
+    }
 
     private WpDataDB wpDataDB;
     private long dateDocumentLong;
@@ -86,6 +91,7 @@ public class OptionControlAdditionalMaterialsMark<T> extends OptionControl {
 //            List<AdditionalMaterialsJOINAdditionalMaterialsAddressSDB> data = SQL_DB.additionalMaterialsDao().getAllForOptionTEST(optionDB.getClientId(), Integer.parseInt(optionDB.getAddrId()), "1", "0");
 //            List<AdditionalMaterialsJOINAdditionalMaterialsAddressSDB> data = SQL_DB.additionalMaterialsDao().getAllForOptionTEST(optionDB.getClientId(), Integer.parseInt(optionDB.getAddrId()), "0");
             List<AdditionalMaterialsJOINAdditionalMaterialsAddressSDB> data = SQL_DB.additionalMaterialsDao().getAllForOptionTEST2(optionDB.getClientId(), "0");
+            if (data != null) materialCount = data.size();
 
             // Проверяем, есть ли вообще данные
             if (data != null && data.size() > 0) {

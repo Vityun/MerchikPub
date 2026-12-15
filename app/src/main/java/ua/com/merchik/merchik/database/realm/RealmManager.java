@@ -45,6 +45,7 @@ import ua.com.merchik.merchik.data.synchronization.SynchronizationTimetableRepos
 import ua.com.merchik.merchik.data.RealmModels.AddressDB;
 import ua.com.merchik.merchik.database.room.RoomManager;
 import ua.com.merchik.merchik.database.room.repository.ReferenceDictionaryRepository;
+import ua.com.merchik.merchik.retrofit.ExchangeRequestTiming;
 import ua.com.merchik.merchik.data.RealmModels.AppUsersDB;
 import ua.com.merchik.merchik.data.RealmModels.ArticleDB;
 import ua.com.merchik.merchik.data.RealmModels.CustomerDB;
@@ -756,7 +757,8 @@ public class RealmManager {
         if (list.isEmpty()) return true;
 
         Log.e("REALM_DB_UPDATE", "setPromo_S");
-        INSTANCE.executeTransaction(realm -> realm.copyToRealmOrUpdate(list));
+        ExchangeRequestTiming.saveCurrent("Realm_promos",
+                () -> INSTANCE.executeTransaction(realm -> realm.copyToRealmOrUpdate(list)));
         Log.e("REALM_DB_UPDATE", "setPromo_E");
         return true;
     }

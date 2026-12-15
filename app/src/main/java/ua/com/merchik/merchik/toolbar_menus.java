@@ -115,6 +115,7 @@ import ua.com.merchik.merchik.ServerExchange.TablesExchange.VotesExchange;
 import ua.com.merchik.merchik.ServerExchange.TablesLoadingUnloading;
 import ua.com.merchik.merchik.Utils.FileCompressor;
 import ua.com.merchik.merchik.Utils.LocationUtils;
+import ua.com.merchik.merchik.Utils.UiWorkTiming;
 import ua.com.merchik.merchik.Utils.toast.Toasty;
 import ua.com.merchik.merchik.ViewHolders.Clicks;
 import ua.com.merchik.merchik.data.Database.Room.Chat.ChatSDB;
@@ -1139,9 +1140,11 @@ public class toolbar_menus extends AppCompatActivity implements NavigationView.O
                     .setMessage("Надіслати файл з логом рoботы застосунку розробнику.")
 //                    .setOnCancelAction(() -> Unit.INSTANCE)
                     .setOnConfirmAction("Вiдправити", () -> {
-                        if (internetStatus == 1)
-                            sendEmail();
-                        else {
+                        if (internetStatus == 1) {
+                            LogWriter.afterPendingWrites(() -> {
+                                if (!isFinishing() && !isDestroyed()) sendEmail();
+                            });
+                        } else {
                             alertErrorNoInternet();
                         }
                         return Unit.INSTANCE; // Для совместимости с Kotlin
@@ -1434,17 +1437,21 @@ public class toolbar_menus extends AppCompatActivity implements NavigationView.O
         public void run() {
 //            if (false)
                 if (Globals.getCurrentUserId() != 172906)
-                    if (Globals.getCurrentUserId() != 19653)
+                    if (Globals.getCurrentUserId() != 19653) {
+                        UiWorkTiming.Cron timing = UiWorkTiming.INSTANCE.cron();
                         try {
+                            timing.step("prepare");
                             Log.e("КРОНЧИК", "Time: " + Clock.getHumanTime());
                             callCounter++;
 
+                            timing.step("synchronizationSignal");
                             synchronizationSignal("SIGNAL", null);
 
 //                globals.fixMP(null)
 //            Log.e("КРОНЧИК", "stackPhotoDBAll: " + StackPhotoRealm.getAll().size());
 
                             // 22.04.2021 Ужасная хрень. Если нет данных от GPS -- оно начинает его слушать.
+                            timing.step("gps");
                             ua.com.merchik.merchik.trecker.switchedOff = !ua.com.merchik.merchik.trecker.enabledGPS;
 
                             if (ua.com.merchik.merchik.trecker.switchedOff) {
@@ -1452,29 +1459,41 @@ public class toolbar_menus extends AppCompatActivity implements NavigationView.O
                                 ua.com.merchik.merchik.trecker.SetUpLocationListener(toolbar_menus.this);
                             }
 
+                            timing.step("sessionLog");
                             Log.e("КРОНЧИК", "SESSION: " + Globals.getCurrentSessionId());
                             Log.e("КРОНЧИК", "login: " + login);
                             Log.e("КРОНЧИК", "password: " + password);
 
+                            timing.step("ensureWebSocketConnectedForCurrentSession");
                             ensureWebSocketConnectedForCurrentSession(toolbar_menus.this);
 
-                            if (callCounter % 2 == 0)
+                            if (callCounter % 2 == 0) {
+                                timing.step("sessionCheckAndLogin");
                                 server.sessionCheckAndLogin(toolbar_menus.this, login, password);   // Проверка активности сессии и логин, если сессия протухла
+                            }
+                            timing.step("internetStatus");
                             internetStatus = server.internetStatus();       // Обновление статуса интеренета
 //            pingServer(1);                            // ОБМЕН ЦВЕТ
 //                RealmManager.stackPhotoDeletePhoto();           // Удаление фото < 2 дня
+                            timing.step("lightStatus");
                             lightStatus();                                  // Обновление статуса Светофоров
+                            timing.step("setupBadge");
                             setupBadge(realmResults.size()); // Подсчёт кол-ва фоток в БД & Установка числа в счётчик
                             // Explicit work-end/conduct requests retry independently of automatic exchange.
+                            timing.step("flushPending");
                             ua.com.merchik.merchik.Options.ReportConductManager.flushPending();
 
+                            timing.step("testMSG");
                             globals.testMSG(toolbar_menus.this);
 
+                            timing.step("internetStatusLog");
                             Log.e("КРОНЧИК", "internetStatus: " + internetStatus);
 
                             globals.writeToMLOG(" CRON.internetStatus: " + internetStatus + "\n");
 
+                            timing.step("cronCheckUploadsPhotoOnServer");
                             cronCheckUploadsPhotoOnServer();                // Получение инфы о "загруженности" фоток
+                            timing.step("uploadAchievemnts");
                             exchange.uploadAchievemnts();
 
 
@@ -1484,26 +1503,34 @@ public class toolbar_menus extends AppCompatActivity implements NavigationView.O
 
 
                                 try {
+                                    timing.step("sendAndUpdateLog");
                                     tablesLoadingUnloading.sendAndUpdateLog();
                                 } catch (Exception e) {
+                                    timing.failed();
                                     Globals.writeToMLOG("ERROR", "CRON LOG MP", "Exception e: " + e);
                                 }
 
+                                timing.step("cronUpdateTables");
                                 tablesLoadingUnloading.cronUpdateTables();
 
                                 try {
+                                    timing.step("uploadReportPrepareToServer");
                                     Globals.writeToMLOG("INFO", "CRON uploadReportPrepare", "Start");
                                     tablesLoadingUnloading.uploadReportPrepareToServer();
                                 } catch (Exception e) {
+                                    timing.failed();
                                     Globals.writeToMLOG("ERROR", "CRON uploadReportPrepare", "Exception e: " + e);
                                 }
 
                                 try {
+                                    timing.step("sendARMark");
                                     exchange.sendARMark();
                                 } catch (Exception e) {
+                                    timing.failed();
                                 }
 
                                 try {
+                                    timing.step("uploadVotes");
                                     votesExchange.uploadVotes(new Clicks.clickObjectAndStatus() {
                                         @Override
                                         public void onSuccess(Object data) {
@@ -1516,11 +1543,13 @@ public class toolbar_menus extends AppCompatActivity implements NavigationView.O
                                         }
                                     });
                                 } catch (Exception e) {
+                                    timing.failed();
                                     Globals.writeToMLOG("ERROR", "startExchange/VotesExchange/", "Exception e: " + e);
                                 }
 
 
                                 // Новый обмен. Нужно ещё донастроить для нормальной работы.
+                                timing.step("sendPhotoComments");
                                 if (exchange == null) {
                                     exchange = new Exchange();
                                 }
@@ -1530,24 +1559,30 @@ public class toolbar_menus extends AppCompatActivity implements NavigationView.O
 //                        loadingStart();
 
                                 if (photoReports.permission) {
+                                    timing.step("uploadPhotoReports");
                                     Globals.writeToMLOG("INFO", "CRON/PhotoReports", "Start upload photo reports. upload permission: true");
                                     //##############
                                     photoReports.uploadPhotoReports(PhotoReports.UploadType.AUTO);
                                 } else {
+                                    timing.step("photoReportsSkipped");
                                     Globals.writeToMLOG("INFO", "CRON/PhotoReports", "Start upload photo reports. upload permission: false");
                                 }
 
-                                if (Exchange.exchangeTime + exchange.retryTime < System.currentTimeMillis())
+                                if (Exchange.exchangeTime + exchange.retryTime < System.currentTimeMillis()) {
+                                    timing.step("startExchange");
                                     exchange.startExchange();
-                                else {
+                                } else {
 //                        exchange.sendWpData2();
+                                    timing.step("sendTAR");
                                     exchange.sendTAR();              // Выгрузка на сервер ЗИР-а
+                                    timing.step("uploadTARComments");
                                     exchange.uploadTARComments(null);    // Выгрузка ЗИР переписки(коммнетариев)
 //                        exchange.downloadAchievements();
                                 }
 
                                 // выгрузка окончания работы
                                 try {
+                                    timing.step("sendWpDataToServer");
                                     exchange.sendWpDataToServer(new Click() {
                                         @Override
                                         public <T> void onSuccess(T data) {
@@ -1562,6 +1597,7 @@ public class toolbar_menus extends AppCompatActivity implements NavigationView.O
                                         }
                                     });
                                 } catch (Exception e) {
+                                    timing.failed();
                                     Log.e("ERORR", "E: " + e.getMessage());
                                     Globals.writeToMLOG("ERROR", "startExchange/sendWpDataToServer/", "Exception e: " + e);
                                 }
@@ -1569,6 +1605,7 @@ public class toolbar_menus extends AppCompatActivity implements NavigationView.O
 //                    tablesLoadingUnloading.updateWpData();
                                 // Загрузка Задач и Рекламаций
                                 try {
+                                    timing.step("downloadTaR");
                                     tarExchange.downloadTaR(new ExchangeInterface.ExchangeResponseInterface() {
                                         @Override
                                         public <T> void onSuccess(List<T> data) {
@@ -1583,6 +1620,7 @@ public class toolbar_menus extends AppCompatActivity implements NavigationView.O
                                     });
 
                                     // доп заработок
+                                    timing.step("resumePendingAndSync");
                                     RnoRequestCoordinator.resumePendingAndSync(toolbar_menus.this);
 //                                tablesLoadingUnloading.donwloadPlanBudgetForConfirmDecision(toolbar_menus.this);
 //                                    ##########################
@@ -1593,12 +1631,14 @@ public class toolbar_menus extends AppCompatActivity implements NavigationView.O
 
 
                                 } catch (Exception e) {
+                                    timing.failed();
                                     Globals.writeToMLOG("ERROR", "toolbar_menus.KPOH", "Exception: " + e.getMessage());
                                 }
                             }
 
 
                             // Пишет статус логина. Или режим работы приложения
+                            timing.step("toolbarStatus");
                             toolbarMwnuItemServer = getText(R.string.test_ping).toString();
 //                if (Globals.onlineStatus) {
 //                    toolbarMwnuItemServer = getResources().getString(R.string.txt_sever) + "(" + getResources().getString(R.string.txt_online) + ")";
@@ -1607,8 +1647,12 @@ public class toolbar_menus extends AppCompatActivity implements NavigationView.O
 //                }
                             Log.e("КРОНЧИК", "Globals.onlineStatus: " + toolbarMwnuItemServer);
                         } catch (Exception e) {
+                            timing.failed();
                             Log.e("КРОНЧИК", "Exception" + e);
+                        } finally {
+                            timing.close();
                         }
+                    }
 
 
             globals.handlerCount.postDelayed(this, 10000);  //повтор раз в 10 секунд

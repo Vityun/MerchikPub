@@ -35,6 +35,7 @@ import ua.com.merchik.merchik.data.RetrofitResponse.tables.update.reportprepare.
 import ua.com.merchik.merchik.data.UploadToServ.ReportPrepareServ;
 import ua.com.merchik.merchik.database.realm.RealmManager;
 import ua.com.merchik.merchik.database.realm.tables.ReportPrepareRealm;
+import ua.com.merchik.merchik.retrofit.ExchangeRequestTiming;
 import ua.com.merchik.merchik.retrofit.RetrofitBuilder;
 
 /** All RP requests and their Realm commits run sequentially on the main thread. */
@@ -105,6 +106,7 @@ public final class ReportPrepareSync {
             boolean automatic = !force && callback == null;
             if (automatic) automaticQueued = true;
             int user = Globals.getCurrentUserId();
+            ExchangeRequestTiming.QueueStamp appQueue = new ExchangeRequestTiming.QueueStamp();
             enqueue(done -> {
                 if (automatic) automaticQueued = false;
                 if (user != Globals.getCurrentUserId()) {
@@ -112,13 +114,14 @@ public final class ReportPrepareSync {
                     done.run();
                     return;
                 }
-                startUpload(user, force, dad2, callback, done);
+                startUpload(user, force, dad2, callback, done, appQueue);
             }, error -> fail(callback, "Cannot start upload: " + error));
         });
     }
 
     private static void startUpload(int user, boolean force, String dad2,
-                                    ExchangeInterface.ExchangeResponseInterface callback, Runnable done) {
+                                    ExchangeInterface.ExchangeResponseInterface callback, Runnable done,
+                                    ExchangeRequestTiming.QueueStamp appQueue) {
         List<ReportPrepareServ> selected = new ArrayList<>();
         long now = SystemClock.elapsedRealtime();
         try {
@@ -142,7 +145,7 @@ public final class ReportPrepareSync {
             request.add("data", GSON.toJsonTree(selected));
             log("SEND force=" + force + ", ids=" + sent.keySet());
             Log.e("UPLOAD_DATA", "set_report_data: " + request);
-            RetrofitBuilder.getRetrofitInterface().SEND_RP(RetrofitBuilder.contentType, request)
+            RetrofitBuilder.getRetrofitInterface().SEND_RP(RetrofitBuilder.contentType, request, appQueue)
                     .enqueue(new Callback<ReportPrepareUploadResponse>() {
                         @Override public void onResponse(Call<ReportPrepareUploadResponse> call,
                                                          Response<ReportPrepareUploadResponse> response) {
@@ -165,7 +168,8 @@ public final class ReportPrepareSync {
                                         acceptedIds.add(item.elementId);
                                     }
                                 }
-                                Set<Long> cleared = new HashSet<>(ReportPrepareRealm.acknowledgeUpload(sent, acceptedIds));
+                                Set<Long> cleared = new HashSet<>(ExchangeRequestTiming.saveResult(response,
+                                        "Realm_rp_ack", () -> ReportPrepareRealm.acknowledgeUpload(sent, acceptedIds)));
                                 for (String id : acceptedIds) {
                                     boolean same = cleared.contains(Long.parseLong(id));
                                     if (same) {
@@ -241,11 +245,12 @@ public final class ReportPrepareSync {
                                  Long refreshDad2) {
         int user = Globals.getCurrentUserId();
         JsonObject snapshot = request.deepCopy();
+        ExchangeRequestTiming.QueueStamp appQueue = new ExchangeRequestTiming.QueueStamp();
         onMain(() -> enqueue(done -> {
             ensureUser();
             RnoVisitDataExchange.authorizeTargetedRequest(snapshot);
             Call<ReportPrepareServer> call = RetrofitBuilder.getRetrofitInterface()
-                    .ReportPrepareServer_RESPONSE(RetrofitBuilder.contentType, snapshot);
+                    .ReportPrepareServer_RESPONSE(RetrofitBuilder.contentType, snapshot, appQueue);
             if (user != Globals.getCurrentUserId()) {
                 try { callback.onFailure(call, new IllegalStateException("User changed")); }
                 finally { done.run(); }
@@ -268,9 +273,15 @@ public final class ReportPrepareSync {
                                 boolean merged;
                                 try {
                                     beforeSave.accept(body.getList());
-                                    merged = refreshDad2 == null
-                                            ? ReportPrepareRealm.mergeServerRows(body.getList())
-                                            : ReportPrepareRealm.reconcileUnstartedVisit(refreshDad2, body.getList());
+                                    if (refreshDad2 != null && body.getList().isEmpty()) {
+                                        ExchangeRequestTiming.skipSave(response, "empty_visit_refresh");
+                                        merged = ReportPrepareRealm.reconcileUnstartedVisit(refreshDad2, body.getList());
+                                    } else {
+                                        merged = ExchangeRequestTiming.saveResult(response, "Realm_report_prepare",
+                                                () -> refreshDad2 == null
+                                                        ? ReportPrepareRealm.mergeServerRows(body.getList())
+                                                        : ReportPrepareRealm.reconcileUnstartedVisit(refreshDad2, body.getList()));
+                                    }
                                 } finally {
                                     ReportPrepareRealm.logDownloadedFaces(body);
                                 }
@@ -285,6 +296,8 @@ public final class ReportPrepareSync {
                                         RealmManager.setToSynchronizationTimetableDB(table);
                                     }
                                 }
+                            } else {
+                                ExchangeRequestTiming.skipSave(response, "invalid_rp_response");
                             }
                             callback.onResponse(call, response);
                         } catch (RuntimeException e) {

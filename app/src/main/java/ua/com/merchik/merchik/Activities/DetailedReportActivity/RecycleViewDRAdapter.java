@@ -96,6 +96,7 @@ import ua.com.merchik.merchik.R;
 import ua.com.merchik.merchik.features.main.options.OptionTextColors;
 import ua.com.merchik.merchik.Utils.CodeGenerator;
 import ua.com.merchik.merchik.Utils.CustomString;
+import ua.com.merchik.merchik.Utils.UiWorkTiming;
 import ua.com.merchik.merchik.ViewHolders.Clicks;
 import ua.com.merchik.merchik.data.Database.Room.AchievementsSDB;
 import ua.com.merchik.merchik.data.Database.Room.AddressSDB;
@@ -1913,7 +1914,9 @@ public class RecycleViewDRAdapter<T> extends RecyclerView.Adapter<RecycleViewDRA
             }
 
 
-            viewHolder.bind(optionsButtons, siteObjectsSDB);
+            try (UiWorkTiming.Option rowTiming = UiWorkTiming.INSTANCE.row("RecycleViewDRAdapter", optionsButtons)) {
+                viewHolder.bind(optionsButtons, siteObjectsSDB);
+            }
         } catch (Exception e) {
             Globals.writeToMLOG("INFO", "RecycleViewDRAdapter/onBindViewHolder", "Exception e: " + e);
             Globals.writeToMLOG("INFO", "RecycleViewDRAdapter/onBindViewHolder", "Exception exception: " + Arrays.toString(e.getStackTrace()));
@@ -2102,8 +2105,11 @@ public class RecycleViewDRAdapter<T> extends RecyclerView.Adapter<RecycleViewDRA
                         OptionMassageType newOptionType = new OptionMassageType();
                         newOptionType.type = DIALOG;
 
-                        OptionControlAvailabilityControlPhotoRemainingGoods<?> optionControlAvailabilityControlPhotoRemainingGoods =
-                                new OptionControlAvailabilityControlPhotoRemainingGoods<>(context, (WpDataDB) dataDB, option, newOptionType, Options.NNKMode.CHECK, null);
+                        OptionControlAvailabilityControlPhotoRemainingGoods<?> optionControlAvailabilityControlPhotoRemainingGoods;
+                        try (UiWorkTiming.Option galleryTiming = UiWorkTiming.INSTANCE.check("photoGallery", option, Options.NNKMode.CHECK)) {
+                            optionControlAvailabilityControlPhotoRemainingGoods =
+                                    new OptionControlAvailabilityControlPhotoRemainingGoods<>(context, (WpDataDB) dataDB, option, newOptionType, Options.NNKMode.CHECK, null);
+                        }
                         if (optionControlAvailabilityControlPhotoRemainingGoods.signal && option.getOptionControlId().equals("159707")) {
                             optionControlAvailabilityControlPhotoRemainingGoods.showOptionMassage("");
                         } else {

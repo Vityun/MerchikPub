@@ -35,6 +35,11 @@ import ua.com.merchik.merchik.database.realm.tables.AdditionalRequirementsRealm;
 public class OptionControlAdditionalRequirementsMark<T> extends OptionControl {
     public int OPTION_CONTROL_ADD_COMMENT_ID = 138341;
     public boolean signal = true;
+    private Integer requirementCount;
+
+    public Integer getRequirementCount() {
+        return requirementCount;
+    }
 
     private WpDataDB wpDataDB;
     private long dateDocumentLong;
@@ -95,6 +100,7 @@ public class OptionControlAdditionalRequirementsMark<T> extends OptionControl {
 //            List<AdditionalRequirementsDB> data = RealmManager.INSTANCE.copyFromRealm(realmResults);
 
             List<AdditionalRequirementsDB> data = AdditionalRequirementsRealm.getData3(document, HIDE_FOR_USER, ttCategory, null, 1);
+            if (data != null) requirementCount = data.size();
 
 //            // DEBUG DATA-------------
 //            try {

@@ -158,6 +158,7 @@ import ua.com.merchik.merchik.dialogs.features.LoadingDialogWithPercent;
 import ua.com.merchik.merchik.dialogs.features.MessageDialogBuilder;
 import ua.com.merchik.merchik.dialogs.features.dialogLoading.ProgressViewModel;
 import ua.com.merchik.merchik.dialogs.features.dialogMessage.DialogStatus;
+import ua.com.merchik.merchik.retrofit.ExchangeRequestTiming;
 import ua.com.merchik.merchik.retrofit.RetrofitBuilder;
 
 
@@ -379,6 +380,7 @@ public class TablesLoadingUnloading {
                     }
 
                     SQL_DB.tovarGroupDao().insertData(list)
+                            .compose(ExchangeRequestTiming.trackSave("Room_product_groups"))
                             .subscribeOn(Schedulers.io())
                             .compose(ExchangeWork.track())
                             .subscribe(new DisposableCompletableObserver() {
@@ -508,6 +510,7 @@ public class TablesLoadingUnloading {
                             wpDataDBList = VisitDataResponsePolicy.requireList(response.code(),
                                     body.getState(), body.getError(), body.getList());
                         } catch (IllegalStateException e) {
+                            ExchangeRequestTiming.skipSave(response, "invalid_plan_response");
                             initialDownloadFailed("wp_data", e.getMessage());
                             readyWPData = false;
                             return;
@@ -586,17 +589,21 @@ public class TablesLoadingUnloading {
 
 //                                Toast.makeText(context, "Added " + wpDataDBList.size() + " works", Toast.LENGTH_LONG).show();
                                 Log.e("downloadWPData", "Added " + wpDataDBList.size() + " works");
-                                RealmManager.updateWorkPlanFromServer(wpDataDBList);
+                                ExchangeRequestTiming.save(response, "Realm_wp_data",
+                                        () -> RealmManager.updateWorkPlanFromServer(wpDataDBList));
                                 if (sTable != null) {
                                     sTable.setVpi_app(TrustedTime.syncWatermarkSec(sTable.getVpi_app(), 60));
                                     RealmManager.setToSynchronizationTimetableDB(sTable);
                                 }
-                                RoomManager.SQL_DB.initStateDao().markWpLoaded();
+                                ExchangeRequestTiming.save(response, "Room_plan_ready",
+                                        () -> RoomManager.SQL_DB.initStateDao().markWpLoaded());
                             } else {
 //                                Toast.makeText(context, "No works added", Toast.LENGTH_LONG).show();
                                 Log.e("downloadWPData", "No works added");
 
-                                RoomManager.SQL_DB.initStateDao().markWpLoaded();
+                                ExchangeRequestTiming.skipSave(response, "empty_plan");
+                                ExchangeRequestTiming.save(response, "Room_plan_ready",
+                                        () -> RoomManager.SQL_DB.initStateDao().markWpLoaded());
                                 Globals.writeToMLOG("INFO", "TablesLoadingUnloading/downloadWPData/empty",
                                         "Confirmed empty; plan ready, nearby works requested, local data and VPI unchanged");
                                 isdownloadWPData = false;
@@ -1981,7 +1988,8 @@ public class TablesLoadingUnloading {
                 try {
                     if (response.isSuccessful() && response.body().getState()) {
 
-                        RealmManager.setGroupTypeV2(response.body().getList());
+                        ExchangeRequestTiming.save(response, "Realm_client_groups",
+                                () -> RealmManager.setGroupTypeV2(response.body().getList()));
 
                     }
                 } catch (Exception e) {
@@ -2021,7 +2029,8 @@ public class TablesLoadingUnloading {
                 try {
                     if (response.isSuccessful() && response.body() != null) {
                         if (response.body().getState() && response.body().getList() != null && !response.body().getList().isEmpty()) {
-                            RealmManager.setOptions2(response.body().getList());
+                            ExchangeRequestTiming.save(response, "Realm_visit_options",
+                                    () -> RealmManager.setOptions2(response.body().getList()));
                             click.click(response.body().getList());
                         } else {
                             click.click("Обновить данные не получилось. Обратитесь к своему руководителю.");
@@ -2072,8 +2081,13 @@ public class TablesLoadingUnloading {
                         if (body == null) throw new IllegalStateException("Empty body: HTTP " + response.code());
                         List<OptionsDB> rows = VisitDataResponsePolicy.requireList(response.code(),
                                 body.getState(), body.getError(), body.getList());
-                        if (!rows.isEmpty()) RealmManager.setOptions(rows);
-                        RoomManager.SQL_DB.initStateDao().markOptionsLoaded();
+                        if (!rows.isEmpty()) {
+                            ExchangeRequestTiming.save(response, "Realm_options", () -> RealmManager.setOptions(rows));
+                        } else {
+                            ExchangeRequestTiming.skipSave(response, "empty_options");
+                        }
+                        ExchangeRequestTiming.save(response, "Room_options_ready",
+                                () -> RoomManager.SQL_DB.initStateDao().markOptionsLoaded());
                         readyOptions = true;
                         Globals.writeToMLOG("INFO", "StartupExchange/options", "Saved rows=" + rows.size());
                         if (rows.isEmpty()) Globals.writeToMLOG("INFO", "TablesLoadingUnloading/downloadOptions/empty",
@@ -3258,7 +3272,8 @@ id_exclude - иди товаров которые есть в приложени
                 if (response.isSuccessful() && response.body() != null) {
                     Log.e("TAG_TABLE", "RESPONSEdownloadErrorTable: " + compactBodyLog(response.body()));
                     if (response.body().getState()) {
-                        RealmManager.setError(response.body().getList());
+                        ExchangeRequestTiming.save(response, "Realm_errors",
+                                () -> RealmManager.setError(response.body().getList()));
 //                        if (RealmManager.setError(response.body().getList()))
 //                            if (pg != null)
 //                                if (pg.isShowing())
@@ -4522,7 +4537,8 @@ id_exclude - иди товаров которые есть в приложени
                         Log.e("downloadTARComments", "response " + compactBodyLog(response.body()));
                         if (response.body() != null && response.body().getList() != null && response.body().getList().size() > 0) {
                             Globals.writeToMLOG("ERROR", "downloadTARComments/onResponse", "response.body().getList(): " + response.body().getList().size());
-                            TARCommentsRealm.setTARCommentsDB(response.body().getList());
+                            ExchangeRequestTiming.save(response, "Realm_tar_comments",
+                                    () -> TARCommentsRealm.setTARCommentsDB(response.body().getList()));
                         }
                     } catch (Exception e) {
                         Log.e("downloadTARComments", "onResponse/Exception e" + e);
@@ -4660,7 +4676,8 @@ id_exclude - иди товаров которые есть в приложени
                         if (response.isSuccessful()) {
                             if (response.body() != null) {
                                 if (response.body().getList() != null && response.body().getList().size() > 0) {
-                                    AdditionalRequirementsMarkRealm.setDataToDB(response.body().getList());
+                                    ExchangeRequestTiming.save(response, "Realm_requirement_marks",
+                                            () -> AdditionalRequirementsMarkRealm.setDataToDB(response.body().getList()));
                                 }
                             }
                         }
@@ -4703,7 +4720,8 @@ id_exclude - иди товаров которые есть в приложени
 
                 if (response.body() != null && response.body().list != null
                         && response.body().state && !response.body().list.isEmpty())
-                    SQL_DB.opinionDao().insertAll(response.body().list);
+                    ExchangeRequestTiming.save(response, "Room_opinions",
+                            () -> SQL_DB.opinionDao().insertAll(response.body().list));
             }
 
             @Override
@@ -4730,7 +4748,8 @@ id_exclude - иди товаров которые есть в приложени
                 Log.e("downloadOpinions2", "Response: " + compactBodyLog(response.body()));
                 if (response.body() != null && response.body().list != null
                         && response.body().state && !response.body().list.isEmpty())
-                    SQL_DB.opinionThemeDao().insertAll(response.body().list);
+                    ExchangeRequestTiming.save(response, "Room_opinion_themes",
+                            () -> SQL_DB.opinionThemeDao().insertAll(response.body().list));
             }
 
             @Override
@@ -4808,7 +4827,9 @@ id_exclude - иди товаров которые есть в приложени
                 try {
                     if (response.body() != null && response.body().list != null
                             && response.body().state && !response.body().list.isEmpty())
-                        SQL_DB.tovarGroupClientDao().insertData(response.body().list).compose(ExchangeWork.track()).subscribe(new DisposableCompletableObserver() {
+                        SQL_DB.tovarGroupClientDao().insertData(response.body().list)
+                                .compose(ExchangeRequestTiming.trackSave("Room_client_product_groups"))
+                                .compose(ExchangeWork.track()).subscribe(new DisposableCompletableObserver() {
                             @Override
                             public void onComplete() {
                                 try {

@@ -74,6 +74,7 @@ import androidx.lifecycle.Lifecycle
 import my.nanihadesuka.compose.LazyColumnScrollbar
 import my.nanihadesuka.compose.ScrollbarSettings
 import ua.com.merchik.merchik.R
+import ua.com.merchik.merchik.Utils.AppDiagnostics
 import ua.com.merchik.merchik.dataLayer.ContextUI
 import ua.com.merchik.merchik.dataLayer.ModeUI
 import ua.com.merchik.merchik.dataLayer.SelectedMode
@@ -199,7 +200,7 @@ fun FilteringDialog(
                     if (it.enabled)
                         ItemDateFilterUI(
                             it, selectedFilterDateStart, selectedFilterDateEnd,
-
+                            logWorkPlanCalendar = viewModel.contextUI == ContextUI.WP_DATA_IN_CONTAINER,
                             onStartDateChanged = { date -> viewModel.setStartDate(date) },
                             onEndDateChanged = { date -> viewModel.setEndDate(date) })
                     else
@@ -426,7 +427,8 @@ private fun ItemDateFilterUI(
     selectedFilterDateStart: LocalDate?,
     selectedFilterDateEnd: LocalDate?,
     onStartDateChanged: (LocalDate) -> Unit,
-    onEndDateChanged: (LocalDate) -> Unit
+    onEndDateChanged: (LocalDate) -> Unit,
+    logWorkPlanCalendar: Boolean = false
 ) {
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -436,13 +438,15 @@ private fun ItemDateFilterUI(
         DatePicker(
             title = "Дата з",
             enabled = it.enabled,
-            date = selectedFilterDateStart
+            date = selectedFilterDateStart,
+            workPlanDateField = if (logWorkPlanCalendar) AppDiagnostics.DateField.FROM else null
         ) { newDate -> onStartDateChanged(newDate) }
 
         DatePicker(
             title = "Дата по",
             enabled = it.enabled,
-            date = selectedFilterDateEnd
+            date = selectedFilterDateEnd,
+            workPlanDateField = if (logWorkPlanCalendar) AppDiagnostics.DateField.TO else null
         ) { newDate -> onEndDateChanged(newDate) }
     }
 }

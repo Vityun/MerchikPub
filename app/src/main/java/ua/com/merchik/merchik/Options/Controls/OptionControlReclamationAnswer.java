@@ -78,7 +78,7 @@ public class OptionControlReclamationAnswer<T> extends OptionControl {
             List<TasksAndReclamationsSDB> result = new ArrayList<>();
             List<TasksAndReclamationsSDB> tarList = ReclamationAnswerScope.candidates(wpDataDB);
 
-            Globals.writeToMLOG("INFO", "OptionControlTaskAnswer/executeOption/List<TasksAndReclamationsSDB>", "tarList: " + tarList);
+            Globals.writeToMLOG("INFO", "OptionControlReclamationAnswer/executeOption/List<TasksAndReclamationsSDB>", "tarList: " + tarList);
 
             // todo Как лучше это оформить?
             if (tarList == null) {
@@ -167,7 +167,7 @@ public class OptionControlReclamationAnswer<T> extends OptionControl {
 
                             result.add(item);
                         } else {
-                            Globals.writeToMLOG("INFO", "OptionControlTaskAnswer/executeOption/for/data/need_photo",
+                            Globals.writeToMLOG("INFO", "OptionControlReclamationAnswer/executeOption/for/data/need_photo",
                                     "Photo check passed for comments: tarId=" + item.id + ", userId=" + item.vinovnik);
                         }
 
@@ -191,7 +191,7 @@ public class OptionControlReclamationAnswer<T> extends OptionControl {
                 }
             }
 
-            Globals.writeToMLOG("INFO", "OptionControlTaskAnswer/executeOption/List<TasksAndReclamationsSDB>", "result: " + result);
+            Globals.writeToMLOG("INFO", "OptionControlReclamationAnswer/executeOption/List<TasksAndReclamationsSDB>", "result: " + result);
 
             reclamationCount = result.size(); // Число задач по которым возникли проблемы.
 //            if (reclamationCount > 0) {
@@ -231,9 +231,9 @@ public class OptionControlReclamationAnswer<T> extends OptionControl {
 
             setIsBlockOption(signal);    // Установка блокирует ли опция работу приложения или нет
             checkUnlockCode(optionDB);
-            Globals.writeToMLOG("INFO", "OptionControlTaskAnswer/executeOption/spannableStringBuilder", "spannableStringBuilder: " + spannableStringBuilder);
+            Globals.writeToMLOG("INFO", "OptionControlReclamationAnswer/executeOption/spannableStringBuilder", "spannableStringBuilder: " + spannableStringBuilder);
         } catch (Exception e) {
-            Globals.writeToMLOG("ERROR", "OptionControlTaskAnswer/executeOption/Exception", "Exception e: " + e);
+            Globals.writeToMLOG("ERROR", "OptionControlReclamationAnswer/executeOption/Exception", "Exception e: " + e);
         }
 
     }
@@ -267,7 +267,7 @@ public class OptionControlReclamationAnswer<T> extends OptionControl {
             int count = msg.length();
             res.setSpan(clickableSpan, 0, count, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
         } catch (Exception e) {
-            Globals.writeToMLOG("ERROR", "OptionControlTaskAnswer/createLinkedString/Exception", "Exception e: " + e);
+            Globals.writeToMLOG("ERROR", "OptionControlReclamationAnswer/createLinkedString/Exception", "Exception e: " + e);
         }
         return res;
     }

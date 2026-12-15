@@ -43,7 +43,6 @@ import ua.com.merchik.merchik.dataLayer.model.ContextMenuPresets
 import ua.com.merchik.merchik.dataLayer.model.ContextMenuUiState
 import ua.com.merchik.merchik.dataLayer.model.DataItemUI
 import ua.com.merchik.merchik.dataLayer.model.MenuLeading
-import ua.com.merchik.merchik.dataLayer.model.SubmenuPresentation
 import ua.com.merchik.merchik.dataLayer.model.rawAs
 import ua.com.merchik.merchik.database.realm.RealmManager
 import ua.com.merchik.merchik.database.realm.tables.AdditionalRequirementsRealm
@@ -670,10 +669,8 @@ class ShowcaseDBViewModel @Inject constructor(
     }
 
     private fun buildShowcaseEntries(payload: ContextMenuPayload): List<ContextMenuEntry> {
-        val isActiveGrouped = uiState.value.groupingFields.any { it.key?.isNotBlank() == true }
-
-        return buildList {
-            add(
+        return ContextMenuPresets.listItemEntries(
+            primary = listOf(
                 ContextMenuEntry.Action(
                     id = "showcase_view_photo",
                     actionId = ContextMenuActionIds.SHOWCASE_VIEW_PHOTO,
@@ -681,30 +678,21 @@ class ShowcaseDBViewModel @Inject constructor(
                     leading = MenuLeading.DrawableIcon(
                         if (isPhotoCapture) android.R.drawable.ic_menu_camera else R.drawable.ic_eye
                     )
-                )
-            )
-
-            add(
+                ),
                 ContextMenuEntry.Action(
                     id = "showcase_add",
                     actionId = "showcase_add",
                     title = "Додати",
                     leading = MenuLeading.Text("+"),
                     enabled = false
-                )
-            )
-
-            add(
+                ),
                 ContextMenuEntry.Action(
                     id = "showcase_edit",
                     actionId = "showcase_edit",
                     title = "Змінити",
                     leading = MenuLeading.DrawableIcon(R.drawable.ic_24),
                     enabled = false
-                )
-            )
-
-            add(
+                ),
                 ContextMenuEntry.Action(
                     id = "showcase_delete",
                     actionId = "showcase_delete",
@@ -712,56 +700,14 @@ class ShowcaseDBViewModel @Inject constructor(
                     leading = MenuLeading.DrawableIcon(R.drawable.ic_delete),
                     enabled = false
                 )
-            )
-
-            add(ContextMenuEntry.Divider("showcase_divider_open_selection"))
-
-            add(
-                ContextMenuEntry.Submenu(
-                    id = "showcase_submenu_selection",
-                    title = "Позначення элементiв",
-                    leading = MenuLeading.DrawableIcon(R.drawable.ic_multiple_select),
-                    items = buildShowcaseSelectionEntries(payload),
-                    presentation = SubmenuPresentation.INLINE_EXPAND,
-                    expandedByDefault = false
-                )
-            )
-
-            add(ContextMenuEntry.Divider("showcase_divider_selection_list"))
-
-            if (!isActiveGrouped) {
-                add(
-                    ContextMenuPresets.ListSettings.toEntry(
-                        id = "showcase_list_settings"
-                    )
-                )
-            } else {
-                add(
-                    ContextMenuEntry.Submenu(
-                        id = "showcase_submenu_list",
-                        title = "Групування",
-                        leading = MenuLeading.DrawableIcon(R.drawable.ic_sort_down),
-                        items = buildShowcaseListEntries(),
-                        presentation = SubmenuPresentation.INLINE_EXPAND,
-                        expandedByDefault = false
-                    )
-                )
-            }
-
-            add(ContextMenuEntry.Divider("showcase_divider_list_actions"))
-
-            add(DeactivationKind.SHOWCASE.actionsMenu())
-            add(ContextMenuEntry.Divider("showcase_root_divider_close"))
-
-            add(
-                ContextMenuPresets.Close.toEntry(
-                    id = "showcase_root_close"
-                )
-            )
-        }
+            ),
+            selection = buildShowcaseSelectionEntries(payload),
+            grouped = uiState.value.groupingFields.any { !it.key.isNullOrBlank() },
+            actions = DeactivationKind.SHOWCASE.actionsMenu()
+        )
     }
 
-    private fun buildShowcaseSelectionEntries(payload: ContextMenuPayload): List<ContextMenuEntry> {
+    private fun buildShowcaseSelectionEntries(payload: ContextMenuPayload): List<ContextMenuEntry.Action> {
         val items = payload.selectedItems
         val payloadIds = items.map { it.stableId }.toSet()
         val allItems = uiState.value.items
@@ -804,17 +750,6 @@ class ShowcaseDBViewModel @Inject constructor(
             ContextMenuPresets.Invert.toEntry(
                 id = "showcase_selection_invert",
                 enabled = payloadIds.isNotEmpty()
-            )
-        )
-    }
-
-    private fun buildShowcaseListEntries(): List<ContextMenuEntry> {
-        return listOf(
-            ContextMenuPresets.CollapseList.toEntry(
-                id = "showcase_list_collapse"
-            ),
-            ContextMenuPresets.ExpandList.toEntry(
-                id = "showcase_list_expand"
             )
         )
     }

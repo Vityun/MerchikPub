@@ -97,6 +97,8 @@ public class RetrofitBuilder {
 
 
         OkHttpClient.Builder httpClientBuilder = new OkHttpClient.Builder();
+        httpClientBuilder.eventListenerFactory(ExchangeRequestTiming::listener);
+        httpClientBuilder.addInterceptor(ExchangeRequestTiming::dispatch);
         httpClientBuilder.addInterceptor(new TimeoutInterceptor());
 //        httpClientBuilder.addInterceptor(new HtmlEntityInterceptor());
         httpClientBuilder.addInterceptor(new StateErrorBroadcastInterceptor());
@@ -143,7 +145,7 @@ public class RetrofitBuilder {
                 .addConverterFactory(GsonConverterFactory.create(gson))
                 .addCallAdapterFactory(new ExchangeCallAdapterFactory())
                 .addCallAdapterFactory(RxJava3CallAdapterFactory.create())
-                .client(client)
+                .callFactory(ExchangeRequestTiming.calls(client))
                 .build();
 
         Dispatcher imageDispatcher = new Dispatcher(Executors.newFixedThreadPool(8));
@@ -155,6 +157,8 @@ public class RetrofitBuilder {
 //                .dispatcher(new Dispatcher(executorServiceForImage))
                 .connectTimeout(30, TimeUnit.SECONDS)
                 .readTimeout(30, TimeUnit.SECONDS)
+                .eventListenerFactory(ExchangeRequestTiming::listener)
+                .addInterceptor(ExchangeRequestTiming::dispatch)
                 .build();
 
 
@@ -162,7 +166,7 @@ public class RetrofitBuilder {
                 .baseUrl(url)
                 .addConverterFactory(GsonConverterFactory.create(gson))
                 .addCallAdapterFactory(RxJava3CallAdapterFactory.create())
-                .client(imageClient)
+                .callFactory(ExchangeRequestTiming.calls(imageClient))
                 .build();
 
 
@@ -170,7 +174,8 @@ public class RetrofitBuilder {
         // Background diagnostics must not display global server-error dialogs.
         OkHttpClient.Builder silentClient = client.newBuilder();
         silentClient.interceptors().removeIf(interceptor -> interceptor instanceof StateErrorBroadcastInterceptor);
-        silentInterfaceAPI = retrofit.newBuilder().client(silentClient.build()).build().create(RetrofitInterface.class);
+        silentInterfaceAPI = retrofit.newBuilder().callFactory(ExchangeRequestTiming.calls(silentClient.build()))
+                .build().create(RetrofitInterface.class);
         interfaceAPIforImage = retrofitForImage.create(RetrofitInterface.class);
     }
 

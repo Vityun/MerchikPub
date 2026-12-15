@@ -50,6 +50,7 @@ import ua.com.merchik.merchik.data.TestJsonUpload.PhotoFromSite.PhotoTableReques
 import ua.com.merchik.merchik.data.TestJsonUpload.StandartData;
 import ua.com.merchik.merchik.database.realm.RealmManager;
 import ua.com.merchik.merchik.database.realm.tables.StackPhotoRealm;
+import ua.com.merchik.merchik.retrofit.ExchangeRequestTiming;
 import ua.com.merchik.merchik.retrofit.RetrofitBuilder;
 
 /**
@@ -236,7 +237,8 @@ public class PhotoDownload {
                                             stackPhotoDB.setCode_iza(item.codeIZA);
 
 
-                                            RealmManager.stackPhotoSavePhoto(stackPhotoDB);
+                                            ExchangeRequestTiming.save(response, "Realm_downloaded_photo",
+                                                    () -> RealmManager.stackPhotoSavePhoto(stackPhotoDB));
                                             result.onSuccess("photo id = " + id +
                                                     ", PhotoServerId: " + item.getID() +
                                                     ", hash: " + item.getHash());
@@ -1072,7 +1074,7 @@ public class PhotoDownload {
                                 if (data.toString().length() > 0) {
                                     Bitmap bmp = BitmapFactory.decodeStream(data);
                                     if (bmp != null) {
-                                        exchange.onSuccess(bmp);
+                                        ExchangeRequestTiming.handle(response, () -> exchange.onSuccess(bmp));
                                     } else {
                                         exchange.onFailure("Фото нет");
                                     }
@@ -1113,10 +1115,10 @@ public class PhotoDownload {
                     try {
                         String path = Globals.savePhotoToPhoneMemory("/Planogram", String.valueOf(item.id), bitmap);
                         if (path == null) return;
-                        RealmManager.INSTANCE.executeTransaction(realm -> {
+                        ExchangeRequestTiming.saveCurrent("Realm_planogram_file", () -> RealmManager.INSTANCE.executeTransaction(realm -> {
                             StackPhotoDB current = realm.where(StackPhotoDB.class).equalTo("id", photo.getId()).findFirst();
                             if (StackPhotoSyncPolicy.samePhoto(current, photo)) current.setPhoto_num(path);
-                        });
+                        }));
                     } catch (Exception error) {
                         Globals.writeToMLOG("ERROR", "PhotoDownload/planogramFile", error.toString());
                     }

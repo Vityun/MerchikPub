@@ -20,6 +20,7 @@ import ua.com.merchik.merchik.data.RealmModels.TradeMarkDB;
 import ua.com.merchik.merchik.data.RealmModels.UsersDB;
 import ua.com.merchik.merchik.database.realm.RealmManager;
 import ua.com.merchik.merchik.database.room.RoomManager;
+import ua.com.merchik.merchik.retrofit.ExchangeRequestTiming;
 
 public final class ReferenceDictionaryRepository {
 
@@ -81,7 +82,7 @@ public final class ReferenceDictionaryRepository {
             }
         }
         if (!rows.isEmpty()) {
-            RoomManager.SQL_DB.themeDao().insertAll(rows);
+            ExchangeRequestTiming.saveCurrent("Room_themes", () -> RoomManager.SQL_DB.themeDao().insertAll(rows));
         }
     }
 
@@ -139,7 +140,7 @@ public final class ReferenceDictionaryRepository {
             }
         }
         if (!rows.isEmpty()) {
-            RoomManager.SQL_DB.tradeMarkDao().insertAll(rows);
+            ExchangeRequestTiming.saveCurrent("Room_trademarks", () -> RoomManager.SQL_DB.tradeMarkDao().insertAll(rows));
         }
     }
 
@@ -186,7 +187,7 @@ public final class ReferenceDictionaryRepository {
             }
         }
         if (!rows.isEmpty()) {
-            RoomManager.SQL_DB.imagesTypeListDao().insertAll(rows);
+            ExchangeRequestTiming.saveCurrent("Room_image_types", () -> RoomManager.SQL_DB.imagesTypeListDao().insertAll(rows));
         }
     }
 
@@ -221,7 +222,7 @@ public final class ReferenceDictionaryRepository {
             }
         }
         if (!rows.isEmpty()) {
-            RoomManager.SQL_DB.addressDao().insertAll(rows);
+            ExchangeRequestTiming.saveCurrent("Room_addresses", () -> RoomManager.SQL_DB.addressDao().insertAll(rows));
         }
     }
 
@@ -256,7 +257,7 @@ public final class ReferenceDictionaryRepository {
             }
         }
         if (!rows.isEmpty()) {
-            RoomManager.SQL_DB.customerDao().insertAll(rows);
+            ExchangeRequestTiming.saveCurrent("Room_customers", () -> RoomManager.SQL_DB.customerDao().insertAll(rows));
         }
     }
 
@@ -299,7 +300,7 @@ public final class ReferenceDictionaryRepository {
             }
         }
         if (!rows.isEmpty()) {
-            RoomManager.SQL_DB.usersDao().insertAll(rows);
+            ExchangeRequestTiming.saveCurrent("Room_users", () -> RoomManager.SQL_DB.usersDao().insertAll(rows));
         }
     }
 

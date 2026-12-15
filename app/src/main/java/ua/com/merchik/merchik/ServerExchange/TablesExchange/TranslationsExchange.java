@@ -73,8 +73,8 @@ public class TranslationsExchange {
                 JsonObject request = FilteredSyncPolicy.translationRequest(context.langId, from);
                 log("INFO", "start: " + request);
                 trace = new SyncExchangeTrace(FilteredSyncPolicy.TRANSLATIONS, from);
-                Response<TranslatesResponse> response = RetrofitBuilder.getRetrofitInterface()
-                        .GET_TRANSLATES_ROOM(RetrofitBuilder.contentType, request).execute();
+                Response<TranslatesResponse> response = trace.request(() -> RetrofitBuilder.getRetrofitInterface()
+                        .GET_TRANSLATES_ROOM(RetrofitBuilder.contentType, request).execute());
                 if (!response.isSuccessful()) {
                     if (response.errorBody() != null) response.errorBody().close();
                     throw new IllegalStateException("translation_list HTTP " + response.code());
@@ -95,6 +95,7 @@ public class TranslationsExchange {
                 if (from > 0 && !ready(db, realm, language, cursor)) {
                     throw new IllegalStateException("Translations changed during download; full retry required");
                 }
+                trace.saving("Realm_Room");
                 realm.executeTransaction(transaction -> {
                     context.requireCurrent();
                     if (from == 0) transaction.where(SiteTranslationsList.class).equalTo("langId", language).findAll().deleteAllFromRealm();
@@ -109,6 +110,7 @@ public class TranslationsExchange {
                     db.synchronizationCursorDao().save(saved);
                     context.requireCurrent();
                 });
+                trace.committed();
                 log("INFO", "saved: langId=" + language + ", rows=" + rows.size()
                         + ", room=true, realm=true, vpi="
                         + saved.vpi);

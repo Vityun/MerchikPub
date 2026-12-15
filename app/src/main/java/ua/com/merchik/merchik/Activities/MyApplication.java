@@ -14,6 +14,7 @@ import java.lang.ref.WeakReference;
 
 import com.google.android.gms.maps.MapsInitializer;
 import dagger.hilt.android.HiltAndroidApp;
+import kotlin.Unit;
 import kotlinx.coroutines.BuildersKt;
 import kotlinx.coroutines.CoroutineStart;
 import kotlinx.coroutines.Dispatchers;
@@ -21,9 +22,11 @@ import kotlinx.coroutines.GlobalScope;
 import ua.com.merchik.merchik.Clock;
 import ua.com.merchik.merchik.Activities.DetailedReportActivity.VisitReassignmentUi;
 import ua.com.merchik.merchik.Globals;
+import ua.com.merchik.merchik.LogWriter;
 import ua.com.merchik.merchik.R;
 import ua.com.merchik.merchik.ServerExchange.workmager.WorkManagerHelper;
 import ua.com.merchik.merchik.ServerExchange.workmager.PhotoUploadWorker;
+import ua.com.merchik.merchik.Utils.AppDiagnostics;
 import ua.com.merchik.merchik.Utils.LogCleaner;
 import ua.com.merchik.merchik.database.realm.RealmManager;
 import ua.com.merchik.merchik.database.room.RoomManager;
@@ -39,6 +42,18 @@ public class MyApplication extends Application {
     @Override
     public void onCreate() {
         super.onCreate();
+        AppDiagnostics diagnostics = AppDiagnostics.install(this);
+        Thread.UncaughtExceptionHandler defaultHandler = Thread.getDefaultUncaughtExceptionHandler();
+        Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> {
+            try {
+                diagnostics.recordCrash(thread, throwable);
+                if (throwable instanceof OutOfMemoryError) {
+                    Log.e("GlobalOOM", "OutOfMemoryError in thread: " + thread.getName(), throwable);
+                }
+            } finally {
+                if (defaultHandler != null) defaultHandler.uncaughtException(thread, throwable);
+            }
+        });
 //        FirebaseApp.initializeApp(this);
         RealmManager.init(this);
         RoomManager.init(this);
@@ -56,11 +71,13 @@ public class MyApplication extends Application {
 
             @Override
             public void onActivityStarted(Activity activity) {
+                diagnostics.onActivityStarted(activity);
             }
 
             @Override
             public void onActivityResumed(Activity activity) {
                 currentActivity = new WeakReference<>(activity);
+                diagnostics.onActivityResumed(activity);
                 VisitReassignmentUi.onActivityResumed(activity);
             }
 
@@ -70,6 +87,7 @@ public class MyApplication extends Application {
 
             @Override
             public void onActivityStopped(Activity activity) {
+                diagnostics.onActivityStopped();
             }
 
             @Override
@@ -88,7 +106,13 @@ public class MyApplication extends Application {
 //        throw new RuntimeException("Test Crash"); // Force a crash
         File cacheDir = getCacheDir();
 
-        BuildersKt.launch(GlobalScope.INSTANCE, Dispatchers.getIO(), CoroutineStart.DEFAULT, (coroutineScope, continuation) -> LogCleaner.INSTANCE.cleanOldLogs(cacheDir, continuation));
+        BuildersKt.launch(GlobalScope.INSTANCE, Dispatchers.getIO(), CoroutineStart.DEFAULT,
+                (coroutineScope, continuation) -> LogCleaner.INSTANCE.cleanOldLogs(cacheDir, continuation))
+                .invokeOnCompletion(error -> {
+                    diagnostics.afterLogCleanup();
+                    LogWriter.afterLogCleanup(cacheDir);
+                    return Unit.INSTANCE;
+                });
 
         WorkManagerHelper.INSTANCE.schedulePhotoDownloadTask(this);
         WorkManagerHelper.INSTANCE.schedulePhotoDownloadTaskSecond(this);
@@ -110,26 +134,6 @@ public class MyApplication extends Application {
                     // optional callback, можно оставить пустым
                 }
         );
-
-        Thread.UncaughtExceptionHandler defaultHandler =
-                Thread.getDefaultUncaughtExceptionHandler();
-
-        Thread.setDefaultUncaughtExceptionHandler((thread, throwable) -> {
-            if (throwable instanceof OutOfMemoryError) {
-                Log.e(
-                        "GlobalOOM",
-                        "OutOfMemoryError in thread: " + thread.getName(),
-                        throwable
-                );
-
-                // Тут можно попробовать сохранить минимальный лог,
-                // но не делай тяжелых операций — памяти уже почти нет.
-            }
-
-            if (defaultHandler != null) {
-                defaultHandler.uncaughtException(thread, throwable);
-            }
-        });
     }
 
     public static Context getAppContext() {

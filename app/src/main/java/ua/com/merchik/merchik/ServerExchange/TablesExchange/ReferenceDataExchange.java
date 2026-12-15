@@ -248,8 +248,9 @@ public final class ReferenceDataExchange {
                     cursor != null && count >= 0 && cursor.itemCount == count);
             JsonObject request = ReferenceSyncPolicy.request(dataset.table, from);
             log("INFO", context, "start: " + request);
-            trace = new SyncExchangeTrace(resource, from);
-            List<T> rows = dataset.load(request, trace);
+            SyncExchangeTrace requestTrace = new SyncExchangeTrace(resource, from);
+            trace = requestTrace;
+            List<T> rows = requestTrace.request(() -> dataset.load(request, requestTrace));
             context.requireCurrent();
             if (rows.isEmpty()) {
                 trace.unchanged();
@@ -258,6 +259,7 @@ public final class ReferenceDataExchange {
             SynchronizationCursorSDB saved = dataset.checkpoint(scope, cursor, from, started, rows);
             // Room and Realm cannot share a transaction. Commit Realm first; on a Room failure
             // the old cursor remains, so the next exchange replays the same server changes.
+            trace.saving(realm == null ? "Room" : "Realm_Room");
             if (realm != null) {
                 realm.executeTransaction(transaction -> {
                     context.requireCurrent();
@@ -274,6 +276,7 @@ public final class ReferenceDataExchange {
                 }
                 context.requireCurrent();
             });
+            trace.committed();
             if (saved != null) {
                 log("INFO", context, "saved: rows=" + rows.size() + ", vpi=" + saved.vpi);
                 trace.saved(saved.vpi);

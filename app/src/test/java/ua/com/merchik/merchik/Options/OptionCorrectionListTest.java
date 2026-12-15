@@ -13,6 +13,17 @@ import java.nio.file.Paths;
 public class OptionCorrectionListTest {
 
     @Test
+    public void onlyDialogMessagesCreateTheWindowAndBindUnlockActions() throws Exception {
+        String show = section(source("Options/OptionControl.java"),
+                "public void showOptionMassage(", "private void setSpannableOptionText(");
+        int dialogCase = show.indexOf("case DIALOG:");
+        int create = show.indexOf("new DialogData(context)");
+        int bind = show.indexOf("unlockCode();");
+        assertTrue(dialogCase >= 0 && dialogCase < create && create < bind && bind < show.indexOf("dialog.show()"));
+        assertTrue(show.substring(0, dialogCase).contains("if (nnkMode == Options.NNKMode.RECHECK_ROW) return;"));
+    }
+
+    @Test
     public void activeCorrectionListBlocksPassiveDismissButRetainsCloseButton() throws Exception {
         String show = section(source("Options/OptionControl.java"),
                 "public void showOptionMassage(", "private void setSpannableOptionText(");

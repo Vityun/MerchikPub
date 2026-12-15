@@ -1831,27 +1831,7 @@ public class Globals {
      * Запись данных в файлик
      */
     public void writeToMLOG(String logRow) {
-        try {
-            File root = MyApplication.getAppContext().getCacheDir();
-            if (!root.exists()) {
-                root.mkdirs();
-            }
-
-            String fname = "M_LOG.txt";
-            File file = new File(root, fname);
-
-            try (FileOutputStream stream = new FileOutputStream(file, true)) {
-                String time = Clock.getHumanTime();
-                String space = " ";
-                String delimiter = "\n";
-
-                String data = time + space + logRow + space + delimiter;
-
-                stream.write(data.getBytes());
-            }
-        } catch (IOException e) {
-            Log.e("LogError", "type: " + e.getMessage());
-        }
+        LogWriter.writeToLog(logRow);
     }
 
 
@@ -1890,33 +1870,8 @@ public class Globals {
     }
 
 
-    /**
-     * Запись в лог
-     */
-//    TODO сделать не в основном потоке
     public static void writeToMLOG(String type, String place, String msg) {
-        Log.e("writeToMLOG", type + ", " + place + ", " + msg);
-        try {
-            File root = MyApplication.getAppContext().getCacheDir();
-            if (!root.exists()) {
-                root.mkdirs();
-            }
-
-            String fname = "M_LOG.txt";
-            File file = new File(root, fname);
-
-            try (FileOutputStream stream = new FileOutputStream(file, true)) {
-                String time = Clock.getHumanTime();
-                String space = " ";
-                String delimiter = "\n";
-
-                String data = time + space + type + space + place + space + msg + delimiter;
-
-                stream.write(data.getBytes());
-            }
-        } catch (IOException e) {
-            Log.e("LogError", "type: " + e.getMessage());
-        }
+        LogWriter.writeToLog(type, place, msg);
     }
 
 

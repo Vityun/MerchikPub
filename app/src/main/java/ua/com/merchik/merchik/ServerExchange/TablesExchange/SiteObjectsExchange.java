@@ -110,8 +110,8 @@ public class SiteObjectsExchange {
                 JsonObject request = SiteObjectsSyncPolicy.request(context.langId, from);
                 log("INFO", "start: userId=" + context.userId + ", request=" + request);
                 trace = new SyncExchangeTrace("site_objects/list", from);
-                Response<SiteObjectsResponse> response = RetrofitBuilder.getRetrofitInterface()
-                        .GET_SITE_OBJECTS_R(RetrofitBuilder.contentType, request).execute();
+                Response<SiteObjectsResponse> response = trace.request(() -> RetrofitBuilder.getRetrofitInterface()
+                        .GET_SITE_OBJECTS_R(RetrofitBuilder.contentType, request).execute());
                 if (!response.isSuccessful()) {
                     if (response.errorBody() != null) response.errorBody().close();
                     throw new IllegalStateException("site_objects HTTP " + response.code());
@@ -129,6 +129,7 @@ public class SiteObjectsExchange {
                 }
 
                 // Realm commits first. If Room fails, VPI stays unchanged and the same delta is replayed.
+                trace.saving("Realm_Room");
                 realm.executeTransaction(transaction -> {
                     context.requireCurrent();
                     if (from == 0) transaction.delete(SiteObjectsDB.class);
@@ -146,6 +147,7 @@ public class SiteObjectsExchange {
                     saveWatermark(db, watermark, rows.size());
                     context.requireCurrent();
                 });
+                trace.committed();
                 log("INFO", "saved: langId=" + context.langId + ", rows=" + rows.size()
                         + ", realm=true, room=true, vpi=" + watermark + ", full=" + (from == 0));
                 trace.saved(watermark);

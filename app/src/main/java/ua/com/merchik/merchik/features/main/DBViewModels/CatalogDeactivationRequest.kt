@@ -15,7 +15,6 @@ import ua.com.merchik.merchik.dataLayer.model.ContextMenuActionIds
 import ua.com.merchik.merchik.dataLayer.model.ContextMenuEntry
 import ua.com.merchik.merchik.dataLayer.model.ContextMenuPresets
 import ua.com.merchik.merchik.dataLayer.model.MenuLeading
-import ua.com.merchik.merchik.dataLayer.model.SubmenuPresentation
 import ua.com.merchik.merchik.database.realm.RealmManager
 import ua.com.merchik.merchik.dialogs.DialogData
 import ua.com.merchik.merchik.dialogs.features.dialogMessage.DialogStatus
@@ -39,14 +38,8 @@ internal enum class DeactivationKind(
     fun menuAction(enabled: Boolean = true) =
         ContextMenuEntry.Action(actionId, actionId, actionTitle, MenuLeading.DrawableIcon(R.drawable.ic_hide), enabled = enabled)
 
-    fun actionsMenu(actions: List<ContextMenuEntry.Action> = listOf(menuAction())) = ContextMenuEntry.Submenu(
-        id = "${actionId}_actions", title = "Обрати дію", leading = MenuLeading.DrawableIcon(R.drawable.ic_21),
-        items = actions + listOf(
-            ContextMenuEntry.Divider("${actionId}_divider"),
-            ContextMenuPresets.Close.toEntry(id = "${actionId}_close")
-        ),
-        presentation = SubmenuPresentation.OVERLAY
-    )
+    fun actionsMenu(actions: List<ContextMenuEntry.Action> = listOf(menuAction())) =
+        ContextMenuPresets.chooseActionMenu("${actionId}_actions", actions)
 }
 
 internal data class CatalogDeactivationRequest(

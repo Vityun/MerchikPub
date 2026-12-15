@@ -284,7 +284,7 @@ private fun MainUIContent(modifier: Modifier, viewModel: MainViewModel, context:
 
 
     val uiInstanceId = remember { System.identityHashCode(Any()) }
-    Log.e("MAIN_UI", "compose instance = $uiInstanceId")
+//    Log.e("MAIN_UI", "compose instance = $uiInstanceId")
     val uiState by viewModel.uiState.collectAsState()
     val rangeDataStart by viewModel.rangeDataStart.collectAsState()
     val rangeDataEnd by viewModel.rangeDataEnd.collectAsState()
@@ -412,8 +412,9 @@ private fun MainUIContent(modifier: Modifier, viewModel: MainViewModel, context:
     val activity = context as ComponentActivity
     val shouldShow = activity.intent
         ?.getBooleanExtra("showWPDataWithFilters", false) == true
+    val usesSharedSelection = viewModel.usesSharedSelection
     LaunchedEffect(Unit) {
-        if (!shouldShow) {
+        if (usesSharedSelection && !shouldShow) {
             ScrollDataHolder.instance().init()
         }
     }
@@ -963,18 +964,18 @@ private fun MainUIContent(modifier: Modifier, viewModel: MainViewModel, context:
         }
     }
 
-    var selectedIds by remember {
-        mutableStateOf(ScrollDataHolder.instance().getAllSnapshot())
+    var selectedIds by remember(usesSharedSelection) {
+        mutableStateOf(if (usesSharedSelection) ScrollDataHolder.instance().getAllSnapshot() else emptySet())
     }
 
     if (!shouldShow && selectedIds.isNotEmpty())
         selectedIds = emptySet()
 
-    DisposableEffect(Unit) {
-        val removeListener = ScrollDataHolder.instance().addOnIdsChangedListener { ids ->
-            selectedIds = ids.toSet()
-        }
-        onDispose { removeListener() }
+    DisposableEffect(usesSharedSelection) {
+        val removeListener = if (usesSharedSelection) {
+            ScrollDataHolder.instance().addOnIdsChangedListener { ids -> selectedIds = ids.toSet() }
+        } else null
+        onDispose { removeListener?.invoke() }
     }
 
     LaunchedEffect(Unit) {
@@ -1238,7 +1239,8 @@ private fun MainUIContent(modifier: Modifier, viewModel: MainViewModel, context:
                     SearchToolbarActions(
                         mode = toolbarMode,
                         isProductList = isProductList,
-                        hasAddButton = viewModel.contextUI != ContextUI.WORK_REQUEST_FROM_CHAT,
+                        hasAddButton = viewModel.contextUI != ContextUI.WORK_REQUEST_FROM_CHAT &&
+                                viewModel.contextUI != ContextUI.ACHIEVEMENT_DETAILS,
                         onAdd = {
                             if (toolbarMode == SearchToolbarMode.SEARCH_WITH_ADD) {
                                 focusManager.clearFocus(force = true)
@@ -1854,13 +1856,16 @@ private fun MainUIContent(modifier: Modifier, viewModel: MainViewModel, context:
                             }
 
                         val selectedItems = dataItemsUI.filter { it.selected }
+                        val isAchievementPicker = (viewModel as? AchievementsSDBViewModel)
+                            ?.isAchievementActionPicker == true
                         Button(
                             onClick = {
                                 if (selectedItems.isNotEmpty()) {
                                     viewModel.onSelectedItemsUI(selectedItems)
                                     val waitForAdditionalEarningsDialog =
                                         viewModel.additionalEarningsDialogState.value != null
-                                    if (viewModel.typeWindow != "container" && !waitForAdditionalEarningsDialog &&
+                                    if (!isAchievementPicker && viewModel.typeWindow != "container" &&
+                                        !waitForAdditionalEarningsDialog &&
                                         viewModel.contextUI != ContextUI.SHOWCASE_MAKE_PHOTO &&
                                         viewModel.contextUI != ContextUI.PLANOGRAM_MAKE_PHOTO &&
                                         viewModel !is SamplePhotoSDBViewModel
@@ -1903,10 +1908,11 @@ private fun MainUIContent(modifier: Modifier, viewModel: MainViewModel, context:
                                             (context as? Activity)?.finish()
                                         }
                                     }
-                                } else {
+                                } else if (!isAchievementPicker) {
                                     showAditionalWorkDialog = true
                                 }
                             },
+                            enabled = !isAchievementPicker || selectedItems.size == 1,
                             shape = RoundedCornerShape(8.dp),
                             colors =
                                 if (selectedItems.isNotEmpty())
@@ -1928,7 +1934,9 @@ private fun MainUIContent(modifier: Modifier, viewModel: MainViewModel, context:
                                 .weight(1f)
                                 .padding(start = 10.dp, end = 10.dp, bottom = 10.dp)
                         ) {
-                            val titleText = if (
+                            val titleText = if (isAchievementPicker) {
+                                "Далі"
+                            } else if (
                                 viewModel.contextUI != ContextUI.WP_DATA &&
                                 viewModel.contextUI != ContextUI.WP_DATA_ADDITIONAL_IN_CONTAINER
                             ) {
@@ -2957,7 +2965,7 @@ fun ItemUI(
         if (field.key == "option_code") return@filter true
         if (field.key == "tovar_total_count") return@filter true
 
-        val setting = settingsItemUI.firstOrNull {
+        val setting = settingsItemUI.firstOrNull { it.key == field.key } ?: settingsItemUI.firstOrNull {
             it.key.equals(field.key, ignoreCase = true)
         }
 

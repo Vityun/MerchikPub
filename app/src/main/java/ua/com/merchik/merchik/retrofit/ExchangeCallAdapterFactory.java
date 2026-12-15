@@ -46,11 +46,14 @@ public final class ExchangeCallAdapterFactory extends CallAdapter.Factory {
             try {
                 delegate.enqueue(new Callback<T>() {
                     @Override public void onResponse(Call<T> call, Response<T> response) {
-                        try { callback.onResponse(TrackedCall.this, response); }
+                        try { ExchangeRequestTiming.handle(response, () -> callback.onResponse(TrackedCall.this, response)); }
                         finally { ticket.close(); }
                     }
                     @Override public void onFailure(Call<T> call, Throwable error) {
-                        try { callback.onFailure(TrackedCall.this, error); }
+                        try {
+                            ExchangeRequestTiming.handleFailure(call, error);
+                            callback.onFailure(TrackedCall.this, error);
+                        }
                         finally { ticket.close(); }
                     }
                 });

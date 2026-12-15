@@ -23,6 +23,7 @@ import ua.com.merchik.merchik.data.RetrofitResponse.Location.LocationList;
 import ua.com.merchik.merchik.data.RetrofitResponse.Location.LocationResponse;
 import ua.com.merchik.merchik.database.room.AppDatabase;
 import ua.com.merchik.merchik.database.room.RoomManager;
+import ua.com.merchik.merchik.retrofit.ExchangeRequestTiming;
 import ua.com.merchik.merchik.retrofit.RetrofitBuilder;
 
 public class LocationExchange {
@@ -66,7 +67,7 @@ public class LocationExchange {
                                 }
                                 LocationResponse body = response.body();
                                 List<LocationList> rows = ReferenceSyncPolicy.rows(body.state, body.error, body.list, row -> row.id);
-                                persist(context, rows, scope, from, started);
+                                persist(response, context, rows, scope, from, started);
                                 notifyCallback(context, exchange, rows, null);
                             } catch (Exception error) {
                                 fail(context, exchange, error);
@@ -89,10 +90,24 @@ public class LocationExchange {
         }
     }
 
-    private static void persist(RequestContext context, List<LocationList> rows, String scope,
+    private static void persist(Response<?> response, RequestContext context, List<LocationList> rows, String scope,
                                 long from, Long started) {
         SynchronizationCursorSDB saved = FilteredSyncPolicy.savedCursor(TABLE.resource(), scope, from, started, 0, rows.size());
-        if (saved == null) return;
+        if (saved == null) {
+            ExchangeRequestTiming.skipSave(response, "empty_location_list");
+            return;
+        }
+        ExchangeRequestTiming.save(response, "Realm_locations", () -> saveLocations(context, rows, saved));
+        // Realm is committed first. If saving the cursor fails, the delta is replayed safely.
+        ExchangeRequestTiming.save(response, "Room_location_cursor", () -> context.db.runInTransaction(() -> {
+            context.requireCurrent();
+            context.db.synchronizationCursorDao().save(saved);
+            context.requireCurrent();
+        }));
+        log("INFO", "saved: received=" + rows.size() + ", serverRows=" + saved.itemCount + ", vpi=" + saved.vpi);
+    }
+
+    private static void saveLocations(RequestContext context, List<LocationList> rows, SynchronizationCursorSDB saved) {
         try (Realm realm = Realm.getDefaultInstance()) {
             realm.executeTransaction(transaction -> {
                 context.requireCurrent();
@@ -109,13 +124,6 @@ public class LocationExchange {
             });
             saved.itemCount = serverRowCount(realm);
         }
-        // Realm is committed first. If saving the cursor fails, the delta is replayed safely.
-        context.db.runInTransaction(() -> {
-            context.requireCurrent();
-            context.db.synchronizationCursorDao().save(saved);
-            context.requireCurrent();
-        });
-        log("INFO", "saved: received=" + rows.size() + ", serverRows=" + saved.itemCount + ", vpi=" + saved.vpi);
     }
 
     private static long serverRowCount(Realm realm) {

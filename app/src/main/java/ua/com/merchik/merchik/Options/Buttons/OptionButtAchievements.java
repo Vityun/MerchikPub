@@ -87,7 +87,7 @@ public class OptionButtAchievements<T> extends OptionControl {
             Bundle bundle = new Bundle();
             bundle.putString("viewModel", AchievementsSDBViewModel.class.getCanonicalName());
             bundle.putString("contextUI", ContextUI.ACHIEVEMENT.toString());
-            bundle.putString("modeUI", ModeUI.DEFAULT.toString());
+            bundle.putString("modeUI", ModeUI.ONE_SELECT.toString());
             JsonObject dataJson = new JsonObject();
             dataJson.addProperty("wpDataDBId", String.valueOf(wpDataDB.getCode_dad2()));
             bundle.putString("dataJson", new Gson().toJson(dataJson));

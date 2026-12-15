@@ -48,8 +48,8 @@ public class ShelfSizeExchange {
         Globals.writeToMLOG("INFO", "ShelfSizeExchange/start", request.toString());
         SyncExchangeTrace trace = new SyncExchangeTrace(FilteredSyncPolicy.SHELF_SIZE, from);
         try {
-            Response<ShelfSizeResponse> response = RetrofitBuilder.getRetrofitInterface()
-                    .ShelfSize_DOWNLOAD_TABLE(RetrofitBuilder.contentType, request).execute();
+            Response<ShelfSizeResponse> response = trace.request(() -> RetrofitBuilder.getRetrofitInterface()
+                    .ShelfSize_DOWNLOAD_TABLE(RetrofitBuilder.contentType, request).execute());
             if (!response.isSuccessful()) {
                 if (response.errorBody() != null) response.errorBody().close();
                 throw new IllegalStateException("shelf_size HTTP " + response.code());
@@ -64,6 +64,7 @@ public class ShelfSizeExchange {
                 trace.unchanged();
                 return;
             }
+            trace.saving("Room");
             db.runInTransaction(() -> {
                 requireCurrent(db, userId, session);
                 db.shelfSizeDao().upsertAll(rows);
@@ -74,6 +75,7 @@ public class ShelfSizeExchange {
             Globals.writeToMLOG("INFO", "ShelfSizeExchange/saved", "scope=" + scope
                     + ", rows=" + rows.size() + ", vpi="
                     + saved.vpi);
+            trace.committed();
             trace.saved(saved.vpi);
         } catch (Exception error) {
             trace.failed(error);

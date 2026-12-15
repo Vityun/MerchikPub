@@ -19,6 +19,7 @@ import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import ua.com.merchik.merchik.R
+import ua.com.merchik.merchik.Utils.AppDiagnostics
 import ua.com.merchik.merchik.dialogs.features.calendar.MerchikDatePickerDialog
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -28,10 +29,12 @@ fun DatePicker(
     title: String,
     enabled: Boolean,
     date: LocalDate?,
+    workPlanDateField: AppDiagnostics.DateField? = null,
     dateChange: (LocalDate) -> Unit
 ) {
     val dateFormat = DateTimeFormatter.ofPattern("dd MMM yyyy")
     var showDateDialog by remember { mutableStateOf(false) }
+    var calendarTrace by remember { mutableStateOf<AppDiagnostics.CalendarTrace?>(null) }
 
     Column(
         verticalArrangement = Arrangement.Center
@@ -44,7 +47,14 @@ fun DatePicker(
                     BorderStroke(1.dp, colorResource(id = R.color.borderContextMenu)),
                     RoundedCornerShape(8.dp)
                 )
-                .then(if (enabled) Modifier.clickable { showDateDialog = true } else Modifier)
+                .then(if (enabled) Modifier.clickable {
+                    if (!showDateDialog && workPlanDateField != null) {
+                        calendarTrace = AppDiagnostics.openWorkPlanCalendar(
+                            workPlanDateField, date ?: LocalDate.now()
+                        )
+                    }
+                    showDateDialog = true
+                } else Modifier)
         ) {
             Text(
                 text = date?.format(dateFormat) ?: stringResource(R.string.ui_date_unbounded),
@@ -57,9 +67,15 @@ fun DatePicker(
             initialDate = date ?: LocalDate.now(),
             title = title,
             onDateSelected = { newDate ->
+                calendarTrace?.selected(newDate)
                 dateChange(newDate)
             },
-            onDismiss = { showDateDialog = false }
+            diagnosticTrace = calendarTrace,
+            onDismiss = {
+                calendarTrace?.closed()
+                calendarTrace = null
+                showDateDialog = false
+            }
         )
     }
 }

@@ -155,6 +155,7 @@ import ua.com.merchik.merchik.dialogs.DialogFilter.Click;
 import ua.com.merchik.merchik.dialogs.EKL.EKLRequests;
 import ua.com.merchik.merchik.dialogs.features.MessageDialogBuilder;
 import ua.com.merchik.merchik.dialogs.features.dialogMessage.DialogStatus;
+import ua.com.merchik.merchik.retrofit.ExchangeRequestTiming;
 import ua.com.merchik.merchik.retrofit.RetrofitBuilder;
 import ua.com.merchik.merchik.toolbar_menus;
 
@@ -485,6 +486,7 @@ public class Exchange {
                                     try {
 //                                Globals.writeToMLOG("INFO", "PetrovExchangeTest/startExchange/CustomerExchange/onSuccess", "(List<T> data: " + data.size());
                                         SQL_DB.customerDao().insertData((List<CustomerSDB>) data)
+                                                .compose(ExchangeRequestTiming.trackSave("Room_customers"))
                                                 .subscribeOn(Schedulers.io())
                                                 .compose(ExchangeWork.track())
                                                 .subscribe(new DisposableCompletableObserver() {
@@ -520,6 +522,7 @@ public class Exchange {
 //                            Globals.writeToMLOG("INFO", "PetrovExchangeTest/startExchange/UsersExchange/onSuccess", "(List<T> data: " + data.size());
                                     try {
                                         SQL_DB.usersDao().insertData((List<UsersSDB>) data)
+                                                .compose(ExchangeRequestTiming.trackSave("Room_users"))
                                                 .subscribeOn(Schedulers.io())
                                                 .compose(ExchangeWork.track())
                                                 .subscribe(new DisposableCompletableObserver() {
@@ -549,6 +552,7 @@ public class Exchange {
                                     try {
 //                                Globals.writeToMLOG("INFO", "PetrovExchangeTest/startExchange/CityExchange/onSuccess", "(List<T> data: " + data.size());
                                         SQL_DB.cityDao().insertData((List<CitySDB>) data)
+                                                .compose(ExchangeRequestTiming.trackSave("Room_cities"))
                                                 .subscribeOn(Schedulers.io())
                                                 .compose(ExchangeWork.track())
                                                 .subscribe(new DisposableCompletableObserver() {
@@ -576,6 +580,7 @@ public class Exchange {
                                     try {
 //                                Globals.writeToMLOG("INFO", "PetrovExchangeTest/startExchange/OblastExchange/onSuccess", "(List<T> data: " + data.size());
                                         SQL_DB.oblastDao().insertData((List<OblastSDB>) data)
+                                                .compose(ExchangeRequestTiming.trackSave("Room_regions"))
                                                 .subscribeOn(Schedulers.io())
                                                 .compose(ExchangeWork.track())
                                                 .subscribe(new DisposableCompletableObserver() {
@@ -609,6 +614,7 @@ public class Exchange {
                                         Log.e("AddressExchange", "START");
 //                                Globals.writeToMLOG("INFO", "PetrovExchangeTest/startExchange/EKLExchange/onSuccess", "(List<T> data: " + data.size());
                                         SQL_DB.eklDao().insertData((List<EKL_SDB>) data)
+                                                .compose(ExchangeRequestTiming.trackSave("Room_ekl"))
                                                 .subscribeOn(Schedulers.io())
                                                 .compose(ExchangeWork.track())
                                                 .subscribe(new DisposableCompletableObserver() {
@@ -660,6 +666,7 @@ public class Exchange {
 //                            Globals.writeToMLOG("INFO", "PetrovExchangeTest/startExchange/StandartExchange/downloadContentTable/onSuccess", "(List<T> data: " + data.size());
 //                        List<ContentSDB> save = (List<ContentSDB>) data;
                                     SQL_DB.contentDao().insertData((List<ContentSDB>) data)
+                                            .compose(ExchangeRequestTiming.trackSave("Room_content"))
                                             .subscribeOn(Schedulers.io())
                                             .compose(ExchangeWork.track())
                                             .subscribe(new DisposableCompletableObserver() {
@@ -1334,7 +1341,7 @@ public class Exchange {
                 @Override
                 public void onSuccess(List<LanguagesSDB> data) {
                     // Сохранение данных в БД
-                    SQL_DB.langListDao().insertAll(data);
+                    ExchangeRequestTiming.saveCurrent("Room_languages", () -> SQL_DB.langListDao().insertAll(data));
 
                 }
 
@@ -2167,7 +2174,8 @@ public class Exchange {
                                     }
 
                                     TarCommentPhotoLinks links = new TarCommentPhotoLinks();
-                                    RealmManager.INSTANCE.executeTransaction((realm) -> {
+                                    ExchangeRequestTiming.save(response, "Realm_tar_comment_ack",
+                                            () -> RealmManager.INSTANCE.executeTransaction(realm -> {
                                         for (int n = 0; n < deleteFromDb.size(); n++) {
                                             TARCommentsDB sent = deleteFromDb.get(n);
                                             TARCommentsDB current = realm.where(TARCommentsDB.class)
@@ -2196,7 +2204,7 @@ public class Exchange {
                                         List<TARCommentsDB> result = realm.copyToRealmOrUpdate(saveToDb);
                                         for (TARCommentsDB saved : result) links.commentAccepted(realm, saved);
                                         Globals.writeToMLOG("INFO", "uploadTARComments/onResponse", "result list comments to seve(" + (result != null ? result.size() + "): " + result.size() : "null"));
-                                    });
+                                    }));
                                     links.dispatch();
                                 }
                             }
@@ -2401,7 +2409,7 @@ public class Exchange {
             String jsonOutput = gson.toJson(data);
             Globals.writeToMLOG("INFO", "Exchange.saveWpDataResult.data", "data result: " + jsonOutput);
 
-            RealmManager.INSTANCE.executeTransaction(realm -> {
+            ExchangeRequestTiming.saveCurrent("Realm_work_time_ack", () -> RealmManager.INSTANCE.executeTransaction(realm -> {
                 for (WpDataUpdateResponseList respItem : data) {
                     if (respItem == null || respItem.elementId == null || respItem.data == null) continue;
                     if (respItem.error != null && !respItem.error.isEmpty()) continue;
@@ -2450,7 +2458,7 @@ public class Exchange {
                         }
                     }
                 }
-            });
+            }));
 
         } catch (Exception e) {
             Globals.writeToMLOG("ERROR", "Exchange.saveWpDataResult.ERROR", "Exception e: " + e);
@@ -3235,7 +3243,8 @@ public class Exchange {
                                         JsonObject ack = VisitUploadBatch.accepted(row, response.body());
                                         if (ack == null) continue;
                                         int serverId = ack.get("id").getAsInt();
-                                        dao.acknowledgeCreate(Integer.parseInt(row.id), row.data.get("code_dad2").getAsLong(), serverId);
+                                        ExchangeRequestTiming.save(response, "Room_achievement_ack", () ->
+                                                dao.acknowledgeCreate(Integer.parseInt(row.id), row.data.get("code_dad2").getAsLong(), serverId));
                                         Globals.writeToMLOG("INFO", "uploadAchievemnts", "ACK element_id=" + row.id + " id=" + serverId);
                                         accepted++;
                                     }

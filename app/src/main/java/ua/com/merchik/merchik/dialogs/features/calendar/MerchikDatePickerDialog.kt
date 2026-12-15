@@ -50,6 +50,7 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -64,6 +65,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import ua.com.merchik.merchik.R
+import ua.com.merchik.merchik.Utils.AppDiagnostics
 import ua.com.merchik.merchik.Translate
 import ua.com.merchik.merchik.features.main.componentsUI.ImageButton
 import kotlinx.coroutines.launch
@@ -97,9 +99,11 @@ fun MerchikDatePickerDialog(
     title: String,
     allowedDateValidator: (LocalDate) -> Boolean = { true },
     onDateSelected: (LocalDate) -> Unit,
+    diagnosticTrace: AppDiagnostics.CalendarTrace? = null,
     onDismiss: () -> Unit
 ) {
     if (!visible) return
+    diagnosticTrace?.buildStarted()
 
     var selectedDate by remember(initialDate) { mutableStateOf(initialDate) }
     var pickerMode by remember(initialDate) { mutableStateOf(CalendarPickerMode.Days) }
@@ -198,6 +202,10 @@ fun MerchikDatePickerDialog(
         Box(
             modifier = Modifier
                 .fillMaxSize()
+                .then(if (diagnosticTrace != null) Modifier.drawWithContent {
+                    drawContent()
+                    diagnosticTrace.firstDraw()
+                } else Modifier)
                 .background(Color.Black.copy(alpha = 0.35f))
                 .padding(horizontal = 24.dp),
             contentAlignment = Alignment.Center

@@ -21,6 +21,7 @@ import ua.com.merchik.merchik.Utils.TrustedTime;
 import ua.com.merchik.merchik.data.RealmModels.AdditionalRequirementsDB;
 import ua.com.merchik.merchik.data.ServerData.TARCommentsData.AdditionalRequirements.AdditionalRequirementsServerData;
 import ua.com.merchik.merchik.database.realm.tables.AdditionalRequirementsRealm;
+import ua.com.merchik.merchik.retrofit.ExchangeRequestTiming;
 import ua.com.merchik.merchik.retrofit.RetrofitBuilder;
 
 public final class AdditionalRequirementsExchange {
@@ -64,11 +65,13 @@ public final class AdditionalRequirementsExchange {
                 if (!isCurrent(user, session)) return;
                 if (!rows.isEmpty()) {
                     try (Realm realm = Realm.getDefaultInstance()) {
-                        realm.executeTransaction(r -> {
+                        ExchangeRequestTiming.save(response, "Realm_additional_requirements", () -> realm.executeTransaction(r -> {
                             if (!isCurrent(user, session)) throw new IllegalStateException("Session changed");
                             AdditionalRequirementsRealm.replaceDownloadedRows(r, rows, !daily);
-                        });
+                        }));
                     }
+                } else {
+                    ExchangeRequestTiming.skipSave(response, "empty_additional_requirements");
                 }
                 // A valid empty list completes today's check, but never clears data or advances VPI.
                 if (daily && isCurrent(user, session))

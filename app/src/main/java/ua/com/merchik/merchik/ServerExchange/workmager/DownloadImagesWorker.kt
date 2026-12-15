@@ -24,6 +24,7 @@ import ua.com.merchik.merchik.data.TestJsonUpload.StandartData
 import ua.com.merchik.merchik.database.realm.tables.StackPhotoRealm
 import ua.com.merchik.merchik.database.realm.tables.TovarRealm
 import ua.com.merchik.merchik.database.room.RoomManager.SQL_DB
+import ua.com.merchik.merchik.retrofit.ExchangeRequestTiming
 import ua.com.merchik.merchik.retrofit.RetrofitBuilder
 import java.io.IOException
 import java.util.concurrent.ThreadLocalRandom
@@ -162,7 +163,7 @@ class DownloadImagesWorker(
 
                 if (response.isSuccessful && response.body() != null) {
                     // Сохраняем фото и информацию в базу данных
-                    savePhotoToDatabase(photo, response.body()!!)
+                    savePhotoToDatabase(photo, response)
                 } else {
                     // Логируем ошибку, но продолжаем загрузку следующих изображений
                     Log.e("DownloadImagesWorker", "Failed to download photo: ${photo.photoUrl}")
@@ -182,12 +183,12 @@ class DownloadImagesWorker(
         }
     }
 
-    private suspend fun savePhotoToDatabase(photo: TovarImgList, responseBody: ResponseBody): Boolean {
+    private suspend fun savePhotoToDatabase(photo: TovarImgList, response: Response<ResponseBody>): Boolean {
         return withContext(Dispatchers.IO) {
             val realm = Realm.getDefaultInstance()
             try {
                 // Декодируем Bitmap из ResponseBody
-                val bitmap = responseBody.use { BitmapFactory.decodeStream(it.byteStream()) }
+                val bitmap = response.body()!!.use { BitmapFactory.decodeStream(it.byteStream()) }
                     ?: return@withContext false
 
                 try {
@@ -196,7 +197,7 @@ class DownloadImagesWorker(
                         "Image file was not saved"
                     }
 
-                    realm.executeTransaction { bgRealm ->
+                    persistDownloadedPhoto(response, "Realm_product_photo", realm) { bgRealm ->
                         val newId = generateLocalIntId()
                         val stackPhotoDB = StackPhotoDB().apply {
                             id = newId
@@ -293,7 +294,7 @@ class DownloadImagesWorker(
                     .execute()
 
                 if (response.isSuccessful && response.body() != null) {
-                    saveThumbnailToDatabase(stackPhoto, response.body()!!)
+                    saveThumbnailToDatabase(stackPhoto, response)
                 } else {
                     false
                 }
@@ -309,12 +310,12 @@ class DownloadImagesWorker(
     // Сохранение thumbnail'а
     private suspend fun saveThumbnailToDatabase(
         stackPhoto: StackPhotoDB,
-        responseBody: ResponseBody
+        response: Response<ResponseBody>
     ): Boolean {
         return withContext(Dispatchers.IO) {
             val realm = Realm.getDefaultInstance()
             try {
-                val path = responseBody.use {
+                val path = response.body()!!.use {
                     Globals.savePhotoToPhoneMemoryStream(
                         "/Manager",
                         stackPhoto.photoServerId.toString(),
@@ -325,7 +326,7 @@ class DownloadImagesWorker(
                     "Thumbnail file was not saved"
                 }
 
-                realm.executeTransaction { r ->
+                persistDownloadedPhoto(response, "Realm_thumbnail", realm) { r ->
                     val current = r.where(StackPhotoDB::class.java)
                         .equalTo("id", stackPhoto.id)
                         .findFirst() ?: error("Thumbnail row no longer exists: ${stackPhoto.id}")
@@ -343,6 +344,12 @@ class DownloadImagesWorker(
         }
     }
 
+
+    private fun persistDownloadedPhoto(
+        response: Response<ResponseBody>, target: String, realm: Realm, transaction: Realm.Transaction
+    ) {
+        ExchangeRequestTiming.save(response, target) { realm.executeTransaction(transaction) }
+    }
 
     private fun generateLocalIntId(): Int {
         val sec = (System.currentTimeMillis() / 1000L).toInt()      // ~ 1_700_000_000

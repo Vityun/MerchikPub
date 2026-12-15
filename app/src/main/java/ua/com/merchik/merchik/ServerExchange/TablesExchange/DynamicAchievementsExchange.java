@@ -28,6 +28,7 @@ import ua.com.merchik.merchik.data.SynchronizationTimeTable;
 import ua.com.merchik.merchik.data.synchronization.DownloadStatus;
 import ua.com.merchik.merchik.data.synchronization.SynchronizationTimetableRepository;
 import ua.com.merchik.merchik.data.synchronization.TableName;
+import ua.com.merchik.merchik.retrofit.ExchangeRequestTiming;
 import ua.com.merchik.merchik.retrofit.RetrofitBuilder;
 
 public class DynamicAchievementsExchange {
@@ -94,10 +95,11 @@ public class DynamicAchievementsExchange {
         }
 
         try {
-            JsonObject response = executeJsonRequest(
+            Response<JsonObject> http = executeJsonRequest(
                     "images_achieve.dynamic",
                     buildDownloadRequest("dynamic", window.fromSec, window.toSec)
             );
+            JsonObject response = http.body();
 
             if (!isStateSuccessful(response)) {
                 throw new IllegalStateException(serverError(response));
@@ -106,7 +108,10 @@ public class DynamicAchievementsExchange {
             DynamicAchievementsResponse parsed = gson.fromJson(response, DynamicAchievementsResponse.class);
             List<DynamicAchievementSDB> rows = sanitizeDynamicAchievements(parsed != null ? parsed.list : null);
             if (!rows.isEmpty()) {
-                SQL_DB.dynamicAchievementsDao().insertAll(rows);
+                ExchangeRequestTiming.save(http, "Room_dynamic_achievements",
+                        () -> SQL_DB.dynamicAchievementsDao().insertAll(rows));
+            } else {
+                ExchangeRequestTiming.skipSave(http, "empty_dynamic_achievements");
             }
 
             saveDownloadSyncInfo(syncInfo, successfulWatermark(syncInfo, window.toSec, rows.size()), rows.size(), DownloadStatus.SUCCESS);
@@ -126,10 +131,11 @@ public class DynamicAchievementsExchange {
         }
 
         try {
-            JsonObject response = executeJsonRequest(
+            Response<JsonObject> http = executeJsonRequest(
                     "images_achieve.dynamic_photo",
                     buildDownloadRequest("dynamic_photo", window.fromSec, window.toSec)
             );
+            JsonObject response = http.body();
 
             if (!isStateSuccessful(response)) {
                 throw new IllegalStateException(serverError(response));
@@ -138,7 +144,9 @@ public class DynamicAchievementsExchange {
             DynamicPhotoResponse parsed = gson.fromJson(response, DynamicPhotoResponse.class);
             List<DynamicPhotoSDB> rows = sanitizeDynamicPhotos(parsed != null ? parsed.list : null);
             if (!rows.isEmpty()) {
-                SQL_DB.dynamicPhotoDao().insertAll(rows);
+                ExchangeRequestTiming.save(http, "Room_dynamic_photos", () -> SQL_DB.dynamicPhotoDao().insertAll(rows));
+            } else {
+                ExchangeRequestTiming.skipSave(http, "empty_dynamic_photos");
             }
 
             saveDownloadSyncInfo(syncInfo, successfulWatermark(syncInfo, window.toSec, rows.size()), rows.size(), DownloadStatus.SUCCESS);
@@ -163,10 +171,11 @@ public class DynamicAchievementsExchange {
             return 0;
         }
 
-        JsonObject response = executeJsonRequest(
+        Response<JsonObject> http = executeJsonRequest(
                 "images_achieve.dynamic.visit",
                 buildDownloadRequest("dynamic", 0L, currentTimeSeconds(), clientId, addrId)
         );
+        JsonObject response = http.body();
 
         if (!isStateSuccessful(response)) {
             throw new IllegalStateException(serverError(response));
@@ -175,7 +184,10 @@ public class DynamicAchievementsExchange {
         DynamicAchievementsResponse parsed = gson.fromJson(response, DynamicAchievementsResponse.class);
         List<DynamicAchievementSDB> rows = sanitizeDynamicAchievements(parsed != null ? parsed.list : null);
         if (!rows.isEmpty()) {
-            SQL_DB.dynamicAchievementsDao().insertAll(rows);
+            ExchangeRequestTiming.save(http, "Room_dynamic_visit_achievements",
+                    () -> SQL_DB.dynamicAchievementsDao().insertAll(rows));
+        } else {
+            ExchangeRequestTiming.skipSave(http, "empty_dynamic_visit_achievements");
         }
 
         logInfo(
@@ -254,7 +266,7 @@ public class DynamicAchievementsExchange {
         return SyncWindow.due(from, Math.max(to, syncInfo.getLastDownloadTime()));
     }
 
-    private JsonObject executeJsonRequest(String requestName, JsonObject request) throws Exception {
+    private Response<JsonObject> executeJsonRequest(String requestName, JsonObject request) throws Exception {
         return timeRequest(requestName, () -> {
             logInfo(requestName, "request=" + request);
 
@@ -271,7 +283,7 @@ public class DynamicAchievementsExchange {
                 throw new IllegalStateException("empty response body");
             }
 
-            return body;
+            return response;
         });
     }
 

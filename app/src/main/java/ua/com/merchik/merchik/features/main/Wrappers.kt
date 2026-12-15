@@ -12,6 +12,7 @@ import org.json.JSONObject
 import ua.com.merchik.merchik.Globals
 import ua.com.merchik.merchik.Utils.ValidatorEKL
 import ua.com.merchik.merchik.data.RealmModels.WpDataDB
+import ua.com.merchik.merchik.dataLayer.ContextUI
 import ua.com.merchik.merchik.dataLayer.model.MerchModifier
 import ua.com.merchik.merchik.dataLayer.model.Padding
 import ua.com.merchik.merchik.database.realm.RealmManager
@@ -263,9 +264,93 @@ object AchievementsSDBOverride {
         else -> null
     }
 
+    internal fun isDisplayField(key: String, contextUI: ContextUI? = null): Boolean =
+        contextUI == ContextUI.ACHIEVEMENT_DETAILS ||
+                (key != "dt_ut" && (getTranslateId(key) != null || getFallbackTitle(key) != null))
+
+    internal fun detailsFieldTitle(key: String, contextUI: ContextUI?): String? =
+        if (contextUI != ContextUI.ACHIEVEMENT_DETAILS) null else when (key) {
+            "id" -> "Локальний ID"
+            "ID" -> "ID на сервері"
+            "dt" -> "Дата досягнення"
+            "dt_ut" -> "Дата (Unix)"
+            "img_before_id" -> "ID фото «до»"
+            "img_before" -> "Посилання на фото «до»"
+            "img_before_big" -> "Посилання на повнорозмірне фото «до»"
+            "img_after_id" -> "ID фото «після»"
+            "img_after" -> "Посилання на фото «після»"
+            "img_after_big" -> "Посилання на повнорозмірне фото «після»"
+            "img_before_hash" -> "Хеш фото «до»"
+            "img_after_hash" -> "Хеш фото «після»"
+            "score" -> "Оцінка"
+            "score_who_nm" -> "Хто оцінив"
+            "score_dt" -> "Дата оцінювання"
+            "adresa_nm" -> "Назва торгової точки"
+            "adresa_addr" -> "Адреса торгової точки"
+            "adresa_tp" -> "Тип торгової точки"
+            "addr_id" -> "Адреса"
+            "spiskli_nm" -> "Назва клієнта"
+            "client_id" -> "Клієнт"
+            "code_dad2" -> "Код ДАД2"
+            "user_id" -> "Виконавець"
+            "sotr_fio" -> "ПІБ виконавця"
+            "comment_dt" -> "Дата коментаря"
+            "comment_txt" -> "Коментар"
+            "comment_user" -> "ID автора коментаря"
+            "prem_reason" -> "Підстава для премії"
+            "prem_amount" -> "Сума премії"
+            "prem_amount_dt" -> "Дата нарахування премії"
+            "prem_sotr" -> "Працівник (премія)"
+            "dvi" -> "Для внутрішнього використання (ДВІ)"
+            "confirm_state" -> "Стан підтвердження"
+            "theme_id" -> "Тема досягнення"
+            "add_requirement_id" -> "ID додаткової вимоги"
+            "manufacturer" -> "ID виробника"
+            "tovar_id" -> "ID товару"
+            "showcase_id" -> "ID вітрини"
+            "showcase_nm" -> "Назва вітрини"
+            "dt_change" -> "Час останньої зміни (Unix)"
+            "error" -> "Код помилки"
+            "note" -> "Примітка контролю"
+            "currentVisit" -> "Поточний візит"
+            else -> getFallbackTitle(key)
+        }
+
+    private val positiveDetailFields = setOf(
+        "id", "ID", "dt_ut", "dt_change", "code_dad2", "img_before_id", "img_after_id",
+        "addr_id", "client_id", "user_id", "comment_user", "theme_id", "add_requirement_id",
+        "manufacturer", "tovar_id", "showcase_id"
+    )
+    private val detailDateFields = setOf("dt", "score_dt", "comment_dt", "prem_amount_dt")
+
+    internal fun hasDetailsFieldValue(key: String, rawValue: Any?): Boolean {
+        val value = rawValue?.let(::cleanValue).orEmpty()
+        if (value.isEmpty()) return false
+        if (key in positiveDetailFields) return value.toLongOrNull()?.let { it > 0 } ?: true
+        if (key in detailDateFields) return value != "0" && !value.startsWith("0000-00-00")
+        return true
+    }
+
+    internal fun updateDetailsVisibilityOverrides(
+        defaults: Map<String, Boolean>,
+        previous: Map<String, Boolean>,
+        edited: Map<String, Boolean>
+    ): Map<String, Boolean> = buildMap {
+        putAll(previous)
+        for ((key, defaultVisible) in defaults) {
+            val visible = edited[key] ?: continue
+            if (visible == (previous[key] ?: defaultVisible)) continue
+            if (visible == defaultVisible) remove(key) else put(key, visible)
+        }
+    }
+
     fun prepareUiFields(jsonObject: JSONObject) {
         // UI-only field: keep the server amount and the Room schema unchanged.
         jsonObject.put(BONUS_STATUS_KEY, bonusStatus(jsonObject.optString("prem_amount")))
+        if (cleanValue(jsonObject.optString("dt")).isBlank()) {
+            val timestamp = jsonObject.optLong("dt_ut", 0L)
+            if (timestamp > 0L) jsonObject.put("dt", timestamp.toString())
+        }
     }
 
     internal fun bonusStatus(rawAmount: String?): String {
@@ -304,7 +389,7 @@ object AchievementsSDBOverride {
     }
 
     fun getValueUI(key: String, value: Any): String = when (key) {
-        "dt" -> formatDateString(cleanValue(value)).ifBlank { cleanValue(value) }
+        "dt" -> cleanValue(value).let { formatUnixSeconds(it) ?: formatDateString(it) }
         "dt_ut" -> formatUnixSeconds(cleanValue(value)) ?: cleanValue(value)
         "addr_id" -> formatAddress(cleanValue(value))
         "client_id" -> formatCustomer(cleanValue(value))

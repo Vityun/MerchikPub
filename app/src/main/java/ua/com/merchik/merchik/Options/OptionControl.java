@@ -108,9 +108,6 @@ public class OptionControl<T> {
     public void showOptionMassage(String msg) {
         if (nnkMode == Options.NNKMode.RECHECK_ROW) return;
         try {
-            optionMessagePrefix = msg;
-            dialog = new DialogData(context);
-            unlockCode();
             if (msgType != null && msgType.type != null) {
                 switch (msgType.type) {
                     case STRING:
@@ -123,6 +120,9 @@ public class OptionControl<T> {
                         break;
 
                     case DIALOG:
+                        optionMessagePrefix = msg;
+                        dialog = new DialogData(context);
+                        unlockCode();
                         Log.e("OptionControl", "(dialog) Massage to Log: " + stringBuilderMsg);
 
                         if (block && this instanceof OptionControlAdditionalRequirementsMark) {

@@ -2,6 +2,7 @@ package ua.com.merchik.merchik.features.main.DBViewModels
 
 import android.app.Application
 import android.content.Context
+import android.content.Intent
 import android.util.Log
 import android.widget.Toast
 import androidx.lifecycle.SavedStateHandle
@@ -19,6 +20,7 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import ua.com.merchik.merchik.Activities.Features.FeaturesActivity
 import ua.com.merchik.merchik.Clock
 import ua.com.merchik.merchik.Globals
 import ua.com.merchik.merchik.R
@@ -37,6 +39,8 @@ import ua.com.merchik.merchik.dataLayer.MainRepository
 import ua.com.merchik.merchik.dataLayer.ModeUI
 import ua.com.merchik.merchik.dataLayer.NameUIRepository
 import ua.com.merchik.merchik.dataLayer.SelectedMode
+import ua.com.merchik.merchik.dataLayer.model.ContextMenuActionEvent
+import ua.com.merchik.merchik.dataLayer.model.ContextMenuActionIds
 import ua.com.merchik.merchik.dataLayer.model.DataItemUI
 import ua.com.merchik.merchik.dataLayer.model.rawAs
 import ua.com.merchik.merchik.database.realm.RealmManager
@@ -46,10 +50,13 @@ import ua.com.merchik.merchik.dialogs.DialogAchievement.FilteringDialogDataHolde
 import ua.com.merchik.merchik.dialogs.DialogData
 import ua.com.merchik.merchik.dialogs.DialogData.DialogClickListener
 import ua.com.merchik.merchik.dialogs.features.MessageDialogBuilder
+import ua.com.merchik.merchik.features.main.AchievementsSDBOverride
 import ua.com.merchik.merchik.features.main.Main.Filters
 import ua.com.merchik.merchik.features.main.Main.ItemFilter
 import ua.com.merchik.merchik.features.main.Main.MainViewModel
 import ua.com.merchik.merchik.features.main.Main.RangeDate
+import ua.com.merchik.merchik.features.main.Main.SettingsUI
+import ua.com.merchik.merchik.features.main.Main.StateUI
 import java.io.File
 import java.time.Instant
 import java.time.LocalDate
@@ -71,6 +78,12 @@ class AchievementsSDBViewModel @Inject constructor(
     override val table: KClass<out DataObjectUI>
         get() = AchievementsSDB::class
 
+    internal val isAchievementActionPicker: Boolean
+        get() = contextUI == ContextUI.ACHIEVEMENT && modeUI == ModeUI.ONE_SELECT
+
+    override val usesSharedSelection: Boolean
+        get() = !isAchievementActionPicker && contextUI != ContextUI.ACHIEVEMENT_DETAILS
+
     private val screenArgs: AchievementScreenArgs get() = AchievementScreenArgs.fromJson(dataJson)
     private var achievementNoticeJob: Job? = null
 
@@ -88,46 +101,41 @@ class AchievementsSDBViewModel @Inject constructor(
         )
     }
 
-    override fun getDefaultHideUserFields(): List<String> = listOf(
-//        "group_header",
-//        "id_res_image",
-        "id",
-        "ID",
-        "dt_ut",
-        "img_before_id",
-        "img_before",
-        "img_before_big",
-        "img_after_id",
-        "img_after",
-        "img_after_big",
-        "score",
-        "score_who_nm",
-        "score_dt",
-        "adresa_nm",
-        "adresa_addr",
-        "adresa_tp",
-        "spiskli_nm",
-        "code_dad2",
-        "sotr_fio",
-        "comment_dt",
-        "comment_user",
-        "prem_reason",
-        "prem_amount",
-        "prem_amount_dt",
-        "prem_sotr",
-        "dvi",
-        "confirm_state",
-        "img_before_hash",
-        "img_after_hash",
-        "add_requirement_id",
-        "manufacturer",
-        "tovar_id",
-        "dt_change",
-        "error",
-        "note",
-        "currentVisit",
-        "showcase_id"
-    )
+    override fun getDefaultHideUserFields(): List<String> =
+        if (contextUI == ContextUI.ACHIEVEMENT_DETAILS) emptyList()
+        else listOf("id", "user_id", "addr_id", "client_id", "showcase_id")
+
+    override fun getDefaultHideFieldsForCards(): List<String> = getDefaultHideUserFields()
+
+    private fun detailsVisibilityDefaults(items: List<DataItemUI>): Map<String, Boolean> =
+        items.singleOrNull()?.rawFields.orEmpty().associate { field ->
+            field.key to AchievementsSDBOverride.hasDetailsFieldValue(field.key, field.value.rawValue)
+        }
+
+    private fun loadDetailsVisibilityOverrides(): Map<String, Boolean> {
+        val settings = repository.getSettingsUI(table.java, contextUI)
+        return settings?.fieldVisibilityOverrides ?: settings?.hideFields.orEmpty()
+            .filter { AchievementsSDBOverride.detailsFieldTitle(it, contextUI) != null }
+            .associateWith { false }
+    }
+
+    override fun resolveLoadedFieldVisibility(items: List<DataItemUI>): Map<String, Boolean> {
+        if (contextUI != ContextUI.ACHIEVEMENT_DETAILS || items.isEmpty()) return emptyMap()
+        val overrides = loadDetailsVisibilityOverrides()
+        return detailsVisibilityDefaults(items).mapValues { (key, visible) -> overrides[key] ?: visible }
+    }
+
+    override fun settingsForSave(settings: SettingsUI, state: StateUI): SettingsUI {
+        if (contextUI != ContextUI.ACHIEVEMENT_DETAILS) return settings
+        return settings.copy(
+            hideFields = settings.hideFields?.filter { AchievementsSDBOverride.detailsFieldTitle(it, contextUI) == null },
+            fieldVisibilityOverrides = AchievementsSDBOverride.updateDetailsVisibilityOverrides(
+                defaults = detailsVisibilityDefaults(state.items),
+                previous = loadDetailsVisibilityOverrides(),
+                edited = state.settingsItems.associate { it.key to it.isEnabled }
+            )
+        )
+    }
 
     override suspend fun getItems(): List<DataItemUI> {
         return when (contextUI) {
@@ -139,21 +147,28 @@ class AchievementsSDBViewModel @Inject constructor(
                 }
                 toAchievementItems(listOfNotNull(achievement))
             }
+            ContextUI.ACHIEVEMENT_DETAILS -> {
+                val localId = screenArgs.achievementLocalId ?: return emptyList()
+                val achievement = withContext(Dispatchers.IO) {
+                    RoomManager.SQL_DB.achievementsDao().getById(localId)
+                }
+                toAchievementItems(listOfNotNull(achievement))
+            }
             else -> emptyList()
         }
     }
 
     override fun updateFilters() {
         when (contextUI) {
-            ContextUI.ACHIEVEMENT_FROM_CHAT -> {
+            ContextUI.ACHIEVEMENT_FROM_CHAT, ContextUI.ACHIEVEMENT_DETAILS -> {
                 val app = getApplication<Application>()
-                filters = screenArgs.achievementServerId?.let { serverId ->
-                    linkedAchievementFilters(
-                        serverId = serverId,
-                        title = app.getString(R.string.native_text_achievement_title),
-                        subTitle = app.getString(R.string.ui_filter_not_available_edit),
-                        searchText = uiState.value.filters?.searchText.orEmpty()
-                    )
+                val title = app.getString(R.string.native_text_achievement_title)
+                val subTitle = app.getString(R.string.ui_filter_not_available_edit)
+                val searchText = uiState.value.filters?.searchText.orEmpty()
+                filters = if (contextUI == ContextUI.ACHIEVEMENT_DETAILS) {
+                    screenArgs.achievementLocalId?.let { localAchievementFilters(it, title, subTitle, searchText) }
+                } else {
+                    screenArgs.achievementServerId?.let { linkedAchievementFilters(it, title, subTitle, searchText) }
                 } ?: Filters()
                 return
             }
@@ -277,7 +292,7 @@ class AchievementsSDBViewModel @Inject constructor(
     }
 
     fun createAchievementDialog(themeId: Int? = null): DialogCreateAchievement? {
-        if (contextUI == ContextUI.ACHIEVEMENT_FROM_CHAT) return null
+        if (contextUI != ContextUI.ACHIEVEMENT) return null
         val owner = context ?: return null
         val wpDataDB = getAchievementWpDataOrNull() ?: return null
         return DialogCreateAchievement(owner).apply {
@@ -324,26 +339,17 @@ class AchievementsSDBViewModel @Inject constructor(
     private fun toAchievementItems(data: List<AchievementsSDB>): List<DataItemUI> {
         scheduleMissingAchievementPhotos(data)
 
-        return repository.toItemUIList(
+        val items = repository.toItemUIList(
             AchievementsSDB::class,
             data,
             contextUI,
             null
         )
-            .map {
-                val selected = FilteringDialogDataHolder.instance()
-                    .filters
-                    ?.items
-                    ?.firstOrNull { it.clazz == table }
-                    ?.rightValuesRaw
-                    ?.contains(
-                        (it.rawObj.firstOrNull { it is AchievementsSDB } as? AchievementsSDB)
-                            ?.id
-                            .toString()
-                    )
-                it.copy(selected = selected == true)
-            }
+        if (isAchievementActionPicker || contextUI == ContextUI.ACHIEVEMENT_DETAILS) return items
 
+        val selectedIds = FilteringDialogDataHolder.instance().filters?.items
+            ?.firstOrNull { it.clazz == table }?.rightValuesRaw
+        return items.map { it.copy(selected = selectedIds?.contains(it.rawAs<AchievementsSDB>()?.id.toString()) == true) }
     }
 
     fun getLoadingImageIndexes(itemUI: DataItemUI, loadingPhotoIds: Set<String>): Set<Int> {
@@ -555,28 +561,75 @@ class AchievementsSDBViewModel @Inject constructor(
     }
 
     override fun onClickItem(itemUI: DataItemUI, context: Context) {
-        if (contextUI == ContextUI.ACHIEVEMENT_FROM_CHAT) {
-            showLinkedAchievementCreationNotice(context)
-            return
+        when {
+            contextUI == ContextUI.ACHIEVEMENT_FROM_CHAT -> showLinkedAchievementCreationNotice(context)
+            contextUI == ContextUI.ACHIEVEMENT_DETAILS -> Unit
+            isAchievementActionPicker -> showAchievementMenu(itemUI)
+            else -> improveAchievement(itemUI, context)
         }
-        val data = getAchievementWpDataOrNull()
-        val achievement = itemUI.rawObj.firstOrNull { it is AchievementsSDB } as? AchievementsSDB
-        if (achievement != null) {
+    }
 
-            val stackPhotoDB = RealmManager.getPhotoByPhotoId(achievement.imgAfterId.toString())
-            if (stackPhotoDB != null) {
-                data?.let {
+    override fun shouldOpenContextMenuOnCardClick(): Boolean = isAchievementActionPicker
 
-                    val dialogCreateAchievement = DialogCreateAchievement(context)
-                    dialogCreateAchievement.setData(it)
-                    dialogCreateAchievement.setClose { dialogCreateAchievement.dismiss() }
-                    dialogCreateAchievement.setTitle("Створення Досягнення на основі створеного")
-                    dialogCreateAchievement.setPhotoDo(stackPhotoDB)
-                    dialogCreateAchievement.buttonPhotoAfter()
-                    dialogCreateAchievement.show()
-                }
-            }
+    override fun onLongClickItem(itemUI: DataItemUI, context: Context) {
+        if (isAchievementActionPicker) showAchievementMenu(itemUI)
+    }
+
+    override fun onLongClickItems(items: List<DataItemUI>, context: Context, clickedItem: DataItemUI) {
+        onLongClickItem(clickedItem, context)
+    }
+
+    private fun showAchievementMenu(item: DataItemUI) {
+        val state = uiState.value
+        showContextMenu(AchievementMenus.forItem(
+            item = item,
+            grouped = state.groupingFields.any { !it.key.isNullOrBlank() },
+            hasSelection = state.items.any { it.selected }
+        ))
+    }
+
+    override fun onContextMenuAction(event: ContextMenuActionEvent) {
+        if (!isAchievementActionPicker) return
+        val item = event.payload.firstItem
+        when (event.actionId) {
+            ContextMenuActionIds.OPEN -> context?.let { openAchievementDetails(item, it) }
+            AchievementMenus.CREATE -> onClickAdditionalContent()
+            AchievementMenus.IMPROVE -> context?.let { improveAchievement(item, it) }
+            ContextMenuActionIds.MARK, ContextMenuActionIds.UNMARK ->
+                updateItemSelect(event.actionId == ContextMenuActionIds.MARK, item)
+            ContextMenuActionIds.UNMARK_ALL -> updateItemsSelect(
+                ids = uiState.value.items.filter { it.selected }.map { it.stableId }, checked = false
+            )
+            ContextMenuActionIds.LIST_SETTINGS -> openSortingDialog()
+            ContextMenuActionIds.COLLAPSE_LIST -> collapseAllDecks()
+            ContextMenuActionIds.EXPAND_LIST -> expandAllDecks()
+            ContextMenuActionIds.CLOSE -> hideContextMenu()
+            else -> super.onContextMenuAction(event)
         }
+    }
+
+    private fun openAchievementDetails(item: DataItemUI, owner: Context) {
+        val localId = item.rawAs<AchievementsSDB>()?.id?.takeIf { it > 0 } ?: return
+        owner.startActivity(Intent(owner, FeaturesActivity::class.java).apply {
+            putExtra("viewModel", AchievementsSDBViewModel::class.java.canonicalName)
+            putExtra("contextUI", ContextUI.ACHIEVEMENT_DETAILS.name)
+            putExtra("modeUI", ModeUI.DEFAULT.name)
+            putExtra("title", owner.getString(R.string.native_text_achievement_title))
+            putExtra("dataJson", AchievementScreenArgs(achievementLocalId = localId).toJson())
+        })
+    }
+
+    private fun improveAchievement(item: DataItemUI, owner: Context) {
+        val visit = getAchievementWpDataOrNull() ?: return
+        val achievement = item.rawAs<AchievementsSDB>() ?: return
+        val previousPhoto = RealmManager.getPhotoByPhotoId(achievement.imgAfterId.toString()) ?: return
+        DialogCreateAchievement(owner).apply {
+            setData(visit)
+            setClose { dismiss() }
+            setTitle("Створення Досягнення на основі створеного")
+            setPhotoDo(previousPhoto)
+            buttonPhotoAfter()
+        }.show()
     }
 
     private fun showLinkedAchievementCreationNotice(context: Context) {
@@ -643,7 +696,11 @@ class AchievementsSDBViewModel @Inject constructor(
     }
 
     override fun onSelectedItemsUI(itemsUI: List<DataItemUI>) {
-        if (contextUI == ContextUI.ACHIEVEMENT_FROM_CHAT) return
+        if (isAchievementActionPicker) {
+            itemsUI.singleOrNull()?.let { showContextMenu(AchievementMenus.forActions(it)) }
+            return
+        }
+        if (contextUI == ContextUI.ACHIEVEMENT_FROM_CHAT || contextUI == ContextUI.ACHIEVEMENT_DETAILS) return
         FilteringDialogDataHolder.instance().filters.apply {
             this?.let { filters ->
                 filters.items = filters.items.map { itemFilter ->
@@ -739,8 +796,23 @@ internal fun linkedAchievementFilters(
     title: String,
     subTitle: String,
     searchText: String
+): Filters = singleAchievementFilters("ID", serverId, title, subTitle, searchText)
+
+internal fun localAchievementFilters(
+    localId: Int,
+    title: String,
+    subTitle: String,
+    searchText: String
+): Filters = singleAchievementFilters("id", localId, title, subTitle, searchText)
+
+private fun singleAchievementFilters(
+    key: String,
+    id: Int,
+    title: String,
+    subTitle: String,
+    searchText: String
 ): Filters {
-    val id = serverId.toString()
+    val rawId = id.toString()
     return Filters(
         subTitle = subTitle,
         searchText = searchText,
@@ -750,10 +822,10 @@ internal fun linkedAchievementFilters(
             modeUI = ModeUI.ONE_SELECT,
             titleContext = title,
             subTitleContext = subTitle,
-            leftField = "ID", // AchievementsSDB exposes its server ID under this JSON key.
-            rightField = "ID",
-            rightValuesRaw = listOf(id),
-            rightValuesUI = listOf(id),
+            leftField = key,
+            rightField = key,
+            rightValuesRaw = listOf(rawId),
+            rightValuesUI = listOf(rawId),
             enabled = false
         ))
     )

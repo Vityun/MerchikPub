@@ -33,6 +33,7 @@ import ua.com.merchik.merchik.data.RetrofitResponse.models.TovarTableResponse;
 import ua.com.merchik.merchik.database.realm.RealmManager;
 import ua.com.merchik.merchik.database.room.AppDatabase;
 import ua.com.merchik.merchik.database.room.RoomManager;
+import ua.com.merchik.merchik.retrofit.ExchangeRequestTiming;
 import ua.com.merchik.merchik.retrofit.RetrofitBuilder;
 
 /** Ordinary visits only. Transport/merge/serialization of RP stays in ReportPrepareSync. */
@@ -259,8 +260,13 @@ public final class VisitReportDataSync {
                                 if (row == null || row.getiD() == null || row.getiD().trim().isEmpty())
                                     throw new IllegalStateException("Invalid product row");
                             }
-                            if (!rows.isEmpty()) realm.executeTransaction(r -> r.insertOrUpdate(rows));
-                            else log("empty", "tovar_list confirmed empty; local data and VPI unchanged");
+                            if (!rows.isEmpty()) {
+                                ExchangeRequestTiming.save(response, "Realm_visit_products",
+                                        () -> realm.executeTransaction(r -> r.insertOrUpdate(rows)));
+                            } else {
+                                ExchangeRequestTiming.skipSave(response, "empty_products");
+                                log("empty", "tovar_list confirmed empty; local data and VPI unchanged");
+                            }
                             saved.accept(rows.size());
                         } catch (RuntimeException e) { failed.accept(e); }
                     }

@@ -220,7 +220,8 @@ data class SettingsUI(
     val groupFields: List<GroupingField>? = null,
     val sizeFonts: Int? = null,
     val imageDisplayMode: ImageDisplayMode? = null,
-    val fontSizeOffset: Float? = null
+    val fontSizeOffset: Float? = null,
+    val fieldVisibilityOverrides: Map<String, Boolean>? = null
 )
 
 data class GroupingField(
@@ -439,6 +440,8 @@ abstract class MainViewModel(
 
     open fun onSelectedItemsUI(itemsUI: List<DataItemUI>) {}
 
+    internal open val usesSharedSelection: Boolean get() = true
+
     open fun getFieldsForCommentsImage(): List<String>? {
         return null
     }
@@ -465,6 +468,10 @@ abstract class MainViewModel(
     open fun getDefaultHideFieldsForCards(): List<String>? {
         return null
     }
+
+    protected open fun resolveLoadedFieldVisibility(items: List<DataItemUI>): Map<String, Boolean> = emptyMap()
+
+    protected open fun settingsForSave(settings: SettingsUI, state: StateUI): SettingsUI = settings
 
     protected fun emitEvent(event: MainEvent) {
         viewModelScope.launch {
@@ -1170,7 +1177,7 @@ abstract class MainViewModel(
     private suspend fun recomputeDataItems(
         uiState: StateUI, rangeStart: LocalDate?, rangeEnd: LocalDate?, distanceMeters: Float
     ) {
-        val selectedIdsSnapshot = ScrollDataHolder.instance().getAllSnapshot()
+        val selectedIdsSnapshot = if (usesSharedSelection) ScrollDataHolder.instance().getAllSnapshot() else emptySet()
         var filterLog: String? = null
 
         val query = uiState.filters?.searchText
@@ -1248,7 +1255,7 @@ abstract class MainViewModel(
         }
         filterLog?.let { message ->
             if (message != lastWorkPlanFilterLog) {
-                Globals.writeToMLOG("INFO", "WorkPlanFilters", message)
+//                Globals.writeToMLOG("INFO", "WorkPlanFilters", message)
                 lastWorkPlanFilterLog = message
             }
         }
@@ -1329,26 +1336,16 @@ abstract class MainViewModel(
         } else {
             displayMode
         }
-        repository.saveSettingsUI(
-            table,
-            SettingsUI(
-                hideFields = uiState.value.settingsItems
-                    .filter {
-                        it.key != IMAGE_DISPLAY_MODE_SETTINGS_KEY && !it.isEnabled
-                    }
-                    .map { it.key },
-                sortFields = uiState.value.sortingFields.filter { it.key != null }
-                    .map { it.copy(title = null) },
-                imageDisplayMode = persistedDisplayMode,
-                fontSizeOffset = if (settingsVisitId != null) {
-                    fontSizeOffset ?: offsetSizeFonts.value
-                } else {
-                    null
-                }
-            ),
-            contextUI,
-            settingsVisitId
+        val state = uiState.value
+        val settings = SettingsUI(
+            hideFields = state.settingsItems
+                .filter { it.key != IMAGE_DISPLAY_MODE_SETTINGS_KEY && !it.isEnabled }
+                .map { it.key },
+            sortFields = state.sortingFields.filter { it.key != null }.map { it.copy(title = null) },
+            imageDisplayMode = persistedDisplayMode,
+            fontSizeOffset = if (settingsVisitId != null) fontSizeOffset ?: offsetSizeFonts.value else null
         )
+        repository.saveSettingsUI(table, settingsForSave(settings, state), contextUI, settingsVisitId)
         if (settingsVisitId != null && fontSizeOffset != null) {
             _offsetSizeFonts.value = fontSizeOffset
         }
@@ -1537,6 +1534,14 @@ abstract class MainViewModel(
             updateFilters()
 
             val dataItemUIS = getItems()
+            val loadedFieldVisibility = resolveLoadedFieldVisibility(dataItemUIS)
+            fun applyLoadedFieldVisibility(settings: List<SettingsItemUI>): List<SettingsItemUI> =
+                if (loadedFieldVisibility.isEmpty()) settings else settings.map { item ->
+                    loadedFieldVisibility[item.key]?.let { item.copy(isEnabled = it) } ?: item
+                }
+
+            val resolvedSettingsItems = applyLoadedFieldVisibility(settingsItems)
+            val resolvedCardSettings = applyLoadedFieldVisibility(settingsForCardsItems)
             hasLoadedItems = true
 
             _uiState.update { old ->
@@ -1599,8 +1604,8 @@ abstract class MainViewModel(
                     items = availableItems,
                     itemsHeader = itemsHeader.filter(::isItemAvailable),
                     itemsFooter = itemsFooter.filter(::isItemAvailable),
-                    settingsItems = settingsItems,
-                    settingsItemsForCard = settingsForCardsItems,
+                    settingsItems = resolvedSettingsItems,
+                    settingsItemsForCard = resolvedCardSettings,
                     imageDisplayMode = imageDisplayMode,
                     sortingFields = sortingFields,
                     groupingFields = groupingFields,
@@ -1655,39 +1660,30 @@ abstract class MainViewModel(
     }
 
     fun updateItemsSelect(ids: List<Long>, checked: Boolean) {
-        val set = ids.toSet()
+        val set = if (!usesSharedSelection && modeUI == ModeUI.ONE_SELECT && checked) {
+            ids.take(1).toSet()
+        } else {
+            ids.toSet()
+        }
         if (set.isEmpty()) return
 
         if (modeUI == ModeUI.DEFAULT) modeUI = ModeUI.FILTER_SELECT
 
         viewModelScope.launch {
-            val holder = ScrollDataHolder.instance()
-
-            if (contextUI == ContextUI.WP_DATA_IN_CONTAINER) if (modeUI == ModeUI.ONE_SELECT) {
-                if (checked) {
-                    holder.setIds(listOf(set.first()))
+            if (usesSharedSelection) {
+                val holder = ScrollDataHolder.instance()
+                if (contextUI == ContextUI.WP_DATA_IN_CONTAINER) {
+                    when {
+                        !checked -> holder.removeIds(set)
+                        modeUI == ModeUI.ONE_SELECT -> holder.setIds(listOf(set.first()))
+                        else -> holder.addIds(set)
+                    }
                 } else {
-                    holder.removeIds(set)
-                }
-            } else {
-                if (checked) {
-                    holder.addIds(set)
-                } else {
-                    holder.removeIds(set)
-                }
-            }
-            else if (modeUI == ModeUI.ONE_SELECT) {
-                if (checked) {
-                    holder.setIdsWithOutNotif(listOf(set.first()))
-                } else {
-                    holder.removeIdsWithOutNotif(set)
-                }
-            } else {
-                if (checked) {
-                    holder.addIdsWithOutNotif(set)
-
-                } else {
-                    holder.removeIdsWithOutNotif(set)
+                    when {
+                        !checked -> holder.removeIdsWithOutNotif(set)
+                        modeUI == ModeUI.ONE_SELECT -> holder.setIdsWithOutNotif(listOf(set.first()))
+                        else -> holder.addIdsWithOutNotif(set)
+                    }
                 }
             }
 
@@ -1721,33 +1717,20 @@ abstract class MainViewModel(
         if (modeUI == ModeUI.DEFAULT) modeUI = ModeUI.FILTER_SELECT
 
         viewModelScope.launch {
-            val holder = ScrollDataHolder.instance()
-
-            if (contextUI == ContextUI.WP_DATA_IN_CONTAINER)
-                if (modeUI == ModeUI.ONE_SELECT) {
-                    if (checked) {
-                        holder.setIds(listOf(targetId))
-                    } else {
-                        holder.removeId(targetId)
+            if (usesSharedSelection) {
+                val holder = ScrollDataHolder.instance()
+                if (contextUI == ContextUI.WP_DATA_IN_CONTAINER) {
+                    when {
+                        !checked -> holder.removeId(targetId)
+                        modeUI == ModeUI.ONE_SELECT -> holder.setIds(listOf(targetId))
+                        else -> holder.addId(targetId)
                     }
                 } else {
-                    if (checked) {
-                        holder.addId(targetId)
-                    } else {
-                        holder.removeId(targetId)
+                    when {
+                        !checked -> holder.removeIdWithOutNotif(targetId)
+                        modeUI == ModeUI.ONE_SELECT -> holder.setIdsWithOutNotif(listOf(targetId))
+                        else -> holder.addIdWithOutNotif(targetId)
                     }
-                }
-            else if (modeUI == ModeUI.ONE_SELECT) {
-                if (checked) {
-                    holder.setIdsWithOutNotif(listOf(targetId))
-                } else {
-                    holder.removeIdWithOutNotif(targetId)
-                }
-            } else {
-                if (checked) {
-                    holder.addIdWithOutNotif(targetId)
-                } else {
-                    holder.removeIdWithOutNotif(targetId)
                 }
             }
 

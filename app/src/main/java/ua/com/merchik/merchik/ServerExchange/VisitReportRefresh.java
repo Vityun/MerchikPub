@@ -23,6 +23,7 @@ import ua.com.merchik.merchik.data.RetrofitResponse.models.ReportPrepareServer;
 import ua.com.merchik.merchik.database.realm.RealmManager;
 import ua.com.merchik.merchik.database.room.AppDatabase;
 import ua.com.merchik.merchik.database.room.RoomManager;
+import ua.com.merchik.merchik.retrofit.ExchangeRequestTiming;
 
 /** Non-blocking refresh on open. Failures leave the cached visit available. */
 public final class VisitReportRefresh {
@@ -166,7 +167,8 @@ public final class VisitReportRefresh {
                                     row.itemCount = count;
                                     row.vpi = VisitReportRefreshPolicy.completedAt(0,
                                             TrustedTime.nowServerSecOrLocalSec(), count, applied);
-                                    db.synchronizationCursorDao().save(row);
+                                    ExchangeRequestTiming.save(response, "Room_visit_refresh_receipt",
+                                            () -> db.synchronizationCursorDao().save(row));
                                     log("saved", dad2, "user=" + user + ", rows=" + count + ", refreshedAt=" + row.vpi);
                                 } else {
                                     log("empty", dad2, "refresh time unchanged");

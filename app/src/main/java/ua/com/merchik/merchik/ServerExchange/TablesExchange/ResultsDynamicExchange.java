@@ -21,6 +21,7 @@ import ua.com.merchik.merchik.data.synchronization.SynchronizationTimetableRepos
 import ua.com.merchik.merchik.data.synchronization.TableName;
 import ua.com.merchik.merchik.database.room.AppDatabase;
 import ua.com.merchik.merchik.database.room.RoomManager;
+import ua.com.merchik.merchik.retrofit.ExchangeRequestTiming;
 import ua.com.merchik.merchik.retrofit.RetrofitBuilder;
 
 public class ResultsDynamicExchange {
@@ -69,13 +70,13 @@ public class ResultsDynamicExchange {
             }
             List<ResultsDynamicSDB> rows = ResultsDynamicSnapshot.parse(response.body());
             requireCurrentAccount(db, userId, sessionId);
-            db.runInTransaction(() -> {
+            ExchangeRequestTiming.save(response, "Room_results_dynamic", () -> db.runInTransaction(() -> {
                 requireCurrentAccount(db, userId, sessionId);
                 db.resultsDynamicDao().replaceAll(rows);
                 // Use request time so a response crossing 01:00 does not mark the new snapshot as loaded.
                 saveStatus(db, DownloadStatus.SUCCESS, rows.size(), requestStartedAt);
                 requireCurrentAccount(db, userId, sessionId);
-            });
+            }));
             log("INFO", "saved: userId=" + userId + ", rows=" + rows.size());
         } catch (Exception error) {
             if (isCurrentAccount(db, userId, sessionId)) {

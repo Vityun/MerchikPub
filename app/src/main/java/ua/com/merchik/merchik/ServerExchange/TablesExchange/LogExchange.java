@@ -24,6 +24,7 @@ import ua.com.merchik.merchik.data.SynchronizationTimeTable;
 import ua.com.merchik.merchik.data.synchronization.DownloadStatus;
 import ua.com.merchik.merchik.data.synchronization.SynchronizationTimetableRepository;
 import ua.com.merchik.merchik.data.synchronization.TableName;
+import ua.com.merchik.merchik.retrofit.ExchangeRequestTiming;
 import ua.com.merchik.merchik.retrofit.RetrofitBuilder;
 
 public class LogExchange {
@@ -92,12 +93,17 @@ public class LogExchange {
                 throw new IllegalStateException("response.list is missing");
             }
 
-            saveRows(body.list);
+            if (body.list.isEmpty()) {
+                ExchangeRequestTiming.skipSave(response, "empty_log_list");
+            } else {
+                ExchangeRequestTiming.save(response, "Realm_log", () -> saveRows(body.list));
+            }
             int savedRows = body.list.size();
             writeLog("INFO", "response: state=true, savedRows=" + savedRows);
 
             long nextVpi = SyncResponsePolicy.downloadWatermark(previousVpi, requestStartedSec, savedRows);
-            saveSyncInfo(syncInfo, nextVpi, savedRows, DownloadStatus.SUCCESS);
+            ExchangeRequestTiming.save(response, "Room_log_sync_info",
+                    () -> saveSyncInfo(syncInfo, nextVpi, savedRows, DownloadStatus.SUCCESS));
             return "saved=" + savedRows + ", VPI=" + previousVpi + " -> " + nextVpi;
         } catch (Exception e) {
             saveSyncInfo(syncInfo, previousVpi, syncInfo.getDownloadedItems(), DownloadStatus.ERROR);

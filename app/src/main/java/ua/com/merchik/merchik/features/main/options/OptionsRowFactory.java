@@ -72,10 +72,12 @@ import ua.com.merchik.merchik.Options.Controls.PremiumPercentagePolicy;
 import ua.com.merchik.merchik.Options.OptionControl;
 import ua.com.merchik.merchik.Options.Controls.ShelfLengthEntry;
 import ua.com.merchik.merchik.Options.Controls.OptionControlShelfLength;
+import ua.com.merchik.merchik.Options.OptionRowCounters;
 import ua.com.merchik.merchik.Options.Options;
 import ua.com.merchik.merchik.R;
 import ua.com.merchik.merchik.Utils.CodeGenerator;
 import ua.com.merchik.merchik.Utils.CustomString;
+import ua.com.merchik.merchik.Utils.UiWorkTiming;
 import ua.com.merchik.merchik.ViewHolders.Clicks;
 import ua.com.merchik.merchik.data.Database.Room.AchievementsSDB;
 import ua.com.merchik.merchik.data.Database.Room.AddressSDB;
@@ -172,14 +174,20 @@ public final class OptionsRowFactory<T> {
         refresh.run();
     }
 
-    public OptionItemState create(OptionsDB optionsButtons, SiteObjectsSDB siteObjectsSDB) {
+    private static OptionMassageType counterMessage() {
+        OptionMassageType type = new OptionMassageType();
+        type.type = OptionMassageType.Type.STRING;
+        return type;
+    }
+
+    public OptionItemState create(OptionsDB optionsButtons, SiteObjectsSDB siteObjectsSDB, OptionRowCounters counters) {
         OptionItemState row = new OptionItemState(String.valueOf(optionsButtons.getID()),
                 optionsButtons.getOptionId(), optionsButtons.getOptionControlId());
         OptionItemState.TextPart textTitle = row.title;
         OptionItemState.TextPart textInteger = row.counter;
         OptionItemState.TextPart textInteger2 = row.secondaryCounter;
         OptionItemState.Signal setCheck = row.signal;
-        try {
+        try (UiWorkTiming.Option rowTiming = UiWorkTiming.INSTANCE.row("OptionsRowFactory", optionsButtons)) {
 
             boolean describedOption = true;
 
@@ -680,12 +688,9 @@ public final class OptionsRowFactory<T> {
                         break;
 
                     case (160567):
-
-                        OptionMassageType type = new OptionMassageType();
-                        type.type = OptionMassageType.Type.STRING;
-                        OptionControlPhotoShowcase<?> optionControlPhotoShowcase = new OptionControlPhotoShowcase<>(mContext, dataDB, optionsButtons, type, NULL, null);
-
-                        SpannableString spannableString160567 = CustomString.coloredString(mContext, optionControlPhotoShowcase.getCounter(), optionsButtons);
+                        String showcaseCount = counters.getOrCalculate(optionsButtons, 160568, () ->
+                                new OptionControlPhotoShowcase<>(mContext, dataDB, optionsButtons, counterMessage(), NULL, null).getCounter());
+                        SpannableString spannableString160567 = CustomString.coloredString(mContext, showcaseCount, optionsButtons);
                         spannableString160567.setSpan(new UnderlineSpan(), 0, spannableString160567.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
 
                         textInteger.text = spannableString160567;
@@ -1069,49 +1074,42 @@ public final class OptionsRowFactory<T> {
                         break;
 
                     case 138339: // Доп Требования
-
-                        Integer ttCategory = null;
-                        AddressSDB addressSDB = SQL_DB.addressDao().getById(wp.getAddr_id());
-                        if (addressSDB != null) {
-                            ttCategory = addressSDB.ttId;
-                        }
-                        textInteger.text = CustomString.coloredString(mContext, "" + AdditionalRequirementsRealm.getData3(dataDB, HIDE_FOR_USER, ttCategory, null, 1).size(), optionsButtons);
+                        String requirementCount = counters.getOrCalculate(optionsButtons, 138341, () -> {
+                            AddressSDB address = SQL_DB.addressDao().getById(wp.getAddr_id());
+                            Integer ttCategory = address == null ? null : address.ttId;
+                            return String.valueOf(AdditionalRequirementsRealm.getData3(dataDB, HIDE_FOR_USER, ttCategory, null, 1).size());
+                        });
+                        textInteger.text = CustomString.coloredString(mContext, requirementCount, optionsButtons);
                         break;
 
                     case 138340: // Доп Требования
 
-                        textInteger.text = CustomString.coloredString(mContext, "" + SQL_DB.additionalMaterialsDao().getAllForOptionTEST2(optionsButtons.getClientId(), "0").size(), optionsButtons);
+                        String materialCount = counters.getOrCalculate(optionsButtons, 138342, () ->
+                                String.valueOf(SQL_DB.additionalMaterialsDao().getAllForOptionTEST2(optionsButtons.getClientId(), "0").size()));
+                        textInteger.text = CustomString.coloredString(mContext, materialCount, optionsButtons);
                         break;
 
                     case 135328: // Рекламация
-                        type = new OptionMassageType();
-                        type.type = OptionMassageType.Type.STRING;
-                        OptionControlReclamationAnswer<?> optionControlReclamationAnswer = new OptionControlReclamationAnswer<>(mContext, dataDB, optionsButtons, type, NULL, null);
-
-                        textInteger.text = CustomString.coloredString(mContext, "" + optionControlReclamationAnswer.problemReclamationCount(), optionsButtons);
+                        String reclamationCount = counters.getOrCalculate(optionsButtons, 135330, () ->
+                                String.valueOf(new OptionControlReclamationAnswer<>(mContext, dataDB, optionsButtons, counterMessage(), NULL, null).problemReclamationCount()));
+                        textInteger.text = CustomString.coloredString(mContext, reclamationCount, optionsButtons);
                         break;
 
                     case 135327: // Задачи
-                        type = new OptionMassageType();
-                        type.type = OptionMassageType.Type.STRING;
-                        OptionControlTaskAnswer<?> optionControlTask = new OptionControlTaskAnswer<>(mContext, dataDB, optionsButtons, type, NULL, null);
-
-                        textInteger.text = CustomString.coloredString(mContext, "" + optionControlTask.problemTaskCount(), optionsButtons);
-
+                        String taskCount = counters.getOrCalculate(optionsButtons, 135329, () ->
+                                String.valueOf(new OptionControlTaskAnswer<>(mContext, dataDB, optionsButtons, counterMessage(), NULL, null).problemTaskCount()));
+                        textInteger.text = CustomString.coloredString(mContext, taskCount, optionsButtons);
                         break;
 
                     case 168439:
-                        type = new OptionMassageType();
-                        type.type = OptionMassageType.Type.STRING;
-                        OptionControlPlanorammVizit<?> optionControlPlanorammVizit = new OptionControlPlanorammVizit<>(mContext, dataDB, optionsButtons, type, NULL, null);
+                        new OptionControlPlanorammVizit<>(mContext, dataDB, optionsButtons, counterMessage(), NULL, null);
                         break;
 
                     case 168598: // Мнение
-                        type = new OptionMassageType();
-                        type.type = OptionMassageType.Type.STRING;
-                        OptionControlAddOpinion<?> optionControlAddOpinion = new OptionControlAddOpinion<>(mContext, dataDB, optionsButtons, type, NULL, null);
-
-                        textInteger.text = CustomString.underlineString(mContext, optionControlAddOpinion.currentOpinionStatus(), optionsButtons);
+                        OptionMassageType type = counterMessage();
+                        String opinionStatus = counters.getOrCalculate(optionsButtons, 84001, () ->
+                                new OptionControlAddOpinion<>(mContext, dataDB, optionsButtons, type, NULL, null).currentOpinionStatus());
+                        textInteger.text = CustomString.underlineString(mContext, opinionStatus, optionsButtons);
 
                         if (dataDB instanceof WpDataDB wpDataDB) {
                             int wpDataUserOpinionID = wpDataDB.getUser_opinion_id() != null ? Integer.parseInt(wpDataDB.getUser_opinion_id()) : 0;
@@ -1140,11 +1138,9 @@ public final class OptionsRowFactory<T> {
                         break;
 
                     case 141069: // Сравнение остатков и наличия
-                        type = new OptionMassageType();
-                        type.type = OptionMassageType.Type.STRING;
-                        OptionControlStockBalanceTovar<?> optionControlStockBalanceTovar = new OptionControlStockBalanceTovar<>(mContext, dataDB, optionsButtons, type, NULL, null);
-
-                        textInteger.text = CustomString.underlineString(mContext, optionControlStockBalanceTovar.currentStockBalanceCount(), optionsButtons);
+                        String stockCount = counters.getOrCalculate(optionsButtons, 141067, () ->
+                                new OptionControlStockBalanceTovar<>(mContext, dataDB, optionsButtons, counterMessage(), NULL, null).currentStockBalanceCount());
+                        textInteger.text = CustomString.underlineString(mContext, stockCount, optionsButtons);
                         textInteger.onClick = (v, origin) -> {
                             Intent intent = new Intent(mContext, FeaturesActivity.class);
                             FeaturesActivity.setAnchoredOrigin(intent, origin);
@@ -1469,8 +1465,11 @@ public final class OptionsRowFactory<T> {
                         OptionMassageType newOptionType = new OptionMassageType();
                         newOptionType.type = DIALOG;
 
-                        OptionControlAvailabilityControlPhotoRemainingGoods<?> optionControlAvailabilityControlPhotoRemainingGoods =
-                                new OptionControlAvailabilityControlPhotoRemainingGoods<>(context, (WpDataDB) dataDB, option, newOptionType, Options.NNKMode.CHECK, null);
+                        OptionControlAvailabilityControlPhotoRemainingGoods<?> optionControlAvailabilityControlPhotoRemainingGoods;
+                        try (UiWorkTiming.Option galleryTiming = UiWorkTiming.INSTANCE.check("photoGallery", option, Options.NNKMode.CHECK)) {
+                            optionControlAvailabilityControlPhotoRemainingGoods =
+                                    new OptionControlAvailabilityControlPhotoRemainingGoods<>(context, (WpDataDB) dataDB, option, newOptionType, Options.NNKMode.CHECK, null);
+                        }
                         if (optionControlAvailabilityControlPhotoRemainingGoods.signal && option.getOptionControlId().equals("159707")) {
                             optionControlAvailabilityControlPhotoRemainingGoods.showOptionMassage("");
                         } else {

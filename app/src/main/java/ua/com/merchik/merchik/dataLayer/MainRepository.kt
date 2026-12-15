@@ -98,6 +98,14 @@ class MainRepository(
             else -> key
         }
 
+    private fun fieldTitle(obj: DataObjectUI, key: String, contextUI: ContextUI?): String {
+        val detailTitle = if (obj is AchievementsSDB) AchievementsSDBOverride.detailsFieldTitle(key, contextUI) else null
+        return detailTitle ?: nameUIRepository.getTranslateString(fieldTitleSource(obj, key), obj.getFieldTranslateId(key))
+    }
+
+    private fun canUseModelField(klass: KClass<*>, key: String, contextUI: ContextUI?): Boolean =
+        klass != AchievementsSDB::class || AchievementsSDBOverride.isDisplayField(key, contextUI)
+
     private fun getRoomBackedLegacySample(klass: KClass<*>): DataObjectUI? =
         when (klass) {
             ThemeDB::class -> ThemeRealm.getAll().firstOrNull() ?: ThemeDB()
@@ -108,6 +116,7 @@ class MainRepository(
             TarListItem::class -> TarListItem()
             WorkRequestItem::class -> WorkRequestItem()
             TarCommentItem::class -> TarCommentItem()
+            AchievementsSDB::class -> AchievementsSDB()
             else -> null
         }
 
@@ -171,7 +180,6 @@ class MainRepository(
                     OrderDataSDB::class -> roomManager.orderDataDao().all.firstOrNull() as DataObjectUI
                     WPDataPauseSDB::class -> roomManager.wpDataPauseDao().all.firstOrNull() as DataObjectUI
                     SiteHintsDB::class -> RealmManager.getAllVideoLessons().firstOrNull() as DataObjectUI
-                    AchievementsSDB::class -> roomManager.achievementsDao().all.firstOrNull() as DataObjectUI
                     DynamicAchievementSDB::class -> roomManager.dynamicAchievementsDao().all.firstOrNull()
                         ?: DynamicAchievementSDB()
                     else -> null
@@ -201,7 +209,9 @@ class MainRepository(
             fields.add("column_name")
             fields.add("group_header")
 
-            if (modeUI == ModeUI.DEFAULT || modeUI == ModeUI.FILTER_SELECT) {
+            if (contextUI != ContextUI.ACHIEVEMENT_DETAILS &&
+                (modeUI == ModeUI.DEFAULT || modeUI == ModeUI.FILTER_SELECT)
+            ) {
                 fields.add("filter_select")
             }
 
@@ -217,7 +227,7 @@ class MainRepository(
             }
 
             jsonObject.keys().forEach { key ->
-                fields.add(key)
+                if (canUseModelField(klass, key, contextUI)) fields.add(key)
             }
 
             // базовый список скрытых (или дефолтный)
@@ -263,10 +273,7 @@ class MainRepository(
                                 obj.getFieldTranslateId(key)
                             ).takeIf { it.isNotBlank() } ?: "Опис зображення"
 
-                            else -> nameUIRepository.getTranslateString(
-                                fieldTitleSource(obj, key),
-                                obj.getFieldTranslateId(key)
-                            )
+                            else -> fieldTitle(obj, key, contextUI)
                         },
                         // 👇 логика видимости оставлена как была
                         isEnabled = if (key == IMAGE_DISPLAY_MODE_SETTINGS_KEY ||
@@ -334,10 +341,9 @@ class MainRepository(
         // 1) если в настройках уже есть сортировка — отдаем её,
         // но без полей, которые запрещены для сортировки/группировки
         val savedSortingFields = getSettingsUI(klass.java, contextUI, settingsVisitId)?.sortFields
-            ?.filterNot { sortField ->
-                hiddenSortKeys.any { hiddenKey ->
-                    hiddenKey.equals(sortField.key?.trim().orEmpty(), ignoreCase = true)
-                }
+            ?.filter { sortField ->
+                val key = sortField.key?.trim().orEmpty()
+                canUseModelField(klass, key, contextUI) && hiddenSortKeys.none { it.equals(key, ignoreCase = true) }
             }
             ?.takeIf { it.isNotEmpty() }
 
@@ -382,6 +388,7 @@ class MainRepository(
             .flatMap { it.split(",") }
             .map { it.trim() }
             .filter { it.isNotEmpty() }
+            .filter { canUseModelField(klass, it, contextUI) }
             .filterNot { key ->
                 hiddenSortKeys.any { hiddenKey ->
                     hiddenKey.equals(key, ignoreCase = true)
@@ -390,12 +397,7 @@ class MainRepository(
             .map { key ->
                 SortingField(
                     key = key,
-                    title = sample?.let {
-                        nameUIRepository.getTranslateString(
-                            fieldTitleSource(it, key),
-                            it.getFieldTranslateId(key)
-                        )
-                    } ?: key,
+                    title = sample?.let { fieldTitle(it, key, contextUI) } ?: key,
                     order = if (key.equals("create_time", ignoreCase = true)
                         || (key.equals("dt", ignoreCase = true) &&
                             (klass == QuestionAnswerDB::class || klass == ChatListItem::class ||
@@ -461,6 +463,7 @@ class MainRepository(
             val key = sortField.key?.trim().orEmpty()
 
             key.isNotEmpty() &&
+                    canUseModelField(table, key, contextUI) &&
                     (sortField.order == 1 || sortField.order == -1) &&
                     hiddenSortKeys.none { hiddenKey ->
                 hiddenKey.equals(key, ignoreCase = true)
@@ -571,7 +574,8 @@ class MainRepository(
                 nameUIRepository,
                 getSettingsUI(kClass.java, contextUI, settingsVisitId)?.hideFields?.joinToString { "," },
                 typePhoto,
-                groupingKeys
+                groupingKeys,
+                contextUI
             )
         }
     }
@@ -587,7 +591,8 @@ class MainRepository(
             (it as DataObjectUI).toItemUI(
                 nameUIRepository,
                 getSettingsUI(kClass.java, contextUI)?.hideFields?.joinToString { "," },
-                typePhoto
+                typePhoto,
+                contextUI = contextUI
             )
         }
     }

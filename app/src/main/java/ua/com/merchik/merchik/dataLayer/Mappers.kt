@@ -9,6 +9,7 @@ import androidx.annotation.DrawableRes
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.google.gson.Gson
+import com.google.gson.GsonBuilder
 import org.json.JSONObject
 import ua.com.merchik.merchik.Globals
 import ua.com.merchik.merchik.R
@@ -128,9 +129,11 @@ fun DataObjectUI.toItemUI(
     nameUIRepository: NameUIRepository,
     hideUserFields: String?,
     typePhoto: Int?,
-    groupingKeys: List<String> = emptyList()
+    groupingKeys: List<String> = emptyList(),
+    contextUI: ContextUI? = null
 ): DataItemUI {
-    val gson = Gson()
+    val isAchievementDetails = this is AchievementsSDB && contextUI == ContextUI.ACHIEVEMENT_DETAILS
+    val gson = if (isAchievementDetails) GsonBuilder().serializeNulls().create() else Gson()
     val jsonObject = try {
         JSONObject(gson.toJson(this))
     } catch (e: Throwable) {
@@ -262,9 +265,14 @@ fun DataObjectUI.toItemUI(
 
     fun updateFields(key: String) {
         val valueRaw = jsonObject.opt(key) ?: return
-        val label = nameUIRepository.getTranslateString(fieldTitleSource(key), this.getFieldTranslateId(key))
+        val detailTitle = if (isAchievementDetails) AchievementsSDBOverride.detailsFieldTitle(key, contextUI) else null
+        val label = detailTitle ?: nameUIRepository.getTranslateString(fieldTitleSource(key), this.getFieldTranslateId(key))
         val fieldModifier = this.getFieldModifier(key, jsonObject)
-        val valueText = this.getValueUI(key, valueRaw)
+        val valueText = when {
+            isAchievementDetails && !AchievementsSDBOverride.hasDetailsFieldValue(key, valueRaw) -> "Не визначено"
+            isAchievementDetails && key == "dt_ut" -> valueRaw.toString()
+            else -> this.getValueUI(key, valueRaw)
+        }
         val valueModifier = this.getValueModifier(key, jsonObject)
 
         val field = FieldValue(
@@ -274,7 +282,7 @@ fun DataObjectUI.toItemUI(
         )
 
         rawFields.add(field)
-        if (key !in hiddenList) {
+        if (key !in hiddenList && (this !is AchievementsSDB || AchievementsSDBOverride.isDisplayField(key, contextUI))) {
             fields.add(field)
         }
     }
@@ -558,7 +566,8 @@ enum class ContextUI {
     RECLAMATIONS_IN_CONTAINER,
     TAR_COMMENTS_IN_CONTAINER,
     ACHIEVEMENT_FROM_CHAT,
-    WORK_REQUEST_FROM_CHAT;
+    WORK_REQUEST_FROM_CHAT,
+    ACHIEVEMENT_DETAILS;
 
     internal val settingsContext: ContextUI
         get() = if (this == ACHIEVEMENT_FROM_CHAT) ACHIEVEMENT else this

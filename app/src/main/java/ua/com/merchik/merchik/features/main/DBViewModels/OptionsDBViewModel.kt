@@ -53,6 +53,7 @@ import ua.com.merchik.merchik.WorkPlan
 import ua.com.merchik.merchik.Options.Options
 import ua.com.merchik.merchik.Options.ReportConductManager
 import ua.com.merchik.merchik.Options.OptionControl
+import ua.com.merchik.merchik.Options.OptionRowCounters
 import ua.com.merchik.merchik.ServerExchange.TablesLoadingUnloading
 import ua.com.merchik.merchik.ViewHolders.Clicks
 import ua.com.merchik.merchik.data.RealmModels.WpDataDB
@@ -240,6 +241,7 @@ class OptionsDBViewModel @Inject constructor(
         // These controls use the main-thread Realm instance and may show dialogs.
         // Do not move them to Dispatchers.IO with managed Realm objects.
         val fullCheck = recheck || downloaded || pendingPhotoFeedback != null
+        val counters = OptionRowCounters()
         if (fullCheck || correctionPending) {
             correctionPending = false
             val visitRows = OptionsRealm.getOptionsByDAD2(visitDad2.toString())
@@ -252,7 +254,7 @@ class OptionsDBViewModel @Inject constructor(
             }
             fun check(row: OptionsDB, mode: Options.NNKMode) {
                 try {
-                    controls.optionControl(host, wp, row, null, mode, listener)
+                    controls.optionControl(host, wp, row, null, mode, listener, counters)
                 } catch (error: Exception) {
                     Globals.writeToMLOG("ERROR", "OptionsDBViewModel/control",
                         "dad2=$visitDad2, option=${row.optionId}, error=$error")
@@ -290,7 +292,7 @@ class OptionsDBViewModel @Inject constructor(
         val rows = ArrayList<OptionItemState>(visibleButtons.size)
         for (button in visibleButtons) {
             val translation = translations.firstOrNull { it.additionalId.toString() == button.optionId }
-            rows.add(factory.create(button, translation))
+            rows.add(factory.create(button, translation, counters))
             delay(1)
         }
         rowFactory = factory

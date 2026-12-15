@@ -1,61 +1,110 @@
 package ua.com.merchik.merchik
 
+import android.util.Log
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.delay
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
-import ua.com.merchik.merchik.Activities.MyApplication
 import java.io.File
 import java.io.IOException
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicInteger
 
 object LogWriter {
-    private val logQueue = ArrayDeque<String>()
     private val scope = CoroutineScope(Dispatchers.IO + SupervisorJob())
-    private val logFile = File(MyApplication.getAppContext().cacheDir, "M_LOG.txt")
-    private val maxQueueSize = 1000 // Максимальное количество записей в очереди перед сбросом на диск.
+    private val queue = MLogQueue()
 
-    init {
+    // LogCleaner replaces M_LOG at startup. Only start the single consumer afterwards.
+    @JvmStatic
+    fun afterLogCleanup(cacheDir: File) {
         scope.launch {
-            processLogs()
+            val file = File(cacheDir, "M_LOG.txt")
+            queue.drain(
+                logcat = { Log.e("writeToMLOG", it) },
+                append = { batch ->
+                    try {
+                        file.appendText(batch)
+                    } catch (e: IOException) {
+                        Log.e("LogError", "Cannot append M_LOG", e)
+                    }
+                }
+            )
         }
     }
 
-    fun writeToLog(type: String, place: String, msg: String) {
-        val time = Clock.getHumanTime()
-        val logEntry = "$time $type $place $msg\n"
+    @JvmStatic
+    fun writeToLog(type: String?, place: String?, msg: String?) {
+        queue.offer(type, place, msg)
+    }
 
-        synchronized(logQueue) {
-            logQueue.addLast(logEntry)
-            if (logQueue.size >= maxQueueSize) {
-                scope.launch { flushLogs() }
+    @JvmStatic
+    fun writeToLog(logRow: String?) {
+        queue.offer(null, null, logRow, raw = true)
+    }
+
+    @JvmStatic
+    fun afterPendingWrites(action: Runnable) {
+        scope.launch(Dispatchers.Main) {
+            queue.flush()
+            action.run()
+        }
+    }
+}
+
+internal class MLogQueue(private val capacity: Int = 4096) {
+    private data class Entry(
+        val at: Long, val type: String?, val place: String?, val message: String?, val raw: Boolean,
+        val barrier: CompletableDeferred<Unit>? = null
+    )
+
+    // Keep room for failures even during a burst of ordinary exchange messages.
+    private val entries = Channel<Entry>(capacity + 64)
+    private val pending = AtomicInteger()
+    private val dropped = AtomicInteger()
+
+    fun offer(type: String?, place: String?, message: String?, raw: Boolean = false, at: Long = System.currentTimeMillis()) {
+        val admit = pending.incrementAndGet() <= capacity || type == "ERROR"
+        if (!admit || entries.trySend(Entry(at, type, place, message, raw)).isFailure) {
+            pending.decrementAndGet()
+            dropped.incrementAndGet()
+        }
+    }
+
+    suspend fun flush() {
+        val barrier = CompletableDeferred<Unit>()
+        entries.send(Entry(0L, null, null, null, false, barrier))
+        barrier.await()
+    }
+
+    suspend fun drain(logcat: (String) -> Unit, append: (String) -> Unit) {
+        val clock = SimpleDateFormat("yyyy-MM-dd HH:mm:ss:SSS", Locale.ROOT)
+        for (first in entries) {
+            val batch = StringBuilder()
+            var entry = first
+            var count = 0
+            while (entry.barrier == null) {
+                pending.decrementAndGet()
+                batch.append(clock.format(Date(entry.at))).append(' ')
+                if (entry.raw) {
+                    batch.append(entry.message).append(' ')
+                } else {
+                    batch.append(entry.type).append(' ').append(entry.place).append(' ').append(entry.message)
+                    logcat("${entry.type}, ${entry.place}, ${entry.message}")
+                }
+                batch.append('\n')
+                if (++count >= 64 || batch.length >= 64 * 1024) break
+                entry = entries.tryReceive().getOrNull() ?: break
             }
-        }
-    }
-
-    private suspend fun processLogs() {
-        while (true) {
-            flushLogs()
-            delay(5000) // Периодический сброс каждые 5 секунд.
-        }
-    }
-
-    private suspend fun flushLogs() {
-        val logsToWrite: List<String>
-        synchronized(logQueue) {
-            if (logQueue.isEmpty()) return
-            logsToWrite = ArrayList(logQueue)
-            logQueue.clear()
-        }
-
-        withContext(Dispatchers.IO) {
-            try {
-                logFile.parentFile?.mkdirs() // Убедиться, что папка существует.
-                logFile.appendText(logsToWrite.joinToString(separator = ""))
-            } catch (e: IOException) {
-                e.printStackTrace()
+            val lost = dropped.getAndSet(0)
+            if (lost > 0) {
+                batch.append(clock.format(Date())).append(" WARN LogWriter/DROPPED count=").append(lost).append('\n')
             }
+            if (batch.isNotEmpty()) append(batch.toString())
+            entry.barrier?.complete(Unit)
         }
     }
 }

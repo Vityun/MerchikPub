@@ -24,6 +24,7 @@ import retrofit2.http.Multipart;
 import retrofit2.http.POST;
 import retrofit2.http.Part;
 import retrofit2.http.Query;
+import retrofit2.http.Tag;
 import retrofit2.http.Streaming;
 import retrofit2.http.Url;
 import ua.com.merchik.merchik.ServerExchange.TablesExchange.EKLExchange;
@@ -890,7 +891,8 @@ public interface RetrofitInterface {
     @POST("mobile_app.php?")
     Call<ReportPrepareServer> ReportPrepareServer_RESPONSE(
             @Header("ContentType") String content,
-            @Body JsonObject json);
+            @Body JsonObject json,
+            @Tag ExchangeRequestTiming.QueueStamp appQueue);
 
     /**
      * 03.07.23
@@ -949,7 +951,8 @@ public interface RetrofitInterface {
     @POST("mobile_app.php?")
     Call<ReportPrepareUploadResponse> SEND_RP(
             @Header("ContentType") String content,
-            @Body JsonObject json);
+            @Body JsonObject json,
+            @Tag ExchangeRequestTiming.QueueStamp appQueue);
 
     // Запрос на проведение отчёта исполнителя
     @POST("mobile_app.php?")
