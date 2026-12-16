@@ -19,7 +19,7 @@ public class StockPhotoHelpTest {
     private static final String MARKET = "market://details?id=" + SILPO;
     private static final String WEB = "https://play.google.com/store/apps/details?id=" + SILPO;
 
-    @Test public void fieldUsesOnlyTheApplicationConfiguredForTheNetwork() {
+    @Test public void networkWithoutFallbackRequiresAConfiguredResource() {
         TradeMarkSDB network = new TradeMarkSDB();
         network.nm = "Сільпо";
         assertNull(StockPhotoHelp.applicationValue(null));
@@ -30,6 +30,36 @@ public class StockPhotoHelpTest {
             network.application = " " + value + " ";
             assertEquals(value, StockPhotoHelp.applicationValue(network));
         }
+    }
+
+    @Test public void missingDirectoryResourcesUseTheVisitNetwork() {
+        assertEquals("com.omega.dt", resource("522", "Варус", null));
+        assertEquals("de.metro.alex.customer.digitalcard.metro", resource("320", "METRO", " "));
+        assertEquals("com.rush.eva", resource("1012", null, ""));
+        assertEquals("ua.epicentrk", resource("351", "Эпицентр", "https://apps.apple.com/app/id1489179679"));
+        assertEquals("ua.epicentrk", resource("7752", "Эпицентр Експрес", ""));
+        for (String name : Arrays.asList("Фоззі", "Фоззи", " FOZZY ")) {
+            assertEquals("ua.fozzy.android", resource("", name, null));
+        }
+        for (String name : Arrays.asList("Нова лінія", "Новая линия")) {
+            List<String> urls = new ArrayList<>();
+            assertTrue(StockPhotoHelp.openApplication(resource("", name, ""), this::unexpectedPackage, urls::add));
+            assertEquals(Collections.singletonList("https://www.nl.ua/"), urls);
+        }
+    }
+
+    @Test public void configuredResourcesWinAndUnrelatedStoresDoNotInheritAnApp() {
+        assertEquals("new.network.app", resource("522", "Варус", " new.network.app "));
+        assertEquals("https://network.example", resource("351", "Эпицентр", "https://network.example"));
+        assertNull(resource("383", "Ашан", "test"));
+        assertNull(resource("1643", "Рукавичка", " "));
+        assertNull(resource("", "Новая Почта", ""));
+        assertNull(resource("", "Фоззі Тест", null));
+    }
+
+    @Test public void onlyGeneralInstructionAsksForTheMissingLink() {
+        assertTrue(StockPhotoHelp.generalInstruction().contains("<br><br>Якщо у вас є посилання на сайт або застосунок мережі, передайте його своєму керівнику."));
+        assertFalse(StockPhotoHelp.networkInstruction(" «Епіцентр»").contains("керівнику"));
     }
 
     @Test public void networkInstructionsIdentifyTheVisitNetworkAndHaveTwoDistinctLinks() {
@@ -73,8 +103,26 @@ public class StockPhotoHelpTest {
         assertFalse(StockPhotoHelp.openApplication(SILPO, pkg -> false, url -> false));
     }
 
+    @Test public void googlePlayListingsTryTheInstalledAppBeforeTheStore() {
+        for (String pkg : Arrays.asList("com.omega.dt", "de.metro.alex.customer.digitalcard.metro",
+                "com.rush.eva", "ua.fozzy.android", "ua.epicentrk")) {
+            String query = "id=" + pkg + "&hl=ru";
+            String web = "https://play.google.com/store/apps/details?" + query;
+            List<String> calls = new ArrayList<>();
+            assertTrue(StockPhotoHelp.openApplication(web, calls::add, calls::add));
+            assertEquals(Collections.singletonList(pkg), calls);
+            calls.clear();
+            assertTrue(StockPhotoHelp.openApplication(web, name -> {
+                calls.add(name);
+                return false;
+            }, url -> { calls.add(url); return url.equals(web); }));
+            assertEquals(Arrays.asList(pkg, "market://details?" + query, web), calls);
+        }
+    }
+
     @Test public void webLinksOpenDirectlyAndStoreLinksKeepTheirQuery() {
-        for (String link : Arrays.asList("https://network.example/app?a=1&b=2", "http://network.example/ua")) {
+        for (String link : Arrays.asList("https://network.example/app?a=1&b=2", "http://network.example/ua",
+                "https://play.google.com.example/store/apps/details?id=ua.epicentrk")) {
             List<String> urls = new ArrayList<>();
             assertTrue(StockPhotoHelp.openApplication(link, this::unexpectedPackage, urls::add));
             assertEquals(Collections.singletonList(link), urls);
@@ -83,6 +131,14 @@ public class StockPhotoHelpTest {
         assertTrue(StockPhotoHelp.openApplication(MARKET + "&referrer=visit", this::unexpectedPackage,
                 url -> { urls.add(url); return url.startsWith("https:"); }));
         assertEquals(Arrays.asList(MARKET + "&referrer=visit", WEB + "&referrer=visit"), urls);
+    }
+
+    private String resource(String id, String name, String application) {
+        TradeMarkSDB network = new TradeMarkSDB();
+        network.id = id;
+        network.nm = name;
+        network.application = application;
+        return StockPhotoHelp.applicationValue(network);
     }
 
     @Test public void plainNameSearchesPlayWithoutGuessingAPackage() {

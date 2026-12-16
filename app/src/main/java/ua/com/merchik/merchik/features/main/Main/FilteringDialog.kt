@@ -101,6 +101,7 @@ fun FilteringDialog(
 
     val selectedFilterDateStart by viewModel.rangeDataStart.collectAsState()
     val selectedFilterDateEnd by viewModel.rangeDataEnd.collectAsState()
+    val plan = (viewModel as? WpDataDBViewModel)?.takeIf { it.contextUI == ContextUI.WP_DATA_IN_CONTAINER }
 
     var showToolTip by remember { mutableStateOf(false) }
 
@@ -201,8 +202,14 @@ fun FilteringDialog(
                         ItemDateFilterUI(
                             it, selectedFilterDateStart, selectedFilterDateEnd,
                             logWorkPlanCalendar = viewModel.contextUI == ContextUI.WP_DATA_IN_CONTAINER,
-                            onStartDateChanged = { date -> viewModel.setStartDate(date) },
-                            onEndDateChanged = { date -> viewModel.setEndDate(date) })
+                            onStartDateChanged = { date ->
+                                viewModel.setStartDate(date)
+                                plan?.useManualPlanDates()
+                            },
+                            onEndDateChanged = { date ->
+                                viewModel.setEndDate(date)
+                                plan?.useManualPlanDates()
+                            })
                     else
                         Tooltip(
                             text = viewModel.getTranslateString(
@@ -337,11 +344,13 @@ fun FilteringDialog(
                             onChanged(committed)                 // опционально, если надо наружу
                             viewModel.updateContent()
 
-                            viewModel.updateOffsetDistanceMeters(localDistance)
+                            if (showDistanceSlider) viewModel.updateOffsetDistanceMeters(localDistance)
                             FilteringDialogDataHolder.instance().filters?.let {
                                 onChanged.invoke(
                                     it.copy(
-                                        selectedMode = localSelectedMode)
+                                        selectedMode = localSelectedMode,
+                                        rangeDataByKey = if (plan != null) committed.rangeDataByKey else it.rangeDataByKey
+                                    )
                                 )
                             }
                         },
@@ -374,6 +383,7 @@ fun FilteringDialog(
                                 FilteringDialogDataHolder.instance().filters = cleared
                                 viewModel.updateFilters(cleared)
                                 onChanged(cleared)
+                                plan?.resetPlanDates()
                                 if (!isWorkPlan && it.rangeDataByKey?.enabled == true) {
                                     viewModel.updateContent()
                                 }

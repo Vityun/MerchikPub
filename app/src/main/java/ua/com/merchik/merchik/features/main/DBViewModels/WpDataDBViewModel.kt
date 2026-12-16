@@ -195,6 +195,23 @@ class WpDataDBViewModel @Inject constructor(
         requestCustomAditionalDialog()
     }
 
+    private var automaticPlanDates = true
+    private var planPeriod: WorkPlanPeriod? = null
+
+    internal fun useManualPlanDates() {
+        if (contextUI != ContextUI.WP_DATA_IN_CONTAINER || !automaticPlanDates) return
+        val restoreHiddenVisits = planPeriod?.hasHiddenVisits == true
+        automaticPlanDates = false
+        planPeriod = null
+        if (restoreHiddenVisits) updateContent()
+    }
+
+    internal fun resetPlanDates() {
+        if (contextUI != ContextUI.WP_DATA_IN_CONTAINER) return
+        automaticPlanDates = true
+        updateContent()
+    }
+
     override fun updateFilters() {
         val prev = uiState.value.filters ?: Filters()
 
@@ -211,6 +228,13 @@ class WpDataDBViewModel @Inject constructor(
                     } else {
                         RealmManager.getAllWorkPlanForRNO_LIST()
                     }
+
+                if (contextUI == ContextUI.WP_DATA_IN_CONTAINER && automaticPlanDates) {
+                    val period = WorkPlanPeriod(data)
+                    planPeriod = period
+                    if (rangeDataStart.value != period.start) setStartDate(period.start)
+                    if (rangeDataEnd.value != period.end) setEndDate(period.end)
+                }
 
                 val dataUniqUser = data.distinctBy { it.user_id }
                     .let { list ->
@@ -582,6 +606,12 @@ class WpDataDBViewModel @Inject constructor(
         val rows: List<WpDataDB> = when (contextUI) {
             ContextUI.WP_DATA_ADDITIONAL_IN_CONTAINER,
             ContextUI.WP_DATA_ADDITIONAL_IN_CONTAINER_MULT -> RealmManager.getAllWorkPlanForRNO_LIST()
+
+            ContextUI.WP_DATA_IN_CONTAINER -> {
+                val visits = RealmManager.getAllWorkPlanWithOutRNO_LIST()
+                val period = planPeriod
+                if (period == null) visits else visits.filterNot(period::excludeFromMixedPlan)
+            }
 
             ContextUI.WP_DATA -> {
                 val root = Gson().fromJson(dataJson, JsonObject::class.java)

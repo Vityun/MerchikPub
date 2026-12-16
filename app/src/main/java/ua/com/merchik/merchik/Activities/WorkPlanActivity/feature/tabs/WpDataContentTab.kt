@@ -7,7 +7,6 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
-import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.viewmodel.compose.viewModel
 import kotlinx.coroutines.delay
 import ua.com.merchik.merchik.Activities.Features.ui.theme.MerchikTheme
@@ -26,7 +25,7 @@ const val PHONE_TAG = "phone_tag"
 
 
 @Composable
-fun WpDataContentTab(dataIsReady: Boolean) {
+fun WpDataContentTab(dataIsReady: Boolean, viewModel: WpDataDBViewModel) {
     val context = LocalContext.current
     val activity = LocalActivity.current
 
@@ -35,7 +34,6 @@ fun WpDataContentTab(dataIsReady: Boolean) {
     val localReady = dataIsReady
 
     if (localReady) {
-        val viewModel: WpDataDBViewModel = hiltViewModel()
         val dialogViewModel: WpDataTabsDialogViewModel = viewModel()
 
 //        var emptyScenario by rememberSaveable { mutableStateOf(false) }

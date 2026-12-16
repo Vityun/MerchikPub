@@ -231,9 +231,10 @@ fun WpDataTabsScreen() {
         WorkPlanPremiumNotice(activity)
     }
 
-    val viewModel: WpDataDBViewModel = hiltViewModel()
+    val viewModel: WpDataDBViewModel = hiltViewModel(key = "work-plan")
+    val additionalViewModel: WpDataDBViewModel = hiltViewModel()
     val green = colorResource(id = R.color.selected_item)
-    val distance by viewModel.offsetDistanceMeters.collectAsState()
+    val distance by additionalViewModel.offsetDistanceMeters.collectAsState()
 
     if (badgeCounts[1] == null || badgeCounts[1] == 0)
         cronchikViewModel.updateBadgeAdditionalIncome(distance)
@@ -423,17 +424,17 @@ fun WpDataTabsScreen() {
         }
 
         if (Globals.getCurrentUserId() == 255247) {
-            WpDataContentTab(dataIsReady = canShowContent)
+            WpDataContentTab(dataIsReady = canShowContent, viewModel = viewModel)
         } else {
             when (selectedTabIndex) {
-                0 -> WpDataContentTab(dataIsReady = canShowContent)
+                0 -> WpDataContentTab(dataIsReady = canShowContent, viewModel = viewModel)
                 1 -> OtherComposeTab(dataIsReady = canShowContent && hasAdditionalIncomeAccess)
             }
         }
     }
 
     if (showAdditionalIncomeDeniedDialog) {
-        viewModel.setBlockMapsForAdditionalWork()
+        additionalViewModel.setBlockMapsForAdditionalWork()
         val user = RoomManager.SQL_DB.usersDao().getUserById(Globals.getCurrentUserId())
 
         user?.let {

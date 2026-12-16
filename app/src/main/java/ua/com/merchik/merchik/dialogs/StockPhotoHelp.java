@@ -14,6 +14,7 @@ import android.widget.Toast;
 
 import java.net.URI;
 import java.net.URISyntaxException;
+import java.util.Locale;
 import java.util.function.Predicate;
 import java.util.regex.Pattern;
 
@@ -73,7 +74,7 @@ public final class StockPhotoHelp {
         TradeMarkSDB network = visit == null ? null : networkForAddress(visit.getAddr_id());
         String application = applicationValue(network);
         if (application == null) {
-            dialog.setMessage("Для того, чтобы изготовить Фото остатков товара (ФОТ) уточните у сотрудника магазина (ПТТ) или у своего супервайзера, каким образом в данной ТТ предоставляются данные об остатках товаров. Это может быть Приложение, Сайт, или компьютер (ПК) самой ТТ (\"сканер\", \"ай-кипер\",\" жираф\" и т.д.). Получив эти данные, сделайте фото (или скрин экрана) на котором отображен сам товар и его остатки.");
+            dialog.setMessage(generalInstruction());
         } else {
             long dad2 = visit.getCode_dad2();
             String name = network.nm == null || network.nm.trim().isEmpty() ? ""
@@ -89,6 +90,14 @@ public final class StockPhotoHelp {
             });
         }
         dialog.show();
+    }
+
+    static String generalInstruction() {
+        return "Для того, чтобы изготовить Фото остатков товара (ФОТ) уточните у сотрудника магазина (ПТТ) "
+                + "или у своего супервайзера, каким образом в данной ТТ предоставляются данные об остатках товаров. "
+                + "Это может быть Приложение, Сайт, или компьютер (ПК) самой ТТ (\"сканер\", \"ай-кипер\", \"жираф\" и т.д.). "
+                + "Получив эти данные, сделайте фото (или скрин экрана) на котором отображен сам товар и его остатки."
+                + "<br><br>Якщо у вас є посилання на сайт або застосунок мережі, передайте його своєму керівнику.";
     }
 
     static String networkInstruction(String nameSuffix) {
@@ -137,9 +146,27 @@ public final class StockPhotoHelp {
     }
 
     static String applicationValue(TradeMarkSDB network) {
-        if (network == null || network.application == null) return null;
-        String value = network.application.trim();
-        return value.isEmpty() ? null : value;
+        if (network == null) return null;
+        String value = network.application == null ? "" : network.application.trim();
+        // Some directory rows still contain a test placeholder or the iOS listing.
+        if (!value.isEmpty() && !"test".equalsIgnoreCase(value)
+                && !value.toLowerCase(Locale.ROOT).startsWith("https://apps.apple.com/")) {
+            return value;
+        }
+
+        String name = network.nm == null ? "" : network.nm.trim().toLowerCase(Locale.ROOT);
+        if ("522".equals(network.id) || "варус".equals(name) || "varus".equals(name)) return "com.omega.dt";
+        if ("320".equals(network.id) || "метро".equals(name) || "metro".equals(name)) {
+            return "de.metro.alex.customer.digitalcard.metro";
+        }
+        if ("1012".equals(network.id) || "ева".equals(name) || "eva".equals(name)) return "com.rush.eva";
+        if ("351".equals(network.id) || "7752".equals(network.id)
+                || "епіцентр".equals(name) || "эпицентр".equals(name)) return "ua.epicentrk";
+
+        // TODO: привязать «Нова лінія» и «Фоззі» по tp_id, когда подтвердим их ID в trade_mark.
+        if ("нова лінія".equals(name) || "новая линия".equals(name)) return "https://www.nl.ua/";
+        if ("фоззі".equals(name) || "фоззи".equals(name) || "fozzy".equals(name)) return "ua.fozzy.android";
+        return null;
     }
 
     private static TradeMarkSDB networkForAddress(int addressId) {
@@ -179,6 +206,14 @@ public final class StockPhotoHelp {
             URI uri = new URI(value);
             if (uri.getHost() == null || uri.getRawUserInfo() != null) return false;
             if ("https".equalsIgnoreCase(uri.getScheme()) || "http".equalsIgnoreCase(uri.getScheme())) {
+                if ("play.google.com".equalsIgnoreCase(uri.getHost())
+                        && "/store/apps/details".equals(uri.getRawPath()) && uri.getRawQuery() != null) {
+                    for (String param : uri.getRawQuery().split("&")) {
+                        if (param.startsWith("id=") && PACKAGE_NAME.matcher(param.substring(3)).matches()) {
+                            return launchPackage.test(param.substring(3)) || openPlay("details?" + uri.getRawQuery(), openUrl);
+                        }
+                    }
+                }
                 return openUrl.test(uri.toASCIIString());
             }
             if ("market".equalsIgnoreCase(uri.getScheme()) && "details".equalsIgnoreCase(uri.getRawAuthority())
