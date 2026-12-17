@@ -22,6 +22,7 @@ import org.json.JSONObject
 import ua.com.merchik.merchik.Activities.WorkPlanActivity.WPDataActivity
 import ua.com.merchik.merchik.R
 import ua.com.merchik.merchik.ServerExchange.workmager.ChatSyncWorker
+import ua.com.merchik.merchik.features.main.chat.ChatNotifications
 import java.net.HttpURLConnection
 import java.net.URL
 import java.util.Locale
@@ -56,6 +57,8 @@ class FcmService : FirebaseMessagingService() {
 
         if (channelId == getString(R.string.channel_chat)) {
             ChatSyncWorker.onFcmChat(this)
+            // The foreground socket shows the chat in-app. Keep FCM sync and the offline fallback.
+            if (ChatNotifications.isForeground() && (application as MyApplication).webSocketManager.isAuthenticated) return
         }
 
         // 4) Замена уведомлений парой (tag,id)

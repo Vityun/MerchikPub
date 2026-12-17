@@ -4,6 +4,7 @@ import java.time.DateTimeException
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
+import java.time.ZonedDateTime
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -13,17 +14,31 @@ object ChatDateFormatter {
     private val timeFormat = DateTimeFormatter.ofPattern("HH:mm", Locale.ROOT)
     private val dateFormat = DateTimeFormatter.ofPattern("dd.MM.yyyy", Locale.ROOT)
 
+    private fun localTime(timestampSeconds: Long, zone: ZoneId): ZonedDateTime? {
+        if (timestampSeconds <= 0) return null
+        return try {
+            Instant.ofEpochSecond(timestampSeconds).atZone(zone)
+        } catch (_: DateTimeException) {
+            null
+        }
+    }
+
+    fun formatMessage(
+        timestampSeconds: Long,
+        zone: ZoneId = ZoneId.systemDefault(),
+        today: LocalDate = LocalDate.now(zone)
+    ): String {
+        val time = localTime(timestampSeconds, zone) ?: return ""
+        val clock = time.format(timeFormat)
+        return if (time.toLocalDate() == today) clock else "${time.format(dateFormat)} $clock"
+    }
+
     fun format(
         timestampSeconds: Long,
         zone: ZoneId = ZoneId.systemDefault(),
         today: LocalDate = LocalDate.now(zone)
     ): String {
-        if (timestampSeconds <= 0) return ""
-        val time = try {
-            Instant.ofEpochSecond(timestampSeconds).atZone(zone)
-        } catch (_: DateTimeException) {
-            return ""
-        }
+        val time = localTime(timestampSeconds, zone) ?: return ""
         val date = time.toLocalDate()
         val weekStart = today.minusDays(today.dayOfWeek.value - 1L)
         return when {

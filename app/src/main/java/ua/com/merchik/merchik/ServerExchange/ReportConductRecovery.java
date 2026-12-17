@@ -7,9 +7,13 @@ import android.os.Looper;
 
 import com.google.gson.Gson;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import java.util.Set;
 
 import ua.com.merchik.merchik.Activities.MyApplication;
 import ua.com.merchik.merchik.Globals;
@@ -66,23 +70,32 @@ public final class ReportConductRecovery {
         if (user <= 0 || RealmManager.INSTANCE == null || RealmManager.INSTANCE.isClosed()
                 || RoomManager.SQL_DB == null) return;
         boolean pending = false;
+        List<ReportConductFailure> failures = new ArrayList<>();
+        Map<String, Set<Long>> visits = new HashMap<>();
         for (Map.Entry<String, ?> entry : prefs().getAll().entrySet()) {
             if (!entry.getKey().startsWith(user + ":") || !(entry.getValue() instanceof String)) continue;
             pending = true;
             try {
                 ReportConductFailure failure = JSON.fromJson((String) entry.getValue(), ReportConductFailure.class);
-                if (failure == null || failure.userId != user || !entry.getKey().equals(failure.key())) {
+                if (failure == null || failure.userId != user || failure.messageId <= 0
+                        || failure.document == null || !entry.getKey().equals(failure.key())) {
                     throw new IllegalStateException("Invalid recovery journal");
                 }
-                WpDataDB wp = resolve(failure);
-                if (wp == null) continue;
-                ReportConductManager.onChatConductFailure(wp.getCode_dad2(), failure.messageTime);
-                if (!VisitUploadSync.retryAfterConductFailure(user, wp.getCode_dad2(), failure.messageId)) continue;
-                acknowledge(failure);
-                Globals.writeToMLOG("INFO", "ReportConductRecovery", "queued message=" + failure.messageId
-                        + ", dad2=" + wp.getCode_dad2() + ", upload_only=true");
+                failures.add(failure);
+                visits.computeIfAbsent(failure.document, ignored -> new HashSet<>());
             } catch (Exception error) {
                 Globals.writeToMLOG("ERROR", "ReportConductRecovery", "Recovery retained: " + error.getClass().getSimpleName());
+            }
+        }
+        if (!failures.isEmpty()) {
+            try {
+                for (WpDataDB wp : RealmManager.INSTANCE.where(WpDataDB.class)
+                        .in("doc_num_otchet", visits.keySet().toArray(new String[0])).findAll()) {
+                    if (wp.getCode_dad2() > 0) visits.get(wp.getDoc_num_otchet()).add(wp.getCode_dad2());
+                }
+                ReportConductFailure.group(failures, visits).forEach((dad2, group) -> recover(user, dad2, group));
+            } catch (Exception error) {
+                Globals.writeToMLOG("ERROR", "ReportConductRecovery", "Resolve retained: " + error.getClass().getSimpleName());
             }
         }
         MAIN.removeCallbacks(WAKE);
@@ -104,23 +117,24 @@ public final class ReportConductRecovery {
         return false;
     }
 
-    private static WpDataDB resolve(ReportConductFailure failure) {
-        List<WpDataDB> matches = RealmManager.INSTANCE.where(WpDataDB.class)
-                .equalTo("doc_num_otchet", failure.document).findAll();
-        WpDataDB result = null;
-        for (WpDataDB wp : matches) {
-            if (!failure.matchesVisit(wp.getDoc_num_otchet(), wp.getCode_dad2())) continue;
-            if (result != null && result.getCode_dad2() != wp.getCode_dad2()) {
-                throw new IllegalStateException("Ambiguous report visit");
-            }
-            result = wp;
+    private static void recover(int user, long dad2, ReportConductFailure.Group group) {
+        try {
+            ReportConductManager.onChatConductFailure(dad2, group.latestTime);
+            if (!VisitUploadSync.retryAfterConductFailure(user, dad2, group.messageIds)) return;
+            acknowledge(user, group.messageIds);
+            Globals.writeToMLOG("INFO", "ReportConductRecovery", "queued messages=" + group.messageIds
+                    + ", dad2=" + dad2 + ", upload_only=true");
+        } catch (Exception error) {
+            Globals.writeToMLOG("ERROR", "ReportConductRecovery", "Recovery retained: dad2=" + dad2
+                    + ", error=" + error.getClass().getSimpleName());
         }
-        return result == null ? null : RealmManager.INSTANCE.copyFromRealm(result);
     }
 
-    private static synchronized void acknowledge(ReportConductFailure failure) {
-        // Keep just the receipt, not the message body; overlapping downloads must not requeue it.
-        if (!prefs().edit().putBoolean(failure.key(), true).commit()) {
+    private static synchronized void acknowledge(int user, Set<Integer> messageIds) {
+        // Only after the visit journal contains the entire group, including replayed messages.
+        SharedPreferences.Editor editor = prefs().edit();
+        for (int id : messageIds) editor.putBoolean(ReportConductFailure.key(user, id), true);
+        if (!editor.commit()) {
             throw new IllegalStateException("Cannot persist chat recovery receipt");
         }
     }

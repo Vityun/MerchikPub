@@ -74,8 +74,14 @@ public final class VisitUploadBatch {
     public java.util.Set<Integer> recoveryMessages = new java.util.HashSet<>();
 
     public boolean retryAfterConductFailure(int messageId) {
-        if (messageId <= 0) throw new IllegalArgumentException("Missing failure message ID");
-        if (!recoveryMessages.add(messageId)) return false;
+        return retryAfterConductFailures(java.util.Collections.singleton(messageId));
+    }
+
+    boolean retryAfterConductFailures(java.util.Set<Integer> messageIds) {
+        for (Integer id : messageIds) {
+            if (id == null || id <= 0) throw new IllegalArgumentException("Missing failure message ID");
+        }
+        if (!recoveryMessages.addAll(messageIds)) return false;
         // A new conduct failure requests a fresh attempt, not reuse of a rejected photo's HTTP receipt.
         if (photoHttpReceipts != null) photoHttpReceipts.keySet().removeIf(id -> {
             Row comment = rows.get(Kind.PHOTO_COMMENT + ":" + id);

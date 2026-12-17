@@ -85,6 +85,7 @@ import ua.com.merchik.merchik.Utils.text.MvsLinkedTextFormatter;
 import kotlin.Unit;
 import ua.com.merchik.merchik.Activities.MyApplication;
 import ua.com.merchik.merchik.ServerExchange.TablesLoadingUnloading;
+import ua.com.merchik.merchik.Utils.PhotoFileStore;
 import ua.com.merchik.merchik.data.AppData.AppData;
 import ua.com.merchik.merchik.data.AppData.Browser;
 import ua.com.merchik.merchik.data.AppData.Device;
@@ -1242,31 +1243,15 @@ public class Globals {
     public static String savePhotoToPhoneMemoryStream(
             String folderPath,
             String imageName,
-            InputStream input
-    ) {
+            InputStream input,
+            long contentLength
+    ) throws IOException {
         File dir = MyApplication.getAppContext()
                 .getExternalFilesDir(Environment.DIRECTORY_PICTURES + folderPath);
-        if (dir == null) return null;
-        if (!dir.exists()) dir.mkdirs();
-
-        File file = new File(dir, imageName + ".jpg");
-
-        // если файл уже нормальный — возвращаем
-        if (file.exists() && file.length() > 1000) return file.getAbsolutePath();
-        if (file.exists()) file.delete();
-
-        try (FileOutputStream out = new FileOutputStream(file)) {
-            byte[] buffer = new byte[64 * 1024];
-            int read;
-            while ((read = input.read(buffer)) != -1) {
-                out.write(buffer, 0, read);
-            }
-            out.flush();
-            return file.getAbsolutePath();
-        } catch (Exception e) {
-            Log.e("savePhotoToPhoneMemory", "Exception: ", e);
-            return null;
+        if (dir == null || (!dir.isDirectory() && !dir.mkdirs() && !dir.isDirectory())) {
+            throw new IOException("Cannot access photo directory");
         }
+        return PhotoFileStore.save(new File(dir, imageName + ".jpg"), input, contentLength);
     }
 
 

@@ -189,6 +189,8 @@ import ua.com.merchik.merchik.features.main.DBViewModels.CustomAditionalAddressS
 import ua.com.merchik.merchik.features.main.DBViewModels.CustomAditionalOrderSelectionHolder
 import ua.com.merchik.merchik.features.main.DBViewModels.OptionsDBViewModel
 import ua.com.merchik.merchik.features.main.DBViewModels.ChatSDBViewModel
+import ua.com.merchik.merchik.features.main.chat.ChatConversationItems
+import ua.com.merchik.merchik.features.main.chat.ChatConversationViewModel
 import ua.com.merchik.merchik.features.main.DBViewModels.TarHomeViewModel
 import ua.com.merchik.merchik.features.main.DBViewModels.TarCommentsViewModel
 import ua.com.merchik.merchik.features.main.tar.TarAddCommentItem
@@ -410,7 +412,7 @@ private fun MainUIContent(modifier: Modifier, viewModel: MainViewModel, context:
     }
 
     val activity = context as ComponentActivity
-    val shouldShow = activity.intent
+    val shouldShow = viewModel !is ChatConversationViewModel && activity.intent
         ?.getBooleanExtra("showWPDataWithFilters", false) == true
     val usesSharedSelection = viewModel.usesSharedSelection
     LaunchedEffect(Unit) {
@@ -435,7 +437,8 @@ private fun MainUIContent(modifier: Modifier, viewModel: MainViewModel, context:
     // Каждый раз, когда обновляется контент (lastUpdate меняется) — прыгаем в начало
     LaunchedEffect(uiState.lastUpdate) {
         if (viewModel.contextUI != ContextUI.ADD_REQUIREMENTS_FROM_OPTIONS && optionsViewModel == null &&
-            viewModel !is ChatSDBViewModel && viewModel !is TarHomeViewModel &&
+            viewModel !is ChatSDBViewModel && viewModel !is ChatConversationViewModel &&
+            viewModel !is TarHomeViewModel &&
             viewModel !is TarCommentsViewModel)
             listState.scrollToItem(0)
     }
@@ -1110,7 +1113,9 @@ private fun MainUIContent(modifier: Modifier, viewModel: MainViewModel, context:
                         } else null
                     )
                     HorizontalDivider()
-                } else if ((viewModel.typeWindow ?: "").equals("container", true)) {
+                } else if (viewModel !is ChatConversationViewModel &&
+                    viewModel.typeWindow.equals("container", ignoreCase = true)
+                ) {
                     Spacer(modifier = Modifier.height(SearchFieldSpacing))
                 }
 
@@ -1239,7 +1244,8 @@ private fun MainUIContent(modifier: Modifier, viewModel: MainViewModel, context:
                     SearchToolbarActions(
                         mode = toolbarMode,
                         isProductList = isProductList,
-                        hasAddButton = viewModel.contextUI != ContextUI.WORK_REQUEST_FROM_CHAT &&
+                        hasAddButton = viewModel !is ChatConversationViewModel &&
+                                viewModel.contextUI != ContextUI.WORK_REQUEST_FROM_CHAT &&
                                 viewModel.contextUI != ContextUI.ACHIEVEMENT_DETAILS,
                         onAdd = {
                             if (toolbarMode == SearchToolbarMode.SEARCH_WITH_ADD) {
@@ -1337,6 +1343,8 @@ private fun MainUIContent(modifier: Modifier, viewModel: MainViewModel, context:
                                 groups = if (isActiveGrouped) groups else emptyList(),
                                 listState = listState
                             )
+                        } else if (viewModel is ChatConversationViewModel) {
+                            ChatConversationItems(viewModel, dataItemsUI, listState)
                         } else if (viewModel is ChatSDBViewModel) {
                             ChatItemsUI(
                                 viewModel = viewModel,

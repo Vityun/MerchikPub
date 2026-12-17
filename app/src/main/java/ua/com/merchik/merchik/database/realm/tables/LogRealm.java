@@ -9,6 +9,16 @@ import ua.com.merchik.merchik.Options.OvertimeOfferPolicy;
 import ua.com.merchik.merchik.data.RealmModels.LogDB;
 
 public class LogRealm {
+    public static final int WORKLOAD_SURVEY_THEME = 777;
+
+    public static long lastWorkloadAnswerAt(int author) {
+        // dt is the upload acknowledgement; dt_action is the time the performer answered.
+        Number latest = INSTANCE.where(LogDB.class)
+                .equalTo("tp", WORKLOAD_SURVEY_THEME)
+                .equalTo("author", author)
+                .max("dt_action");
+        return latest == null ? 0L : latest.longValue();
+    }
 
     public static void setLogTable(List<LogDB> data) {
         INSTANCE.beginTransaction();

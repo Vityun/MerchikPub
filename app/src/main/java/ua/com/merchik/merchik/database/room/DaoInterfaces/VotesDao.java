@@ -15,6 +15,12 @@ public interface VotesDao {
     @Query("SELECT * FROM votes")
     List<VoteSDB> getAll();
 
+    @Query("SELECT * FROM votes WHERE code_dad2 = :dad2")
+    List<VoteSDB> getByDad2(long dad2);
+
+    @Query("SELECT * FROM votes WHERE id = :localId AND dt_upload = 0")
+    VoteSDB getPendingByLocalId(int localId);
+
     @Query("SELECT * FROM votes WHERE serverId = :id")
     VoteSDB getById(int id);
 

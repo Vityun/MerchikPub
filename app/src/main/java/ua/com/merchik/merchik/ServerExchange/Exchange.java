@@ -9,8 +9,6 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.ContextWrapper;
 import android.content.SharedPreferences;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.Log;
@@ -43,7 +41,6 @@ import io.reactivex.rxjava3.observers.DisposableCompletableObserver;
 import io.reactivex.rxjava3.schedulers.Schedulers;
 import io.realm.RealmResults;
 import kotlin.Unit;
-import okhttp3.ResponseBody;
 import retrofit2.Call;
 import retrofit2.Callback;
 import retrofit2.Response;
@@ -106,7 +103,6 @@ import ua.com.merchik.merchik.data.RealmModels.SynchronizationTimetableDB;
 import ua.com.merchik.merchik.data.RealmModels.TARCommentsDB;
 import ua.com.merchik.merchik.data.RealmModels.TovarDB;
 import ua.com.merchik.merchik.data.RealmModels.WpDataDB;
-import ua.com.merchik.merchik.data.RetrofitResponse.TovarImgList;
 import ua.com.merchik.merchik.data.RetrofitResponse.VacancyItemResponse;
 import ua.com.merchik.merchik.data.RetrofitResponse.models.AdditionalMaterialsAddressResponse;
 import ua.com.merchik.merchik.data.RetrofitResponse.models.AdditionalMaterialsLinksResponse;
@@ -1915,151 +1911,33 @@ public class Exchange {
 
         Globals.writeToMLOG("INFO", "getTovarImg", sb.toString());
 
+        PhotoFileDownloads downloads = new PhotoFileDownloads();
+        boolean full = "full".equals(imageType);
         Call<TovarImgResponse> call = RetrofitBuilder.getRetrofitInterface().GET_TOVAR_PHOTO_INFO(mod, act, tovarOnly, nolimit, imageType, listId);
-        String finalImageType = imageType;
         call.enqueue(new Callback<TovarImgResponse>() {
             @Override
             public void onResponse(Call<TovarImgResponse> call, Response<TovarImgResponse> response) {
-                if (response.isSuccessful() && response.body() != null) {
-                    try {
-                        List<TovarImgList> list = response.body().getList();
-
-                        Globals.writeToMLOG("INFO", "getTovarImg/onResponse", new Gson().toJson(list));
-
-                        if (list != null) {
-                            downloadTovarImg(list, finalImageType, operationResult);
-                        }
-                    } catch (Exception e) {
-                        Log.e("LOG", "SAVE_TO_LOG");
-                    }
+                TovarImgResponse body = response.body();
+                if (!response.isSuccessful() || body == null) {
+                    operationResult.onFailure("Не удалось получить список фото товаров: " + response.code());
+                    return;
                 }
+                if (Boolean.FALSE.equals(body.getState())) {
+                    operationResult.onFailure("Не удалось получить список фото товаров: state=false");
+                    return;
+                }
+                downloads.downloadProducts(body.getList(), full, (saved, failed) -> {
+                    if (saved > 0) operationResult.onSuccess();
+                    else operationResult.onFailure("Нет доступных фото товара");
+                });
             }
 
             @Override
             public void onFailure(Call<TovarImgResponse> call, Throwable t) {
-//                Log.e("TAG_TABLE", "PHOTO_TOVAR_ERROR: " + t);
-                operationResult.onFailure("" + t);
+                operationResult.onFailure(t.toString());
             }
         });
     }
-
-
-    /**
-     * 09.03.2021
-     * Загрузка фотографий
-     */
-    public void downloadTovarImg(List<TovarImgList> list, String imageType, Globals.OperationResult operationResult) {
-        Globals globals = new Globals();
-
-        for (int i = 0; i < list.size(); i++) {
-//            Log.e("TAG_TABLE", "PHOTO_TOVAR_URL: " + list.get(i).getPhotoUrl());
-
-            Log.e("downloadTovarImg", "-------------------------------");
-            Log.e("downloadTovarImg", "item.getID(): " + list.get(i).getID());
-            Log.e("downloadTovarImg", "item.getPhotoTp(): " + list.get(i).getPhotoTp());
-            Log.e("downloadTovarImg", "item.getPhotoTpTxt(): " + list.get(i).getPhotoTpTxt());
-
-            // 01.03.2021 Костыль. Нужен для того что б с Сайта не заваливалось что-то кроме фото товаров
-            int tp = Integer.parseInt(list.get(i).getPhotoTp());
-
-            Log.e("downloadTovarImg", "TP: " + tp);
-
-            if (tp == 18) {
-                String url = PhotoUrlUtils.prepareDownloadUrl(
-                        list.get(i).getPhotoUrl(),
-                        false,
-                        "Exchange/downloadTovarImg",
-                        list.get(i).getID()
-                );
-                if (url == null) {
-                    continue;
-                }
-
-                Call<ResponseBody> call = RetrofitBuilder.getRetrofitInterface().DOWNLOAD_PHOTO_BY_URL(url);
-                int finalI = i;
-                call.enqueue(new Callback<ResponseBody>() {
-                    @Override
-                    public void onResponse(Call<ResponseBody> call, Response<ResponseBody> response) {
-                        if (response.isSuccessful() && response.body() != null) {
-                            Log.e("TAG_TABLE", "PHOTO_TOVAR_URL_res: " + response.body().byteStream());
-                            Bitmap bmp = BitmapFactory.decodeStream(response.body().byteStream());
-                            String path = Globals.saveImage1(bmp, imageType + "-" + list.get(finalI).getTovarId());
-
-                            Log.e("TESTING", "1_SAVE PHOTO");
-                            Log.e("TESTING", "1_SAVE PHOTO/path: " + path);
-
-                            TovarImgList item = list.get(finalI);
-
-                            int id = RealmManager.stackPhotoGetLastId();
-                            id++;
-//                            StackPhotoDB stackPhotoDB = new StackPhotoDB(
-//                                    id,
-//                                    list.get(finalI).getID(),
-//                                    Integer.parseInt(list.get(finalI).getTovarId()),
-//                                    null,
-//                                    null,
-//                                    null,
-//                                    null,
-//                                    null,
-//                                    0,
-//                                    System.currentTimeMillis(),
-//                                    0,
-//                                    0,
-//                                    0,
-//                                    path,
-//                                    null,
-//                                    Integer.parseInt(list.get(finalI).getPhotoTp()),
-//                                    null,
-//                                    null,
-//                                    null,
-//                                    imageType,
-//                                    null,
-//                                    0,
-//                                    0,
-//                                    false,
-//                                    null,
-//                                    null,
-//                                    null);
-
-                            StackPhotoDB stackPhotoDB = new StackPhotoDB();
-                            stackPhotoDB.setId(id);
-                            stackPhotoDB.setPhotoServerId(item.getID());
-                            stackPhotoDB.setObject_id(Integer.valueOf(item.getTovarId()));
-                            stackPhotoDB.addr_id = Integer.valueOf(item.getAddrId());
-                            stackPhotoDB.approve = Integer.valueOf(item.getApprove());
-                            stackPhotoDB.dvi = Integer.valueOf(Objects.requireNonNullElse(item.getDvi(), "0"));
-                            stackPhotoDB.setCode_iza(item.codeIZA);
-                            stackPhotoDB.setVpi(0);
-                            stackPhotoDB.setCreate_time(Long.parseLong(item.getDt()) * 1000);
-                            stackPhotoDB.setUpload_to_server(0);
-                            stackPhotoDB.setGet_on_server(0);
-                            stackPhotoDB.setPhoto_num(path);
-                            stackPhotoDB.setPhoto_hash(item.getHash());
-                            stackPhotoDB.setPhoto_type(Integer.valueOf(item.getPhotoTp()));
-                            stackPhotoDB.setComment(imageType);
-                            stackPhotoDB.setUpload_time(0);
-                            stackPhotoDB.setUpload_status(0);
-                            stackPhotoDB.setStatus(false);
-
-                            RealmManager.stackPhotoSavePhoto(stackPhotoDB);
-                        }
-                    }
-
-                    @Override
-                    public void onFailure(Call<ResponseBody> call, Throwable t) {
-                        Log.e("TAG_TABLE", "PHOTO_TOVAR_URL: " + t);
-
-                        operationResult.onFailure(t.toString());
-                    }
-                });
-            } else {
-                Log.e("downloadTovarImg", "--------------ЭТО ФОТО НЕ СОХРАНЕНО-----------------");
-            }
-        }
-
-        operationResult.onSuccess();
-    }
-
 
     public void uploadTARComments(TARCommentsDB tarCommentsDB) {
 

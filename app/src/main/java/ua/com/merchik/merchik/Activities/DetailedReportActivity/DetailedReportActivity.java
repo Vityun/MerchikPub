@@ -195,7 +195,7 @@ public class DetailedReportActivity extends toolbar_menus {
     private boolean reportInitialized;
     private RnoVisitDataExchange.Subscription visitPreparation;
     private VisitReportRefresh.Subscription visitRefresh;
-    private MessageDialogBuilder marketingResearchDialog;
+    private MessageDialogBuilder visitQuestionDialog;
     private int visitUserId;
     private boolean visitUnavailable;
     private final android.content.SharedPreferences.OnSharedPreferenceChangeListener reassignmentListener =
@@ -396,7 +396,7 @@ public class DetailedReportActivity extends toolbar_menus {
             if (getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
                 ReportConductUi.resume(this, wpDataDB.getCode_dad2());
             }
-            showMarketingResearchQuestion();
+            showVisitQuestion();
             refreshVisitInBackground();
         } catch (Exception e) {
             Globals.writeToMLOG("INFO", "DetailedReportActivity/ON CREATE", "Exception e: " + e);
@@ -489,12 +489,7 @@ public class DetailedReportActivity extends toolbar_menus {
         VisitReassignmentStore.get().removeListener(reassignmentListener);
         if (visitPreparation != null) visitPreparation.cancel();
         if (visitRefresh != null) visitRefresh.cancel();
-        if (marketingResearchDialog != null) {
-            // Recreating the activity must not turn an unanswered question into a dismissal.
-            marketingResearchDialog.setOnDismissListener((DialogDismissListener) null);
-            marketingResearchDialog.dismiss();
-            marketingResearchDialog = null;
-        }
+        dismissVisitQuestion();
         super.onDestroy();
     }
 
@@ -527,18 +522,25 @@ public class DetailedReportActivity extends toolbar_menus {
                 if (wpDataDB != null) {
                     ReportConductUi.resume(this, wpDataDB.getCode_dad2());
                 }
-                showMarketingResearchQuestion();
+                showVisitQuestion();
             } catch (Exception e) {
                 Globals.writeToMLOG("ERROR", "ReportConduct/onResume", e.toString());
             }
         });
     }
 
-    private void showMarketingResearchQuestion() {
-        if (!reportInitialized || wpDataDB == null || isFinishing() || isDestroyed()
+    private void showVisitQuestion() {
+        if (!reportInitialized || wpDataDB == null || visitUnavailable || isFinishing() || isDestroyed()
                 || !getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
-                || marketingResearchDialog != null || wpDataDB.getCode_dad2() <= 0
-                || !MarketingResearchSurvey.supportsTheme(wpDataDB.getTheme_id())) return;
+                || visitQuestionDialog != null || wpDataDB.getCode_dad2() <= 0
+                || visitUserId != Globals.getCurrentUserId()) return;
+
+        MessageDialogBuilder workload = detailedReportViewModel.workloadSurvey.nextDialog(this, wpDataDB, visitUserId);
+        if (workload != null) {
+            showVisitQuestionDialog(workload, null);
+            return;
+        }
+        if (!MarketingResearchSurvey.supportsTheme(wpDataDB.getTheme_id())) return;
 
         // The activity keeps a detached copy; work may have started since it was loaded.
         WpDataDB currentVisit = RealmManager.getWorkPlanRowByCodeDad2(wpDataDB.getCode_dad2());
@@ -579,15 +581,26 @@ public class DetailedReportActivity extends toolbar_menus {
                     return Unit.INSTANCE;
                 });
         }
-        marketingResearchDialog = dialog;
+        showVisitQuestionDialog(dialog, warning ? survey::acknowledgeWarning : null);
+    }
+
+    private void showVisitQuestionDialog(MessageDialogBuilder dialog, Runnable afterDismiss) {
+        visitQuestionDialog = dialog;
         dialog.setOnDismissListener((DialogDismissListener) () -> {
-            if (marketingResearchDialog != dialog) return;
-            marketingResearchDialog = null;
-            if (warning) survey.acknowledgeWarning();
-            // Continue (or restart after the warning) only once this dialog has closed.
-            getWindow().getDecorView().post(this::showMarketingResearchQuestion);
+            if (visitQuestionDialog != dialog) return;
+            visitQuestionDialog = null;
+            if (afterDismiss != null) afterDismiss.run();
+            getWindow().getDecorView().post(this::showVisitQuestion);
         });
         dialog.show();
+    }
+
+    private void dismissVisitQuestion() {
+        // Recreating the activity must not turn an unanswered question into a dismissal.
+        if (visitQuestionDialog == null) return;
+        visitQuestionDialog.setOnDismissListener((DialogDismissListener) null);
+        visitQuestionDialog.dismiss();
+        visitQuestionDialog = null;
     }
 
     public void startPauseWorkUi(WpDataDB sourceWpData) {
@@ -852,11 +865,7 @@ public class DetailedReportActivity extends toolbar_menus {
         visitUnavailable = true;
         reportInitialized = false;
         if (visitPreparation != null) visitPreparation.cancel();
-        if (marketingResearchDialog != null) {
-            marketingResearchDialog.setOnDismissListener((DialogDismissListener) null);
-            marketingResearchDialog.dismiss();
-            marketingResearchDialog = null;
-        }
+        dismissVisitQuestion();
         Globals.writeToMLOG("INFO", "DetailedReportActivity/reassigned",
                 "userId=" + visitUserId + ", id=" + id + ", dad2=" + dad2 + ", notify=" + notify);
         VisitReassignmentUi.close(this, visitUserId, notify);

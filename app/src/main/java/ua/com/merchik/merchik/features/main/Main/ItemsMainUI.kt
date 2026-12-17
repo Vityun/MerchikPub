@@ -15,7 +15,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.BoxScope
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -40,14 +39,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.shadow.Shadow
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Dp
-import androidx.compose.ui.unit.DpOffset
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.unit.times
@@ -270,8 +266,8 @@ fun GroupDeck(
     context: Context,
     groupingFields: List<GroupingField>,
     level: Int,
-    maxStackSize: Int = 5,
-    stackOffset: Dp = 4.dp,
+    maxStackSize: Int = MAX_DECK_BACKS,
+    stackOffset: Dp = deckOffset,
     showSummaryDeckForSingleItem: Boolean = false,
     itemContent: (@Composable (DataItemUI) -> Unit)? = null
 ) {
@@ -387,13 +383,6 @@ fun GroupDeck(
         topItemRaw.copy(selected = allSelected)
             .witBackgroundUiModifiers(level)
     }
-
-    val shadow: Shadow = Shadow(
-        radius = 1.dp,
-        spread = 1.dp,
-        color = Color(0x401F1F1F),
-        offset = DpOffset(x = 2.dp, y = 3.dp),
-    )
 
     // небольшой подъём верхней карточки при раскрытии
     val topCardOffsetY by animateDpAsState(
@@ -616,8 +605,7 @@ fun GroupDeck(
                                 backgroundColor = bg,
                                 index = i,
                                 offsetStep = stackOffset,
-                                alpha = alpha,
-                                shadow = shadow
+                                alpha = alpha
                             )
                         }
 
@@ -955,38 +943,6 @@ fun GroupDeck(
     }
 }
 
-
-@Composable
-private fun BoxScope.DeckCardBack(
-    backgroundColor: Color,
-    index: Int,
-    offsetStep: Dp,
-    alpha: Float = 1f,
-    shadow: Shadow
-) {
-    val shape = RoundedCornerShape(8.dp)
-
-    Box(
-        modifier = Modifier
-            .matchParentSize()
-            .offset(
-                x = index * 2.dp,
-                y = index * offsetStep
-            )
-            .graphicsLayer {
-                this.alpha = alpha   // 👈 управляем видимостью всей подложки
-            }
-            .padding(top = offsetStep)
-            .shadow(3.dp, shape)
-//            .dropShadow(
-//                shape = RoundedCornerShape(8.dp),
-//                shadow = shadow
-//            )
-            .clip(shape)
-            .border(1.dp, Color.LightGray, shape)
-            .background(backgroundColor)
-    )
-}
 
 private const val TOVAR_REPORT_PREPARE_CHANGED_FIELD = "tovar_report_prepare_changed"
 

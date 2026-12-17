@@ -11,6 +11,43 @@ import org.junit.Assert.assertFalse
 import org.junit.Test
 
 class PhotoTransferGateTest {
+    @Test fun foregroundAndBulkShareOneSlotAndATapDoesNotWaitForTheBatch() = runBlocking {
+        val gate = PhotoTransferGate()
+        val order = mutableListOf<String>()
+        val finishWrite = CompletableDeferred<Unit>()
+        val first = launch(start = CoroutineStart.UNDISPATCHED) {
+            gate.runBackground {
+                order += "planogram"
+                finishWrite.await()
+                order += "committed"
+            }
+        }
+        val waiting = List(100) { index ->
+            launch(start = CoroutineStart.UNDISPATCHED) {
+                gate.runBackground { order += "bulk-$index" }
+            }
+        }
+        val tap = launch(start = CoroutineStart.UNDISPATCHED) {
+            gate.run(true) { order += "original" }
+        }
+        val card = launch(start = CoroutineStart.UNDISPATCHED) {
+            gate.run(false) { order += "preview" }
+        }
+        assertEquals(listOf("planogram"), order)
+        finishWrite.complete(Unit)
+        (waiting + listOf(first, tap, card)).joinAll()
+        assertEquals(listOf("planogram", "committed", "original", "preview"), order.take(4))
+        assertEquals(104, order.size)
+    }
+
+    @Test fun failedBackgroundTransferReleasesBothLocks() = runBlocking {
+        val gate = PhotoTransferGate()
+        val failed = runCatching { gate.runBackground { error("connection reset") } }
+        assertFalse(failed.isSuccess)
+        assertEquals("sample", gate.runBackground { "sample" })
+        assertEquals("report", gate.run(false) { "report" })
+    }
+
     @Test fun fastScrollDropsWaitingThumbnailsAndOpenWinsNextSlot() = runBlocking {
         val gate = PhotoTransferGate()
         val received = mutableListOf<String>()

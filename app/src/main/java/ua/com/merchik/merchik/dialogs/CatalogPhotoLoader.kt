@@ -3,6 +3,7 @@ package ua.com.merchik.merchik.dialogs
 import kotlinx.coroutines.*
 import ua.com.merchik.merchik.Globals
 import ua.com.merchik.merchik.ServerExchange.PhotoDownload
+import ua.com.merchik.merchik.ServerExchange.PhotoFileDownloads
 import ua.com.merchik.merchik.ViewHolders.Clicks
 import ua.com.merchik.merchik.data.Database.Room.Planogram.PlanogrammSDB
 import ua.com.merchik.merchik.data.Database.Room.SamplePhotoSDB
@@ -28,7 +29,6 @@ internal enum class CatalogPhotoSource(private val photoType: String?) {
 
 internal object CatalogPhotoLoader {
     private val scope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
-    private val transfers = PhotoTransferGate()
     private data class Key(val user: Int, val id: String, val source: CatalogPhotoSource)
     private val pending = mutableMapOf<Key, Deferred<StackPhotoDB>>()
 
@@ -83,20 +83,15 @@ internal object CatalogPhotoLoader {
         val user = Globals.getCurrentUserId()
         val demand = currentCoroutineContext()
         RealmManager.getPhotoById(null, id)?.takeIf { canDisplay(it, full) }?.let { return@withContext it }
-        transfers.run(full) {
+        PhotoFileDownloads().visible(full) {
             check(user == Globals.getCurrentUserId())
             val cached = RealmManager.getPhotoById(null, id)
-            if (cached != null && canDisplay(cached, full)) return@run cached
+            if (cached != null && canDisplay(cached, full)) return@visible cached
             val row = metadata(id, source)
             demand.ensureActive()
             check(user == Globals.getCurrentUserId() && row.id > 0 && row.photoServerId == id)
-            awaitPhoto { callback ->
-                PhotoDownload().downloadPhoto(full, row, "/CatalogPhoto", Dispatchers.IO.asExecutor(), object : PhotoDownload.downloadPhotoInterface {
-                    override fun onSuccess(data: StackPhotoDB) = callback.onSuccess(data)
-                    override fun onFailure(error: String) = callback.onFailure(error)
-                })
-            }.also { check(user == Globals.getCurrentUserId() && usable(it.photo_num)) }
-        }
+            row
+        }.also { check(user == Globals.getCurrentUserId() && usable(it.photo_num)) }
     }
 
     // A recycled card stops waiting, but other cards or a newly opened dialog can join the request.

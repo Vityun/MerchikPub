@@ -22,6 +22,9 @@ public interface EKLDao {
     @Query("SELECT * FROM ekl WHERE id = :id")
     Flowable<EKL_SDB> getById(int id);
 
+    @Query("SELECT * FROM ekl WHERE id = :id")
+    EKL_SDB getByIdSync(int id);
+
     @Query("SELECT * FROM ekl WHERE user_id = :id")
     EKL_SDB getByUserId(int id);
 

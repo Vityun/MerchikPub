@@ -47,6 +47,7 @@ import ua.com.merchik.merchik.R
 import ua.com.merchik.merchik.dataLayer.model.IMAGE_DISPLAY_MODE_SETTINGS_KEY
 import ua.com.merchik.merchik.dialogs.features.dialogMessage.DialogStatus
 import ua.com.merchik.merchik.dialogs.features.dialogMessage.MessageDialog
+import ua.com.merchik.merchik.features.main.chat.ChatConversationViewModel
 import ua.com.merchik.merchik.features.main.componentsUI.ContextMenu
 import ua.com.merchik.merchik.features.main.componentsUI.ImageButton
 
@@ -72,8 +73,7 @@ fun SortingDialog(viewModel: MainViewModel, onDismiss: () -> Unit) {
             .filter { !it.key.equals(IMAGE_DISPLAY_MODE_SETTINGS_KEY, true) }
             .filter { !it.key.equals("barcode", true) }
             .filter { setting ->
-                val hiddenByUser = setting.isEnabled
-                hiddenByUser
+                setting.isEnabled || viewModel is ChatConversationViewModel
             }
             .map { SortingField(it.key, it.text, 1) }
             .toList()
@@ -249,9 +249,9 @@ fun SortingDialog(viewModel: MainViewModel, onDismiss: () -> Unit) {
                         ) {
 
                             // --- ЛОГИКА ДОПУСТИМОСТИ ГРУППИРОВКИ ---
-                            val canGroupFirst = true
-                            val canGroupSecond = selectedItemFirst.group
-                            val canGroupThird = selectedItemFirst.group && selectedItemSecond.group
+                            val canGroupFirst = viewModel !is ChatConversationViewModel
+                            val canGroupSecond = canGroupFirst && selectedItemFirst.group
+                            val canGroupThird = canGroupSecond && selectedItemSecond.group
 
                             // --- СПИСКИ ДОСТУПНЫХ ПОЛЕЙ ДЛЯ КАЖДОЙ СТРОКИ ---
                             val itemsFirst = itemsForRow(

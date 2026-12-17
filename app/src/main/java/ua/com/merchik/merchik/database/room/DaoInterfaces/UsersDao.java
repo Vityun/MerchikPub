@@ -41,6 +41,10 @@ public interface UsersDao {
     @Query("SELECT * FROM sotr WHERE id = :id")
     UsersSDB getById(int id);
 
+    @Query("UPDATE sotr SET img_personal_photo_path = :stackId " +
+            "WHERE id = :userId AND img_personal_photo_thumb = :url")
+    int linkPersonalPhoto(int userId, String url, int stackId);
+
     @Query("SELECT * FROM sotr WHERE id = :id")
     Flowable<UsersSDB> getByIdF(int id);
 

@@ -15,6 +15,7 @@ import android.text.SpannableString;
 import android.text.SpannableStringBuilder;
 import android.text.Spanned;
 import android.text.TextPaint;
+import android.text.TextUtils;
 import android.text.style.ClickableSpan;
 import android.text.style.StyleSpan;
 import android.util.Log;
@@ -32,6 +33,8 @@ import androidx.annotation.RequiresApi;
 import androidx.constraintlayout.widget.ConstraintLayout;
 import androidx.recyclerview.widget.RecyclerView;
 
+import com.bumptech.glide.Glide;
+import com.bumptech.glide.load.engine.DiskCacheStrategy;
 import com.google.gson.Gson;
 
 import java.io.File;
@@ -42,6 +45,7 @@ import java.util.List;
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
 import io.reactivex.rxjava3.observers.DisposableCompletableObserver;
 import io.reactivex.rxjava3.schedulers.Schedulers;
+import kotlinx.coroutines.Job;
 import ua.com.merchik.merchik.Activities.ReferencesActivity.Chat.ChatVisitLinks;
 import ua.com.merchik.merchik.Filter.MyFilter;
 import ua.com.merchik.merchik.Globals;
@@ -50,6 +54,7 @@ import ua.com.merchik.merchik.ServerExchange.ErrorData;
 import ua.com.merchik.merchik.ServerExchange.Exchange;
 import ua.com.merchik.merchik.ServerExchange.ExchangeInterface;
 import ua.com.merchik.merchik.ServerExchange.PhotoDownload;
+import ua.com.merchik.merchik.ServerExchange.PhotoFileDownloads;
 import ua.com.merchik.merchik.data.Database.Room.AchievementsSDB;
 import ua.com.merchik.merchik.data.Database.Room.AddressSDB;
 import ua.com.merchik.merchik.data.Database.Room.Chat.ChatSDB;
@@ -58,7 +63,6 @@ import ua.com.merchik.merchik.data.Database.Room.UsersSDB;
 import ua.com.merchik.merchik.data.RealmModels.AppUsersDB;
 import ua.com.merchik.merchik.data.RealmModels.StackPhotoDB;
 import ua.com.merchik.merchik.data.TestJsonUpload.StandartData;
-import ua.com.merchik.merchik.database.realm.RealmManager;
 import ua.com.merchik.merchik.database.realm.tables.AppUserRealm;
 import ua.com.merchik.merchik.database.realm.tables.StackPhotoRealm;
 import ua.com.merchik.merchik.dialogs.DialogAchievement.DialogAchievement;
@@ -143,6 +147,14 @@ public class AdapterUtil extends RecyclerView.Adapter<RecyclerView.ViewHolder> i
     }
 
     @Override
+    public void onViewRecycled(@NonNull RecyclerView.ViewHolder holder) {
+        if (referencesEnum == Globals.ReferencesEnum.USERS) {
+            ((DefaultViewHolder) holder).clearEmployeePhoto();
+        }
+        super.onViewRecycled(holder);
+    }
+
+    @Override
     public int getItemCount() {
         try {
             switch (referencesEnum) {
@@ -179,6 +191,7 @@ public class AdapterUtil extends RecyclerView.Adapter<RecyclerView.ViewHolder> i
 
         ConstraintLayout layout;
         ImageView image, image2;
+        private Job employeePhoto;
         TextView title1, title2, title3, title4, title5;
         TextView text1, text2, text3, text4, text5;
 
@@ -244,6 +257,14 @@ public class AdapterUtil extends RecyclerView.Adapter<RecyclerView.ViewHolder> i
             text5.setText("" + data.dtUpdate);
         }
 
+        private void clearEmployeePhoto() {
+            if (employeePhoto != null) {
+                employeePhoto.cancel(null);
+                employeePhoto = null;
+            }
+            Glide.with(image.getContext().getApplicationContext()).clear(image);
+        }
+
         private void bindUsers(UsersSDB data) {
             title1.setText("ID:");
             title2.setText("Имя:");
@@ -257,88 +278,30 @@ public class AdapterUtil extends RecyclerView.Adapter<RecyclerView.ViewHolder> i
             text4.setText("" + data.workAddrId);
             text5.setText("" + data.authorId);
 
-            Log.e("AdapterUtilStack", "stackPhotoDBAll: " + StackPhotoRealm.getAll().size());
-
-            // Если в Базе данных такой фотки нет - я постараюсь её загрузить
-            if (data.img_personal_photo_stackId != null) {
-                Log.e("AdapterUtil", "(" + data.id + ")Фото есть: " + data.img_personal_photo_stackId);
-
-                StackPhotoDB photo = StackPhotoRealm.getById(data.img_personal_photo_stackId);
-
-                try {
-                    File file = new File(photo.getPhoto_num());
-                    Bitmap b = decodeSampledBitmapFromResource(file, 200, 200);
-
-                    Log.e("AdapterUtil", "(" + data.id + ")Фото есть, размещаю TEST: " + b);
-
-                    if (b != null) {
-                        Log.e("AdapterUtil", "(" + data.id + ")Фото есть, размещаю: " + b.toString().length());
-                        image.setImageBitmap(b);
-                    }
-                } catch (Exception e) {
-                    Log.e("AdapterUtil", "(" + data.id + ")Фото есть, ошибка: " + e);
-                    image.setImageResource(R.mipmap.merchik);
-                }
-            } else {
-                Log.e("AdapterUtil", "(" + data.id + ") надо качать?");
-                image.setImageResource(R.mipmap.merchik);
-                Log.e("AdapterUtil", "(" + data.id + ")скачиваю");
-                new PhotoDownload().downloadPhoto(data.img_personal_photo_thumb, new ExchangeInterface.ExchangePhoto() {
+            clearEmployeePhoto();
+            image.setImageResource(R.mipmap.merchik);
+            boolean linked = data.img_personal_photo_stackId != null && data.img_personal_photo_stackId != 0;
+            if (linked || !TextUtils.isEmpty(data.img_personal_photo_thumb)) {
+                employeePhoto = new PhotoFileDownloads().employee(data, new PhotoDownload.downloadPhotoInterface() {
                     @Override
-                    public void onSuccess(Bitmap bitmap) {
-
-                        Log.e("AdapterUtil", "(" + data.id + ")Скачал: " + bitmap.toString().length());
-
-                        // Отображаю фото
-                        image.setImageBitmap(bitmap);
-
-                        // Сохраняю фото в памяти и получаю место хранения
-                        String path = Globals.savePhotoToPhoneMemory("/Sotr", "Sotr" + data.id, bitmap);
-
-                        // создаю в БД запись этой фотки
-                        int newId = RealmManager.stackPhotoGetLastId() + 1;
-
-                        StackPhotoDB stack = new StackPhotoDB();
-                        stack.setId(newId);
-                        stack.setUser_id(data.id);
-                        stack.setCreate_time(System.currentTimeMillis());
-                        stack.setUpload_to_server(System.currentTimeMillis());
-                        stack.setGet_on_server(System.currentTimeMillis());
-                        stack.setPhoto_num(path);
-                        stack.setPhoto_type(29);
-                        stack.setPhoto_size("small");
-                        stack.setUserTxt(data.fio);
-                        stack.setPhotoServerURL(data.img_personal_photo_thumb);
-                        stack.setVpi(System.currentTimeMillis() / 1000);
-
-
-                        RealmManager.stackPhotoSavePhoto(stack);
-
-                        // Сохраняю фотку в СОТР
-                        data.img_personal_photo_stackId = stack.getId();
-                        SQL_DB.usersDao().insertAll(Collections.singletonList(data));
-
-                        Log.e("AdapterUtilStack", "stackPhotoDBAll_2: " + StackPhotoRealm.getAll().size());
+                    public void onSuccess(StackPhotoDB photo) {
+                        data.img_personal_photo_stackId = photo.getId();
+                        Glide.with(image.getContext().getApplicationContext())
+                                .load(new File(photo.getPhoto_num()))
+                                .diskCacheStrategy(DiskCacheStrategy.NONE)
+                                .override(200, 200)
+                                .placeholder(R.mipmap.merchik)
+                                .error(R.mipmap.merchik)
+                                .into(image);
                     }
 
                     @Override
                     public void onFailure(String error) {
-                        Log.e("AdapterUtil", "(" + data.id + ")скачиваю, есть ошибка: " + error);
-
-                        // Сохраняю фотку в СОТР
-                        data.img_personal_photo_stackId = 0;
-                        SQL_DB.usersDao().insertAll(Collections.singletonList(data));
-
-                        image.setImageResource(R.mipmap.merchik);
+                        Log.w("AdapterUtil", "Employee photo " + data.id + ": " + error);
                     }
                 });
             }
-
-            layout.setOnClickListener(view -> {
-                openSotrInfoDialog(data);
-            });
-
-
+            layout.setOnClickListener(view -> openSotrInfoDialog(data));
         }
 
         private void bindAddress(AddressSDB data) {

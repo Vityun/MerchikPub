@@ -1,5 +1,6 @@
 package ua.com.merchik.merchik.database.realm;
 
+import ua.com.merchik.merchik.database.realm.tables.LogRealm;
 import ua.com.merchik.merchik.database.realm.tables.ReportPrepareRealm;
 import ua.com.merchik.merchik.database.realm.tables.WpWorkTimes;
 
@@ -1776,12 +1777,21 @@ public class RealmManager {
     public static int getLastIdLogDB() {
         // Server rows can arrive out of ID order; new local logs must use the maximum ID.
         Number maxId = INSTANCE.where(LogDB.class).max("id");
-        return maxId == null ? 0 : maxId.intValue();
+        return maxId == null ? 0 : Math.max(0, maxId.intValue());
+    }
+
+    public static RealmResults<LogDB> getLogsReadyForUpload() {
+        // Keep legacy drafts local. log/save infers the author from the current session.
+        return INSTANCE.where(LogDB.class).isNull("dt")
+                .beginGroup().isNotNull("tp").or().greaterThanOrEqualTo("id", 0).endGroup()
+                .beginGroup().isNull("tp").or().notEqualTo("tp", LogRealm.WORKLOAD_SURVEY_THEME)
+                .or().equalTo("author", Globals.getCurrentUserId()).endGroup()
+                .findAll();
     }
 
     public static ArrayList<LogUploadToServ> getLogToSend() {
 
-        List<LogDB> list = INSTANCE.where(LogDB.class).isNull("dt").findAll();
+        List<LogDB> list = getLogsReadyForUpload();
 
         ArrayList<LogUploadToServ> logList = new ArrayList<>();
 
@@ -1920,12 +1930,12 @@ public class RealmManager {
     public static ArrayList<Map<String, String>> getLogToSend2() {
 
         Map<Integer, Map<String, String>> map = new HashMap<>();
-        RealmResults<LogDB> realmResults = INSTANCE.where(LogDB.class).isNull("dt").findAll();
+        RealmResults<LogDB> realmResults = getLogsReadyForUpload();
 
 
         ArrayList<Map<String, String>> LOG = new ArrayList<>();
 
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < Math.min(3, realmResults.size()); i++) {
             Map<String, String> MAP = new HashMap<>();
             MAP.put("id", String.valueOf(realmResults.get(i).getId()));
             MAP.put("dt_action", String.valueOf(realmResults.get(i).getDt_action()));

@@ -1,7 +1,5 @@
 package ua.com.merchik.merchik.Activities;
 
-import static ua.com.merchik.merchik.Activities.WorkPlanActivity.feature.WorkPlanPremiumNoticeKt.showWorkPlanPremiumPreview;
-
 import android.os.Bundle;
 import android.util.AtomicFile;
 import android.view.View;
@@ -35,6 +33,7 @@ import ua.com.merchik.merchik.data.RealmModels.AppUsersDB;
 import ua.com.merchik.merchik.database.realm.tables.AppUserRealm;
 import ua.com.merchik.merchik.dialogs.features.MessageDialogBuilder;
 import ua.com.merchik.merchik.dialogs.features.dialogMessage.DialogStatus;
+import ua.com.merchik.merchik.features.main.chat.ChatNotifications;
 import ua.com.merchik.merchik.retrofit.RetrofitBuilder;
 import ua.com.merchik.merchik.toolbar_menus;
 
@@ -55,8 +54,7 @@ public class MenuMainActivity extends toolbar_menus {
         try {
             View test = findViewById(R.id.fab);
             test.setOnClickListener(button -> {
-                if (BuildConfig.DEBUG) requestLogList();
-//                else showWorkPlanPremiumPreview(this);
+                if (BuildConfig.DEBUG) ChatNotifications.showPreview(this);
             });
             test.setOnLongClickListener(button -> {
                 testLong();

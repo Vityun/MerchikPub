@@ -362,6 +362,10 @@ public interface RetrofitInterface {
     @GET
     Call<ResponseBody> DOWNLOAD_PHOTO_BY_URL(@Url String url);
 
+    @Streaming
+    @GET
+    Call<ResponseBody> DOWNLOAD_PHOTO_STREAM(@Url String url, @Tag ExchangeRequestTiming.QueueStamp queued);
+
     @GET
     Call<ResponseBody> DOWNLOAD_PHOTO_BY_URL_WORKER(@Url String url); // метод для workManager
 

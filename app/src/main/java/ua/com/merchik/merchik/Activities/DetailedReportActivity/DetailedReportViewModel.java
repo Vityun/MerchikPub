@@ -14,6 +14,7 @@ import ua.com.merchik.merchik.data.RealmModels.WpDataDB;
 public class DetailedReportViewModel extends ViewModel {
     private final MutableLiveData<WpDataDB> wpDataDB = new MutableLiveData<>();
     private final MutableLiveData<Boolean> reportDataUpdated = new MutableLiveData<>();
+    final WorkloadSurvey workloadSurvey = new WorkloadSurvey();
     private final Map<Long, MarketingResearchSurvey> marketingResearchSurveys = new HashMap<>();
 
     public MarketingResearchSurvey getMarketingResearchSurvey(long dad2) {

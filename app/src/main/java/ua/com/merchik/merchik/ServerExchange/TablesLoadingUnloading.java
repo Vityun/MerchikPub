@@ -10,8 +10,6 @@ import static ua.com.merchik.merchik.trecker.imHereNET;
 import android.app.Activity;
 import android.content.Context;
 import android.content.Intent;
-import android.graphics.Bitmap;
-import android.graphics.BitmapFactory;
 import android.os.Build;
 import android.os.Handler;
 import android.os.Looper;
@@ -103,7 +101,6 @@ import ua.com.merchik.merchik.data.RealmModels.MenuItemFromWebDB;
 import ua.com.merchik.merchik.data.RealmModels.OptionsDB;
 import ua.com.merchik.merchik.data.RealmModels.PPADB;
 import ua.com.merchik.merchik.data.RealmModels.ReportPrepareDB;
-import ua.com.merchik.merchik.data.RealmModels.StackPhotoDB;
 import ua.com.merchik.merchik.data.RealmModels.SynchronizationTimetableDB;
 import ua.com.merchik.merchik.data.RealmModels.TovarDB;
 import ua.com.merchik.merchik.data.RealmModels.ThemeDB;
@@ -3442,95 +3439,9 @@ id_exclude - иди товаров которые есть в приложени
      * Скачивание фото Товаров
      */
     public void downloadTovarImg(List<TovarImgList> list, String imageType) {
-        Globals globals = new Globals();
-
-        Log.e("TAG_TABLE", "PHOTO_TOVAR_DOWNLOAD_LIST_SIZE: " + list.size());
-
-        for (int i = 0; i < list.size(); i++) {
-            Log.e("TAG_TABLE", "PHOTO_TOVAR_URL: " + list.get(i).getPhotoUrl());
-
-            Log.e("downloadTovarImg", "-------------------------------");
-            Log.e("downloadTovarImg", "item.getID(): " + list.get(i).getID());
-            Log.e("downloadTovarImg", "item.getPhotoTp(): " + list.get(i).getPhotoTp());
-            Log.e("downloadTovarImg", "item.getPhotoTpTxt(): " + list.get(i).getPhotoTpTxt());
-
-            // 01.03.2021 Костыль. Нужен для того что б с Сайта не заваливалось что-то кроме фото товаров
-            int tp = Integer.parseInt(list.get(i).getPhotoTp());
-
-            Log.e("downloadTovarImg", "TP: " + tp);
-
-            if (tp == 18) {
-                String url = PhotoUrlUtils.prepareDownloadUrl(
-                        list.get(i).getPhotoUrl(),
-                        false,
-                        "TablesLoadingUnloading/downloadTovarImg",
-                        list.get(i).getID()
-                );
-                if (url == null) {
-                    continue;
-                }
-
-                Call<ResponseBody> call = RetrofitBuilder.getRetrofitInterface().DOWNLOAD_PHOTO_BY_URL(url);
-                int finalI = i;
-                call.enqueue(new Callback<ResponseBody>() {
-                    @Override
-                    public void onResponse(Call<ResponseBody> call, Response<ResponseBody> response) {
-                        if (response.isSuccessful() && response.body() != null) {
-                            Log.e("TAG_TABLE", "PHOTO_TOVAR_URL_res: " + response.body().byteStream());
-
-                            Bitmap bmp = BitmapFactory.decodeStream(response.body().byteStream());
-                            String path = globals.saveImage1(bmp, imageType + "-" + list.get(finalI).getTovarId());
-
-                            Log.e("TESTING", "2_SAVE PHOTO");
-                            Log.e("TESTING", "2_SAVE PHOTO/path: " + path);
-
-                            int id = RealmManager.stackPhotoGetLastId();
-                            id++;
-                            StackPhotoDB stackPhotoDB = new StackPhotoDB(
-                                    id,
-                                    list.get(finalI).getID(),
-                                    Integer.parseInt(list.get(finalI).getTovarId()),
-                                    null,
-                                    null,
-                                    null,
-                                    null,
-                                    null,
-                                    0,
-                                    System.currentTimeMillis(),
-                                    0,
-                                    0,
-                                    0,
-                                    path,
-                                    null,
-                                    Integer.parseInt(list.get(finalI).getPhotoTp()),
-                                    null,
-                                    null,
-                                    null,
-                                    imageType,
-                                    null,
-                                    0,
-                                    0,
-                                    false,
-                                    null,
-                                    null,
-                                    null);
-                            stackPhotoDB.setCode_iza(list.get(finalI).codeIZA);
-
-                            RealmManager.stackPhotoSavePhoto(stackPhotoDB);
-                        }
-                    }
-
-                    @Override
-                    public void onFailure(Call<ResponseBody> call, Throwable t) {
-                        Log.e("TAG_TABLE", "PHOTO_TOVAR_URL: " + t);
-                    }
-                });
-            } else {
-                Log.e("downloadTovarImg", "--------------ЭТО ФОТО НЕ СОХРАНЕНО-----------------");
-            }
-        }
+        new PhotoFileDownloads().downloadProducts(list, "full".equals(imageType), (saved, failed) ->
+                Globals.writeToMLOG("INFO", "downloadTovarImg", "saved=" + saved + ", failed=" + failed));
     }
-
 
     public JSONArray toJson(List<LogDB> log) {
         JSONArray array = new JSONArray();

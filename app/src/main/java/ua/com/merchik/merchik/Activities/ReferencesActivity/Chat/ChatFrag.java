@@ -11,7 +11,6 @@ import androidx.compose.ui.platform.ComposeView;
 import androidx.fragment.app.Fragment;
 import androidx.lifecycle.ViewModelProvider;
 
-import ua.com.merchik.merchik.features.main.DBViewModels.ChatSDBViewModel;
 import ua.com.merchik.merchik.features.main.chat.ChatConversationContent;
 import ua.com.merchik.merchik.features.main.chat.ChatConversationViewModel;
 
@@ -35,9 +34,8 @@ public class ChatFrag extends Fragment {
     public void onViewCreated(@NonNull View view, @Nullable Bundle savedInstanceState) {
         super.onViewCreated(view, savedInstanceState);
         ChatConversationViewModel conversation = new ViewModelProvider(this).get(ChatConversationViewModel.class);
-        ChatSDBViewModel chats = new ViewModelProvider(requireActivity()).get(ChatSDBViewModel.class);
         conversation.open(requireArguments().getInt(ARG_CHAT_ID));
-        ChatConversationContent.setContentChatConversation((ComposeView) view, conversation, chats, this::closeChat);
+        ChatConversationContent.setContentChatConversation((ComposeView) view, conversation, requireActivity(), this::closeChat);
     }
 
     private void closeChat() {

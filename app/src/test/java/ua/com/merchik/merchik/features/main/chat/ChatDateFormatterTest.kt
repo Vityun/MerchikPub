@@ -15,6 +15,14 @@ class ChatDateFormatterTest {
         ChatDateFormatter.format(LocalDateTime.parse(dateTime).atZone(zone).toEpochSecond(), zone, currentDate)
 
     @Test
+    fun messageHistoryKeepsTheTimeEvenOnPreviousDays() {
+        val timestamp = Instant.parse("2026-09-28T10:15:00Z").epochSecond
+        assertEquals("28.09.2026 13:15", ChatDateFormatter.formatMessage(timestamp, zone, today))
+        assertEquals("13:15", ChatDateFormatter.formatMessage(timestamp, zone, today.minusDays(1)))
+        assertEquals("", ChatDateFormatter.formatMessage(0, zone, today))
+    }
+
+    @Test
     fun todayShowsTimeOnly() {
         assertEquals("08:05", format("2026-09-29T08:05:00"))
     }

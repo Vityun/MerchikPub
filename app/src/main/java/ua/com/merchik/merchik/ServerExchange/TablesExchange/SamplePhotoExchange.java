@@ -22,12 +22,10 @@ import ua.com.merchik.merchik.Globals;
 import ua.com.merchik.merchik.ServerExchange.PhotoDownload;
 import ua.com.merchik.merchik.ViewHolders.Clicks;
 import ua.com.merchik.merchik.data.Database.Room.SamplePhotoSDB;
-import ua.com.merchik.merchik.data.RealmModels.StackPhotoDB;
 import ua.com.merchik.merchik.data.RealmModels.SynchronizationTimetableDB;
 import ua.com.merchik.merchik.data.RetrofitResponse.models.SamplePhotoResponse;
 import ua.com.merchik.merchik.data.TestJsonUpload.StandartData;
 import ua.com.merchik.merchik.database.realm.RealmManager;
-import ua.com.merchik.merchik.database.realm.tables.StackPhotoRealm;
 import ua.com.merchik.merchik.retrofit.RetrofitBuilder;
 
 /**MERCHIK_1
@@ -54,13 +52,6 @@ public class SamplePhotoExchange {
             List<Integer> dataList = new ArrayList<>();
             for (SamplePhotoSDB item : list) {
                 dataList.add(item.photoId);
-            }
-
-            // Проверяем какие фотки у нас УЖЕ есть
-            List<StackPhotoDB> stack = StackPhotoRealm.getByServerIds(dataList);
-
-            for (StackPhotoDB item : stack) {
-                dataList.remove(Integer.valueOf(item.getPhotoServerId()));
             }
 
             Globals.writeToMLOG("INFO", "downloadSamplePhotos", "start downloadPhotoByIds dataList: " + dataList.size());

@@ -291,7 +291,7 @@ public final class ReportConductManager {
         }
         int userId = Globals.getCurrentUserId();
         if (userId <= 0) return;
-        ReportConductRecovery.resume();
+        // resume() drains the chat recovery inbox before checking the upload queue.
         VisitUploadSync.resume();
         for (Map.Entry<String, ?> entry : new ArrayList<>(prefs().getAll().entrySet())) {
             if (!entry.getKey().startsWith(userId + ":") || !(entry.getValue() instanceof String)) continue;

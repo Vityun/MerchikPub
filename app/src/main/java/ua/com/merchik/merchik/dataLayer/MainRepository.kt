@@ -22,6 +22,7 @@ import ua.com.merchik.merchik.data.Database.Room.AddressSDB
 import ua.com.merchik.merchik.data.Database.Room.BonusSDB
 import ua.com.merchik.merchik.data.Database.Room.CustomerSDB
 import ua.com.merchik.merchik.data.Database.Room.Chat.ChatListItem
+import ua.com.merchik.merchik.data.Database.Room.Chat.ChatMessageItem
 import ua.com.merchik.merchik.features.main.tar.TarListItem
 import ua.com.merchik.merchik.features.rno.WorkRequestItem
 import ua.com.merchik.merchik.features.main.tar.TarCommentItem
@@ -92,6 +93,7 @@ class MainRepository(
             is WpDataDB -> WPDataBDOverride.getFallbackTitle(key) ?: key
             is OptionsDB -> OptionsDBOverride.getFallbackTitle(key) ?: key
             is ChatListItem -> obj.fieldTitle(key)
+            is ChatMessageItem -> obj.fieldTitle(key)
             is TarListItem -> obj.fieldTitle(key)
             is WorkRequestItem -> obj.fieldTitle(key)
             is TarCommentItem -> obj.fieldTitle(key)
@@ -113,6 +115,7 @@ class MainRepository(
             ImagesTypeListDB::class -> ImagesTypeListRealm.getAll().firstOrNull() ?: ImagesTypeListDB()
             UsersDB::class -> UsersRealm.getAll().firstOrNull() ?: UsersDB()
             ChatListItem::class -> ChatListItem()
+            ChatMessageItem::class -> ChatMessageItem()
             TarListItem::class -> TarListItem()
             WorkRequestItem::class -> WorkRequestItem()
             TarCommentItem::class -> TarCommentItem()
@@ -400,7 +403,7 @@ class MainRepository(
                     title = sample?.let { fieldTitle(it, key, contextUI) } ?: key,
                     order = if (key.equals("create_time", ignoreCase = true)
                         || (key.equals("dt", ignoreCase = true) &&
-                            (klass == QuestionAnswerDB::class || klass == ChatListItem::class ||
+                            (klass == QuestionAnswerDB::class || klass == ChatListItem::class || klass == ChatMessageItem::class ||
                                     klass == TarListItem::class || klass == TarCommentItem::class))) -1 else 1
                 )
             }

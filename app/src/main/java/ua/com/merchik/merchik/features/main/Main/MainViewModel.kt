@@ -1053,6 +1053,11 @@ abstract class MainViewModel(
         replaceCurrentItemsByStableId(listOf(updatedItem))
     }
 
+    // A live list can change independently of its settings, filters and sort order.
+    protected fun replaceObservedItems(items: List<DataItemUI>) {
+        _uiState.update { it.copy(items = items) }
+    }
+
     protected fun replaceCurrentItemsByStableId(updatedItems: List<DataItemUI>) {
         if (updatedItems.isEmpty()) return
         val replacements = updatedItems.associateBy { it.stableId }

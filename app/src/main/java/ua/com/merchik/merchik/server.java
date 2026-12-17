@@ -18,6 +18,10 @@ public class server {
 
     public interface SessionCheckCallback {
         void onComplete(boolean success);
+
+        default boolean isCurrent() {
+            return true;
+        }
     }
 
 
@@ -284,6 +288,8 @@ public class server {
             @Override
             public void onResponse(retrofit2.Call<SessionCheck> call, retrofit2.Response<SessionCheck> response) {
 
+                // A WebSocket check can finish after logout or after another account took over.
+                if (callback != null && !callback.isCurrent()) return;
                 if (response.isSuccessful() && response.body() != null) {
                     SessionCheck resp = response.body();
                     Log.e("sessionCheckAndLogin", "AUTH: " + resp.getAuth());
@@ -297,6 +303,7 @@ public class server {
                                 notifySessionCheck(callback, false);
                             } else if (callback != null) {
                                 loginOnServer(context, login, password, success -> {
+                                    if (!callback.isCurrent()) return;
                                     if (success) {
                                         sessionCheckAndLoginInternal(context, login, password, true, callback);
                                     } else {
@@ -307,6 +314,11 @@ public class server {
                                 loginOnServer(context, login, password);
                             }
                         } else {
+                            if (callback != null && resp.getUserInfo() != null && resp.getUserInfo().getUserId() != null
+                                    && !String.valueOf(Globals.getCurrentUserId()).equals(resp.getUserInfo().getUserId())) {
+                                notifySessionCheck(callback, false);
+                                return;
+                            }
                             Globals.onlineStatus = true;
                             Globals.setCurrentSessionId(response.body().getSessionId());
                             if (resp.websocketParam != null && resp.websocketParam.token != null) {
@@ -331,6 +343,7 @@ public class server {
 
             @Override
             public void onFailure(retrofit2.Call<SessionCheck> call, Throwable t) {
+                if (callback != null && !callback.isCurrent()) return;
                 Globals.onlineStatus = false;
                 Log.e("sessionCheckAndLogin", "FAILURE: " + t);
                 notifySessionCheck(callback, false);

@@ -30,6 +30,9 @@ import ua.com.merchik.merchik.Utils.AppDiagnostics;
 import ua.com.merchik.merchik.Utils.LogCleaner;
 import ua.com.merchik.merchik.database.realm.RealmManager;
 import ua.com.merchik.merchik.database.room.RoomManager;
+import ua.com.merchik.merchik.features.main.chat.ChatNotifications;
+import ua.com.merchik.merchik.websocket.WebSocketLifecycle;
+import ua.com.merchik.merchik.websocket.WebSocketManager;
 
 
 
@@ -38,6 +41,7 @@ public class MyApplication extends Application {
 
     private static Context context;
     private static WeakReference<Activity> currentActivity = new WeakReference<>(null);
+    private WebSocketLifecycle sockets;
 
     @Override
     public void onCreate() {
@@ -63,6 +67,7 @@ public class MyApplication extends Application {
         Globals.restoreCurrentUserIdFromPrefs(this);
         Globals.restoreCurrentSessionFromPrefs(this);
         Globals.restoreCurrentTokenFromPrefs(this);
+        sockets = new WebSocketLifecycle(this);
         ua.com.merchik.merchik.database.realm.tables.WpWorkTimes.repairExisting(this);
         registerActivityLifecycleCallbacks(new Application.ActivityLifecycleCallbacks() {
             @Override
@@ -79,14 +84,19 @@ public class MyApplication extends Application {
                 currentActivity = new WeakReference<>(activity);
                 diagnostics.onActivityResumed(activity);
                 VisitReassignmentUi.onActivityResumed(activity);
+                ChatNotifications.onResume(activity);
+                sockets.onResume(activity);
             }
 
             @Override
             public void onActivityPaused(Activity activity) {
+                ChatNotifications.onPause(activity);
+                sockets.onPause(activity);
             }
 
             @Override
             public void onActivityStopped(Activity activity) {
+                sockets.onStop(activity);
                 diagnostics.onActivityStopped();
             }
 
@@ -142,6 +152,10 @@ public class MyApplication extends Application {
 
     public static Activity getCurrentActivity() {
         return currentActivity.get();
+    }
+
+    public WebSocketManager getWebSocketManager() {
+        return sockets.manager();
     }
 
 

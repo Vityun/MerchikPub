@@ -1,11 +1,9 @@
 package ua.com.merchik.merchik.retrofit;
 
 import android.os.Build;
-import android.util.Log;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
-import com.google.gson.JsonObject;
 
 import java.util.Date;
 import java.util.concurrent.ExecutorService;
@@ -14,23 +12,11 @@ import java.util.concurrent.TimeUnit;
 
 import okhttp3.Dispatcher;
 import okhttp3.OkHttpClient;
-import okhttp3.Request;
-import okhttp3.Response;
-import okhttp3.WebSocket;
-import okhttp3.WebSocketListener;
 import okhttp3.logging.HttpLoggingInterceptor;
-import okio.ByteString;
 import retrofit2.Retrofit;
 import retrofit2.adapter.rxjava3.RxJava3CallAdapterFactory;
 import retrofit2.converter.gson.GsonConverterFactory;
 import ua.com.merchik.merchik.BuildConfig;
-import ua.com.merchik.merchik.Globals;
-import ua.com.merchik.merchik.ViewHolders.Clicks;
-import ua.com.merchik.merchik.data.RealmModels.AppUsersDB;
-import ua.com.merchik.merchik.data.WebSocketData.Selector;
-import ua.com.merchik.merchik.data.WebSocketData.WebSocketData;
-import ua.com.merchik.merchik.data.WebSocketData.WebsocketParam;
-import ua.com.merchik.merchik.database.realm.RealmManager;
 
 public class RetrofitBuilder {
 
@@ -179,158 +165,6 @@ public class RetrofitBuilder {
         interfaceAPIforImage = retrofitForImage.create(RetrofitInterface.class);
     }
 
-
-    public static WebSocket webSocket() {
-        OkHttpClient client = new OkHttpClient.Builder()
-                .pingInterval(10, TimeUnit.SECONDS)
-                .build();
-
-        Request request = new Request.Builder()
-                .url("ws.merchik.com.ua")
-                .build();
-
-        WebSocket webSocket = client.newWebSocket(request, new WebSocketListener() {
-            @Override
-            public void onOpen(WebSocket webSocket, Response response) {
-                super.onOpen(webSocket, response);
-                Log.e("MYwebSocket", "onOpenresponse: " + response);
-            }
-
-            @Override
-            public void onMessage(WebSocket webSocket, String text) {
-                super.onMessage(webSocket, text);
-                Log.e("MYwebSocket", "onMessage.text: " + text);
-            }
-
-            @Override
-            public void onMessage(WebSocket webSocket, ByteString bytes) {
-                super.onMessage(webSocket, bytes);
-                Log.e("MYwebSocket", "onMessage.bytes: " + bytes);
-            }
-
-            @Override
-            public void onClosing(WebSocket webSocket, int code, String reason) {
-                super.onClosing(webSocket, code, reason);
-                Log.e("MYwebSocket", "onClosing.reason: " + reason);
-            }
-
-            @Override
-            public void onClosed(WebSocket webSocket, int code, String reason) {
-                super.onClosed(webSocket, code, reason);
-                Log.e("MYwebSocket", "onClosed.code: " + code);
-                Log.e("MYwebSocket", "onClosed.reason: " + reason);
-            }
-
-            @Override
-            public void onFailure(WebSocket webSocket, Throwable t, Response response) {
-                super.onFailure(webSocket, t, response);
-                Log.e("MYwebSocket", "onFailure.response: " + response);
-            }
-        });
-
-        return webSocket;
-    }
-
-    public static WebSocket startWebSocket(Clicks.click click) {
-        WebSocket webSocket;
-        OkHttpClient client;
-
-        OkHttpClient.Builder builder = new OkHttpClient.Builder()
-                .pingInterval(10, TimeUnit.SECONDS);
-        client = builder.build();
-        Request request = new Request.Builder()
-                .url("wss://ws.merchik.com.ua")
-                .build();
-        Log.i("WebSockets", "Headers: " + request.headers().toString());
-
-        int currentUserId = Globals.getCurrentUserId();
-        if (currentUserId == 0) {
-            AppUsersDB appUsersDB = RealmManager.getAppUser();
-            if (appUsersDB != null) {
-                Globals.setCurrentUserId(appUsersDB.getUserId());
-                currentUserId = Globals.getCurrentUserId();
-                Globals.userOwnership = appUsersDB.user_work_plan_status.equals("our");
-            }
-        }
-
-        final int userId = currentUserId;
-        final String token = Globals.getCurrentToken();
-        final String sessionId = Globals.getCurrentSessionId();
-
-        Globals.writeToMLOG("INFO", "WebSocket/Headers", "Headers: " + request.headers().toString());
-
-        webSocket = client.newWebSocket(request, new WebSocketListener() {
-            private static final int NORMAL_CLOSURE_STATUS = 1000;
-
-            @Override
-            public void onOpen(WebSocket webSocket, Response response) {
-                WebsocketParam websocketParam = new WebsocketParam();
-                websocketParam.act = "auth";
-                websocketParam.mod = "auth";
-                websocketParam.userId = userId;
-                websocketParam.token = token;
-
-                Selector selector = new Selector();
-                selector.platformId = 5;
-                selector.sessionId = sessionId;
-
-                websocketParam.selector = selector;
-
-                JsonObject convertedObject = new Gson().fromJson(new Gson().toJson(websocketParam), JsonObject.class);
-
-                Globals.writeToMLOG("INFO", "WebSocket/onOpen/convertedObject", "convertedObject: " + convertedObject);
-
-                String str1 = convertedObject.toString() + "\u0001";
-                Log.i("WebSockets", "Connection str1: " + str1);
-                webSocket.send(str1); // Добавили спецсимвол - разделитель, что б сервер нормально воспринимал меня.
-
-                Globals.writeToMLOG("INFO", "WebSocket/onOpen/Connection accepted!", "Connection accepted!");
-                Log.i("WebSockets", "Connection accepted!");
-            }
-
-            @Override
-            public void onMessage(WebSocket webSocket, String text) {
-                Log.i("WebSockets", "Receiving : " + text);
-                Globals.writeToMLOG("INFO", "WebSocket/onMessage/String", "Receiving: " + text);
-
-                JsonObject convertedObject = new Gson().fromJson(text, JsonObject.class);
-
-                WebSocketData data = new Gson().fromJson(new Gson().toJson(convertedObject), WebSocketData.class);
-                click.click(data);
-            }
-
-            @Override
-            public void onMessage(WebSocket webSocket, ByteString bytes) {
-                Log.i("WebSockets", "Receiving bytes : " + bytes.hex());
-                Globals.writeToMLOG("INFO", "WebSocket/onMessage/ByteString", "Receiving bytes : " + bytes.hex());
-            }
-
-            @Override
-            public void onClosing(WebSocket webSocket, int code, String reason) {
-                webSocket.close(NORMAL_CLOSURE_STATUS, null);
-                Log.i("WebSockets", "Closing : " + code + " / " + reason);
-                Globals.writeToMLOG("INFO", "WebSocket/onClosing", "Closing : " + code + " / " + reason);
-            }
-
-            @Override
-            public void onClosed(WebSocket webSocket, int code, String reason) {
-                Log.i("WebSockets", "Closed : " + code + " / " + reason);
-                Globals.writeToMLOG("INFO", "WebSocket/onClosed", "Closed : " + code + " / " + reason);
-                click.click(webSocket);
-            }
-
-            @Override
-            public void onFailure(WebSocket webSocket, Throwable t, Response response) {
-                Log.i("WebSockets", "Error : " + t.getMessage());
-                Globals.writeToMLOG("INFO", "WebSocket/onFailure/Throwable", "Throwable t: " + t.getMessage());
-                if (response != null && response.body() != null) {
-                    Globals.writeToMLOG("INFO", "WebSocket/onFailure/Response", "Response response: " + response.body());
-                }
-                click.click(webSocket);
-            }
-        });
-        return webSocket;
-    }
 
     public static RetrofitInterface getRetrofitInterface() {
         return INSTANCE.interfaceAPI;

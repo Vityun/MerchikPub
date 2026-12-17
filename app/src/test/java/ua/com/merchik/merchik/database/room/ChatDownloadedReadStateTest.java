@@ -9,6 +9,7 @@ import java.util.Map;
 import io.reactivex.rxjava3.core.Completable;
 import io.reactivex.rxjava3.core.Flowable;
 import io.reactivex.rxjava3.core.Single;
+import ua.com.merchik.merchik.data.Database.Room.Chat.ChatNoticeRow;
 import ua.com.merchik.merchik.data.Database.Room.Chat.ChatSDB;
 import ua.com.merchik.merchik.database.room.DaoInterfaces.ChatDao;
 import static org.junit.Assert.*;
@@ -83,6 +84,8 @@ public class ChatDownloadedReadStateTest {
         @Override public Single<List<ChatSDB>> getAll() { throw new UnsupportedOperationException(); }
         @Override public Single<List<ChatSDB>> getAllById(int id) { throw new UnsupportedOperationException(); }
         @Override public Flowable<List<ChatSDB>> observeConversation(int id) { throw new UnsupportedOperationException(); }
+        @Override public Flowable<List<ChatNoticeRow>> observeNotices(List<Integer> ids) { throw new UnsupportedOperationException(); }
+        @Override public Single<List<ChatNoticeRow>> getNoticePreview(List<Integer> chatIds) { throw new UnsupportedOperationException(); }
         @Override public Completable insertData(List<ChatSDB> data) { throw new UnsupportedOperationException(); }
         @Override public int markRead(int chatId, int messageId, long readAt) { throw new UnsupportedOperationException(); }
     }

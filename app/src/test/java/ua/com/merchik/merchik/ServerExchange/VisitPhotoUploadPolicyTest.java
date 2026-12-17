@@ -37,6 +37,27 @@ public class VisitPhotoUploadPolicyTest {
         return row;
     }
 
+    @Test public void eachStepResolvesMissingMetadataIdsFromItsOwnPhotoSnapshot() {
+        VisitUploadBatch batch = new VisitUploadBatch();
+        VisitUploadBatch.Row comment = warehouseComment("3907", "0", "Warehouse comment");
+        VisitUploadBatch.Row score = new VisitUploadBatch.Row(PHOTO_SCORE, 3907, json("{score:3}"));
+        VisitUploadBatch.Row dvi = new VisitUploadBatch.Row(PHOTO_DVI, 3907, json("{id:123,state:1}"));
+        batch.merge(Arrays.asList(comment, score, dvi));
+
+        VisitUploadRows.resolvePhotoReferences(batch, Collections.singletonList(photo(3907)));
+        assertEquals("missing_photo_id", comment.missingCommentField());
+        assertFalse(score.data.has("id"));
+
+        StackPhotoDB resolved = photo(3907);
+        resolved.setPhotoServerId("60222141");
+        VisitUploadRows.resolvePhotoReferences(batch, Collections.singletonList(resolved));
+        assertNull(comment.missingCommentField());
+        assertEquals("60222141", comment.data.get("id").getAsString());
+        assertEquals("60222141", score.data.get("id").getAsString());
+        assertEquals(123, dvi.data.get("id").getAsInt());
+        assertFalse(batch.allAcknowledged());
+    }
+
     @Test public void onlyWarehouseTypeAndEmptyWarehouseSamplesRequireConfirmation() {
         StackPhotoDB photo = photo(3907);
         photo.setPhoto_type(31);

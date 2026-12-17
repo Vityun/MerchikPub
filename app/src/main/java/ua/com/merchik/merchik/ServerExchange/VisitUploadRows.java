@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
+import io.realm.RealmQuery;
 import ua.com.merchik.merchik.Globals;
 import ua.com.merchik.merchik.Options.Controls.ReclamationAnswerScope;
 import ua.com.merchik.merchik.Utils.PhotoEvidencePolicy;
@@ -48,10 +49,36 @@ final class VisitUploadRows {
         return result;
     }
 
-    static List<VisitUploadBatch.Row> collect(WpDataDB wp, VisitUploadBatch batch) {
+    static final class Snapshot {
+        final List<VisitUploadBatch.Row> rows = new ArrayList<>();
+        final List<StackPhotoDB> photos;
+
+        Snapshot(List<StackPhotoDB> photos) { this.photos = photos; }
+    }
+
+    // Durable enqueue/recovery and the final dispatch check must see current data synchronously.
+    static Snapshot collect(WpDataDB wp, VisitUploadBatch batch) {
+        return collect(wp, batch, new VisitRoomRows(SQL_DB, wp.getCode_dad2(), wp.getAddr_id(),
+                wp.getClient_id(), batch.userId));
+    }
+
+    static Snapshot collect(WpDataDB wp, VisitUploadBatch batch, VisitRoomRows room) {
         long dad2 = wp.getCode_dad2();
-        List<VisitUploadBatch.Row> result = new ArrayList<>();
         if (!WpWorkTimes.valid(wp)) throw new IllegalStateException("Invalid visit work times");
+        Map<String, String> requiredAuthors = ReclamationAnswerScope.requiredPhotoAuthors(wp);
+        Set<String> tasks = new HashSet<>();
+        for (TasksAndReclamationsSDB task : room.tasks) tasks.add(String.valueOf(task.id));
+        Set<String> commentParents = new HashSet<>(tasks);
+        commentParents.addAll(requiredAuthors.keySet());
+        List<TARCommentsDB> comments = commentParents.isEmpty() ? Collections.emptyList()
+                : INSTANCE.where(TARCommentsDB.class).in("rId", commentParents.toArray(new String[0]))
+                        .findAll().createSnapshot();
+        TarCommentPhotoLinks links = new TarCommentPhotoLinks();
+        for (TARCommentsDB row : comments) {
+            if (requiresPhotoReceipt(requiredAuthors, row)) links.restoreRequiredBinding(INSTANCE, row);
+        }
+        Snapshot snapshot = new Snapshot(photos(wp, batch, room, tasks, comments, requiredAuthors));
+        List<VisitUploadBatch.Row> result = snapshot.rows;
         add(result, WP, wp.getId(), work(wp));
         for (ReportPrepareDB row : INSTANCE.where(ReportPrepareDB.class)
                 .equalTo("codeDad2", String.valueOf(dad2)).findAll()) {
@@ -59,8 +86,7 @@ final class VisitUploadRows {
             JsonObject upload = object(ReportPrepareRealm.uploadSnapshot(row));
             add(result, RP, VisitUploadBatch.string(upload, "element_id"), upload);
         }
-        Map<String, String> requiredAuthors = ReclamationAnswerScope.requiredPhotoAuthors(wp);
-        for (StackPhotoDB photo : photos(wp, batch, requiredAuthors)) {
+        for (StackPhotoDB photo : snapshot.photos) {
             boolean required = photo.getCode_dad2() == dad2 && VisitPhotoUploadPolicy.requiresWarehouseComment(photo);
             if (required || photo.isCommentUpload() || batch.tracks(PHOTO_COMMENT, photo.getId())) {
                 VisitUploadBatch.Row comment = new VisitUploadBatch.Row(PHOTO_COMMENT, photo.getId(), photo(photo, PHOTO_COMMENT));
@@ -70,26 +96,24 @@ final class VisitUploadRows {
             if (photo.isDviUpload() || batch.tracks(PHOTO_DVI, photo.getId())) add(result, PHOTO_DVI, photo.getId(), photo(photo, PHOTO_DVI));
             if (photo.isMarkUpload() || batch.tracks(PHOTO_SCORE, photo.getId())) add(result, PHOTO_SCORE, photo.getId(), photo(photo, PHOTO_SCORE));
         }
-        for (AchievementsSDB row : SQL_DB.achievementsDao().getByDad2(dad2)) {
+        for (AchievementsSDB row : room.achievements) {
             if (row.serverId == null || row.serverId <= 0) result.add(achievementRow(row));
         }
-        for (VoteSDB row : SQL_DB.votesDao().getAll()) {
-            if (Objects.equals(row.codeDad2, dad2) && (Objects.equals(row.dtUpload, 0L) || batch.tracks(VOTE, row.id))) add(result, VOTE, row.id, vote(row));
+        for (VoteSDB row : room.votes) {
+            if (Objects.equals(row.dtUpload, 0L) || batch.tracks(VOTE, row.id)) add(result, VOTE, row.id, vote(row));
         }
-        for (WPDataPauseSDB row : SQL_DB.wpDataPauseDao().getAllByDad2(dad2)) {
+        for (WPDataPauseSDB row : room.pauses) {
             if (row.uploadStatus == 1 || batch.tracks(PAUSE, row.dtStart)) add(result, PAUSE, row.dtStart, pause(row));
         }
-        for (PlanogrammVizitShowcaseSDB row : SQL_DB.planogrammVizitShowcaseDao().getByCodeDad2(dad2)) {
+        for (PlanogrammVizitShowcaseSDB row : room.planograms) {
             if (Objects.equals(row.uploadStatus, 1) || batch.tracks(PLANOGRAM, row.id)) add(result, PLANOGRAM, row.id, planogram(row));
         }
-        for (EKL_SDB row : SQL_DB.eklDao().getByDad2(dad2)) {
+        for (EKL_SDB row : room.ekl) {
             if ((row.eklCode != null && !Boolean.TRUE.equals(row.upload)) || batch.tracks(EKL, row.id)) {
                 add(result, EKL, row.id, data("id", row.id, "element_id", row.id, "code", row.code));
             }
         }
-        Set<String> tasks = new HashSet<>();
-        for (TasksAndReclamationsSDB row : relatedTasks(wp)) {
-            tasks.add(String.valueOf(row.id));
+        for (TasksAndReclamationsSDB row : room.tasks) {
             boolean create = (row.codeDad2 == null || row.codeDad2 == 0) && Objects.equals(row.uploadStatus, 1);
             if (create) add(result, TAR_CREATE, row.id, task(row, true));
             if ((!create && Objects.equals(row.uploadStatus, 1)) || Objects.equals(row.voteDtUpload, 0L) || batch.tracks(TAR, row.id)) {
@@ -97,10 +121,8 @@ final class VisitUploadRows {
             }
         }
         batch.pendingReclamationPhotos.clear();
-        TarCommentPhotoLinks links = new TarCommentPhotoLinks();
-        for (TARCommentsDB row : INSTANCE.where(TARCommentsDB.class).findAll().createSnapshot()) {
+        for (TARCommentsDB row : comments) {
             boolean required = requiresPhotoReceipt(requiredAuthors, row);
-            if (required) links.restoreRequiredBinding(INSTANCE, row);
             boolean needsBinding = batch.observeReclamationPhoto(required, row);
             boolean updateBinding = needsBinding && PhotoEvidencePolicy.hasServerPhotoId(row.photo)
                     && row.commentId != null && row.commentId > 0 && String.valueOf(row.commentId).equals(row.getID());
@@ -120,22 +142,51 @@ final class VisitUploadRows {
                 .equalTo("upload", 0L).findAll()) {
             add(result, LOCATION, row.getId(), data("gp", row.getGp()));
         }
-        for (LogDB row : INSTANCE.where(LogDB.class).isNull("dt").findAll()) {
-            // Unlock/photo-control logs use a derived object ID, not dad2.
-            if (Objects.equals(row.getObj_id(), dad2) || String.valueOf(dad2).equals(row.getObj_id2())
-                    || (Objects.equals(row.getAddr_id(), wp.getAddr_id())
-                    && Objects.equals(row.getClient_id(), wp.getClient_id()))) {
-                add(result, LOG, row.getId(), log(row));
-            }
+        // Unlock/photo-control logs use a derived object ID, not dad2.
+        for (LogDB row : RealmManager.getLogsReadyForUpload().where()
+                .equalTo("obj_id", dad2).or().equalTo("obj_id2", String.valueOf(dad2))
+                .or().beginGroup().equalTo("addr_id", wp.getAddr_id())
+                .equalTo("client_id", wp.getClient_id()).endGroup().findAll()) {
+            add(result, LOG, row.getId(), log(row));
         }
         // These user queues have no visit FK. Include pending rows instead of silently dropping them.
         for (AdditionalRequirementsMarkDB row : AdditionalRequirementsMarkRealm.getToUpload(Globals.getCurrentUserId())) {
             add(result, AR, row.getId(), mark(row));
         }
         // Marks get a new local ID on each edit. Refresh tracked identities even if cron already sent them.
+        refreshTrackedMarks(batch, result);
+        SynchronizationTimetableDB answers = RealmManager.getSynchronizationTimetableRowByTable("question_answer");
+        long uploadedThrough = answers == null ? 0 : QuestionAnswerAckPolicy.uploadedThrough(answers.getVpi_app(), answers.getVpo_app());
+        batch.reconcileAnswers(uploadedThrough);
+        for (QuestionAnswerDB row : SQL_DB.questionAnswerDao().getPendingForUpload(
+                Math.max(uploadedThrough, QuestionAnswerAckPolicy.LOCAL_ID_MIN - 1), batch.userId)) {
+            if (batch.needsAnswer(row.getObjectId())) {
+                add(result, ANSWER, row.getId(), object(QuestionAnswerUpload.fromDb(row)));
+            }
+        }
+        // The shared plan-budget uploader can replace local IDs while an asynchronous read is in flight.
+        for (WPDataAdditional row : SQL_DB.wpDataAdditionalDao().getByCodeDad2Sync(dad2)) {
+            if (row.uploadStatus == 1 || batch.tracks(PLAN_BUDGET, row.ID)) add(result, PLAN_BUDGET, row.ID,
+                    object(WPDataAdditionalMapper.mapAll(Collections.singletonList(row), Globals.getCurrentUserId()).get(0)));
+        }
+        return snapshot;
+    }
+
+    private static void add(List<VisitUploadBatch.Row> rows, VisitUploadBatch.Kind kind, Object id, JsonObject data) {
+        rows.add(new VisitUploadBatch.Row(kind, id, data));
+    }
+
+    private static void refreshTrackedMarks(VisitUploadBatch batch, List<VisitUploadBatch.Row> result) {
+        Set<Integer> ids = new HashSet<>();
+        for (VisitUploadBatch.Row queued : batch.rows.values()) {
+            if (queued.kind == AR && VisitUploadBatch.positiveId(queued.data.get("element_id"))) {
+                ids.add(queued.data.get("element_id").getAsInt());
+            }
+        }
+        if (ids.isEmpty()) return;
         Map<String, AdditionalRequirementsMarkDB> latestMarks = new HashMap<>();
-        for (AdditionalRequirementsMarkDB row : INSTANCE.copyFromRealm(INSTANCE.where(AdditionalRequirementsMarkDB.class)
-                .equalTo("userId", String.valueOf(batch.userId)).findAll())) {
+        for (AdditionalRequirementsMarkDB row : INSTANCE.where(AdditionalRequirementsMarkDB.class)
+                .equalTo("userId", String.valueOf(batch.userId)).in("itemId", ids.toArray(new Integer[0])).findAll()) {
             if (!AdditionalRequirementsMarkUploadPolicy.hasIdentity(row)) continue;
             String key = row.getTp() + ":" + row.getItemId();
             AdditionalRequirementsMarkDB previous = latestMarks.get(key);
@@ -147,41 +198,6 @@ final class VisitUploadRows {
                     + ":" + VisitUploadBatch.string(queued.data, "element_id"));
             if (latest != null) add(result, AR, latest.getId(), mark(latest));
         }
-        SynchronizationTimetableDB answers = RealmManager.getSynchronizationTimetableRowByTable("question_answer");
-        long uploadedThrough = answers == null ? 0 : QuestionAnswerAckPolicy.uploadedThrough(answers.getVpi_app(), answers.getVpo_app());
-        batch.reconcileAnswers(uploadedThrough);
-        for (QuestionAnswerDB row : SQL_DB.questionAnswerDao().getPendingForUpload(
-                Math.max(uploadedThrough, QuestionAnswerAckPolicy.LOCAL_ID_MIN - 1), batch.userId)) {
-            if (batch.needsAnswer(row.getObjectId())) {
-                add(result, ANSWER, row.getId(), object(QuestionAnswerUpload.fromDb(row)));
-            }
-        }
-        for (WPDataAdditional row : SQL_DB.wpDataAdditionalDao().getByCodeDad2Sync(dad2)) {
-            if (row.uploadStatus == 1 || batch.tracks(PLAN_BUDGET, row.ID)) add(result, PLAN_BUDGET, row.ID,
-                    object(WPDataAdditionalMapper.mapAll(Collections.singletonList(row), Globals.getCurrentUserId()).get(0)));
-        }
-        return result;
-    }
-
-    private static void add(List<VisitUploadBatch.Row> rows, VisitUploadBatch.Kind kind, Object id, JsonObject data) {
-        rows.add(new VisitUploadBatch.Row(kind, id, data));
-    }
-
-    private static List<TasksAndReclamationsSDB> relatedTasks(WpDataDB wp) {
-        List<TasksAndReclamationsSDB> result = new ArrayList<>();
-        for (TasksAndReclamationsSDB row : SQL_DB.tarDao().getAll()) {
-            if (Objects.equals(row.codeDad2SrcDoc, wp.getCode_dad2()) || Objects.equals(row.codeDad2, wp.getCode_dad2())
-                    || (Objects.equals(row.addr, wp.getAddr_id()) && Objects.equals(row.client, wp.getClient_id())
-                    && (Objects.equals(row.vinovnik, Globals.getCurrentUserId())
-                    || Objects.equals(row.author, Globals.getCurrentUserId())
-                    || Objects.equals(row.vinovnik2, Globals.getCurrentUserId())
-                    || Objects.equals(row.zamenaUserId, Globals.getCurrentUserId())))) result.add(row);
-        }
-        return result;
-    }
-
-    static List<StackPhotoDB> photos(WpDataDB wp) {
-        return photos(wp, null, ReclamationAnswerScope.requiredPhotoAuthors(wp));
     }
 
     private static boolean requiresPhotoReceipt(Map<String, String> requiredAuthors, TARCommentsDB comment) {
@@ -189,42 +205,44 @@ final class VisitUploadRows {
         return author != null && author.equals(comment.getWho()) && author.equals(String.valueOf(Globals.getCurrentUserId()));
     }
 
-    private static List<StackPhotoDB> photos(WpDataDB wp, VisitUploadBatch batch, Map<String, String> requiredAuthors) {
+    private static List<StackPhotoDB> photos(WpDataDB wp, VisitUploadBatch batch, VisitRoomRows room,
+                                              Set<String> tasks, List<TARCommentsDB> comments,
+                                              Map<String, String> requiredAuthors) {
         Set<String> hashes = new HashSet<>();
         Set<Integer> localIds = new HashSet<>();
         Set<String> serverIds = new HashSet<>();
-        Set<String> tasks = new HashSet<>();
-        for (PlanogrammVizitShowcaseSDB row : SQL_DB.planogrammVizitShowcaseDao().getByCodeDad2(wp.getCode_dad2())) {
+        for (PlanogrammVizitShowcaseSDB row : room.planograms) {
             if (row.photo_do_hash != null && !row.photo_do_hash.isEmpty()) hashes.add(row.photo_do_hash);
             if (row.photo_do_id != null && row.photo_do_id > 0) serverIds.add(String.valueOf(row.photo_do_id));
         }
-        for (AchievementsSDB row : SQL_DB.achievementsDao().getByDad2(wp.getCode_dad2())) {
+        for (AchievementsSDB row : room.achievements) {
             if (row.img_before_hash != null && !row.img_before_hash.isEmpty()) hashes.add(row.img_before_hash);
             if (row.img_after_hash != null && !row.img_after_hash.isEmpty()) hashes.add(row.img_after_hash);
         }
-        for (TasksAndReclamationsSDB row : relatedTasks(wp)) {
-            tasks.add(String.valueOf(row.id));
+        for (TasksAndReclamationsSDB row : room.tasks) {
             if (row.photoHash != null && !row.photoHash.isEmpty()) hashes.add(row.photoHash);
             if (row.photo != null && row.photo > 0) {
                 if (row.codeDad2 == null || row.codeDad2 == 0) localIds.add(row.photo);
                 else serverIds.add(String.valueOf(row.photo));
             }
         }
-        for (TARCommentsDB row : INSTANCE.where(TARCommentsDB.class).findAll()) {
-            if ((tasks.contains(row.getRId()) || (requiresPhotoReceipt(requiredAuthors, row) && ReclamationPhotoReceipt.pending(row)))
+        for (TARCommentsDB row : comments) {
+            boolean related = tasks.contains(row.getRId());
+            if ((related || (requiresPhotoReceipt(requiredAuthors, row) && ReclamationPhotoReceipt.pending(row)))
                     && PhotoEvidencePolicy.isUsableHash(row.photo_hash)) hashes.add(row.photo_hash);
-            if (tasks.contains(row.getRId()) && row.getPhoto() != null && !row.getPhoto().isEmpty()
+            if (related && row.getPhoto() != null && !row.getPhoto().isEmpty()
                     && !"0".equals(row.getPhoto())) serverIds.add(row.getPhoto());
         }
+        RealmQuery<StackPhotoDB> query = INSTANCE.where(StackPhotoDB.class).equalTo("code_dad2", wp.getCode_dad2());
+        if (!hashes.isEmpty()) query.or().in("photo_hash", hashes.toArray(new String[0]));
+        if (!localIds.isEmpty()) query.or().in("id", localIds.toArray(new Integer[0]));
+        if (!serverIds.isEmpty()) query.or().in("photoServerId", serverIds.toArray(new String[0]));
         List<StackPhotoDB> result = new ArrayList<>();
-        for (StackPhotoDB photo : INSTANCE.where(StackPhotoDB.class).findAll()) {
-            if (photo.getCode_dad2() == wp.getCode_dad2() || hashes.contains(photo.getPhoto_hash())
-                    || localIds.contains(photo.getId()) || serverIds.contains(photo.getPhotoServerId())) {
-                if (ReportPhotos.isReady(photo) || (photo.getCode_dad2() == wp.getCode_dad2()
-                        && VisitPhotoUploadPolicy.requiresWarehouseComment(photo)
-                        && VisitPhotoUploadPolicy.alreadyUploaded(photo))) result.add(INSTANCE.copyFromRealm(photo));
-                else if (batch != null) batch.discardUnavailablePhoto(photo.getId());
-            }
+        for (StackPhotoDB photo : query.findAll()) {
+            if (ReportPhotos.isReady(photo) || (photo.getCode_dad2() == wp.getCode_dad2()
+                    && VisitPhotoUploadPolicy.requiresWarehouseComment(photo)
+                    && VisitPhotoUploadPolicy.alreadyUploaded(photo))) result.add(INSTANCE.copyFromRealm(photo));
+            else batch.discardUnavailablePhoto(photo.getId());
         }
         return result;
     }
@@ -298,24 +316,34 @@ final class VisitUploadRows {
         return object(LogUploadToServ.forVisitSnapshot(r));
     }
 
-    static void resolvePhotoReferences(VisitUploadBatch batch) {
+    static void resolvePhotoReferences(VisitUploadBatch batch, List<StackPhotoDB> photos) {
         for (VisitUploadBatch.Row row : new ArrayList<>(batch.rows.values())) {
             if (row.kind != TAR_CREATE || row.acknowledgement == null) continue;
             String id = VisitUploadBatch.string(row.acknowledgement, "id");
-            TasksAndReclamationsSDB task = SQL_DB.tarDao().getById(Integer.parseInt(id));
-            Long dad2 = task == null ? null : task.codeDad2;
+            Long dad2;
             if (VisitUploadBatch.positiveId(row.acknowledgement.get("code_dad2"))) {
                 dad2 = row.acknowledgement.get("code_dad2").getAsLong();
+            } else {
+                TasksAndReclamationsSDB task = SQL_DB.tarDao().getById(Integer.parseInt(id));
+                dad2 = task == null ? null : task.codeDad2;
             }
             batch.reconcileCreatedTask(row.id, id, dad2);
         }
+        Map<Integer, String> photoIds = new HashMap<>();
+        for (StackPhotoDB photo : photos) photoIds.put(photo.getId(), photo.getPhotoServerId());
         for (VisitUploadBatch.Row row : new ArrayList<>(batch.rows.values())) {
             if (row.acknowledgement != null) continue;
             if (row.kind == PHOTO_COMMENT || row.kind == PHOTO_DVI || row.kind == PHOTO_SCORE) {
-                StackPhotoDB photo = INSTANCE.where(StackPhotoDB.class).equalTo("id", Integer.parseInt(row.id)).findFirst();
-                if (!VisitUploadBatch.positiveId(row.data.get("id")) && photo != null
-                        && VisitUploadBatch.positiveId(JSON.toJsonTree(photo.getPhotoServerId()))) {
-                    row.data.addProperty("id", photo.getPhotoServerId());
+                if (VisitUploadBatch.positiveId(row.data.get("id"))) continue;
+                int localId = Integer.parseInt(row.id);
+                // A persisted journal can also reference a photo outside the current visit selection.
+                if (!photoIds.containsKey(localId)) {
+                    StackPhotoDB photo = INSTANCE.where(StackPhotoDB.class).equalTo("id", localId).findFirst();
+                    photoIds.put(localId, photo == null ? null : photo.getPhotoServerId());
+                }
+                String serverId = photoIds.get(localId);
+                if (VisitUploadBatch.positiveId(JSON.toJsonTree(serverId))) {
+                    row.data.addProperty("id", serverId);
                 }
             } else if (row.kind == TAR_COMMENT && !row.data.has("comment_id")) {
                 TARCommentsDB match = null;
@@ -430,11 +458,10 @@ final class VisitUploadRows {
                         sent.data.get("code_dad2").getAsLong(), ack.get("id").getAsInt());
                 break;
             case VOTE:
-                for (VoteSDB row : SQL_DB.votesDao().getAllToUpload()) {
-                    if (String.valueOf(row.id).equals(sent.id) && vote(row).equals(sent.data)) {
-                        row.dtUpload = now;
-                        SQL_DB.votesDao().insertAll(Collections.singletonList(row));
-                    }
+                VoteSDB pendingVote = SQL_DB.votesDao().getPendingByLocalId(Integer.parseInt(sent.id));
+                if (pendingVote != null && vote(pendingVote).equals(sent.data)) {
+                    pendingVote.dtUpload = now;
+                    SQL_DB.votesDao().insertAll(Collections.singletonList(pendingVote));
                 }
                 break;
             case PAUSE:
@@ -452,12 +479,11 @@ final class VisitUploadRows {
                 }
                 break;
             case EKL:
-                for (EKL_SDB row : SQL_DB.eklDao().getAll()) {
-                    if (String.valueOf(row.id).equals(sent.id) && Objects.equals(row.code, VisitUploadBatch.string(sent.data, "code"))) {
-                        row.eklCode = row.eklHashCode;
-                        row.upload = true;
-                        SQL_DB.eklDao().insertAll(Collections.singletonList(row));
-                    }
+                EKL_SDB ekl = SQL_DB.eklDao().getByIdSync(Integer.parseInt(sent.id));
+                if (ekl != null && Objects.equals(ekl.code, VisitUploadBatch.string(sent.data, "code"))) {
+                    ekl.eklCode = ekl.eklHashCode;
+                    ekl.upload = true;
+                    SQL_DB.eklDao().insertAll(Collections.singletonList(ekl));
                 }
                 break;
             case TAR_CREATE:
@@ -476,7 +502,7 @@ final class VisitUploadRows {
                             existing.dt_start_fact = created.dt_start_fact;
                             existing.dt_end_fact = created.dt_end_fact;
                             existing.voteDtUpload = 0L;
-                            SQL_DB.tarDao().insertData(Collections.singletonList(existing)).blockingAwait();
+                            SQL_DB.tarDao().insertSync(Collections.singletonList(existing));
                         }
                         SQL_DB.tarDao().deleteByIdSync(created.id);
                     } else {
@@ -485,7 +511,7 @@ final class VisitUploadRows {
                         if (VisitUploadBatch.positiveId(ack.get("code_dad2"))) created.codeDad2 = ack.get("code_dad2").getAsLong();
                         created.uploadStatus = 0;
                         // Scores/opinions/work times are acknowledged separately by update_data.
-                        SQL_DB.tarDao().insertData(Collections.singletonList(created)).blockingAwait();
+                        SQL_DB.tarDao().insertSync(Collections.singletonList(created));
                         if (oldId != serverId) SQL_DB.tarDao().deleteByIdSync(oldId);
                     }
                 }
@@ -495,7 +521,7 @@ final class VisitUploadRows {
                 if (task != null && task(task, false).equals(sent.data)) {
                     task.uploadStatus = 0;
                     task.voteDtUpload = now;
-                    SQL_DB.tarDao().insertData(Collections.singletonList(task)).blockingAwait();
+                    SQL_DB.tarDao().insertSync(Collections.singletonList(task));
                 }
                 break;
             case PLAN_BUDGET:

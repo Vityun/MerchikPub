@@ -4,17 +4,22 @@ import ua.com.merchik.merchik.ServerExchange.ExchangeWork;
 
 import static ua.com.merchik.merchik.database.room.RoomManager.SQL_DB;
 
+import android.content.Context;
+import android.content.SharedPreferences;
 import android.util.Log;
 
 import com.google.gson.JsonObject;
 
 import java.util.List;
+import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.function.Predicate;
 
 import io.reactivex.rxjava3.core.Single;
 import io.reactivex.rxjava3.schedulers.Schedulers;
 import io.realm.Realm;
 import retrofit2.Response;
+import ua.com.merchik.merchik.Activities.MyApplication;
 import ua.com.merchik.merchik.Globals;
 import ua.com.merchik.merchik.Utils.TrustedTime;
 import ua.com.merchik.merchik.ServerExchange.SyncResponsePolicy;
@@ -32,6 +37,28 @@ public class LogExchange {
     private static final String TAG = "LogExchange";
     private static final long SYNC_PERIOD_SECONDS = 600L;
     private static final AtomicBoolean RUNNING = new AtomicBoolean(false);
+
+    private static SharedPreferences historyReceipts() {
+        return MyApplication.getAppContext().getSharedPreferences("log_list_confirmed", Context.MODE_PRIVATE);
+    }
+
+    public static boolean hasConfirmedHistory(int userId) {
+        return hasConfirmedHistory(userId, key -> historyReceipts().getBoolean(key, false));
+    }
+
+    static boolean hasConfirmedHistory(int userId, Predicate<String> hasReceipt) {
+        return userId > 0 && hasReceipt.test(String.valueOf(userId));
+    }
+
+    private void confirmHistory(int userId, String session) {
+        // An empty list confirms history for this account but must not advance the download watermark.
+        if (userId <= 0 || userId != Globals.getCurrentUserId()
+                || !Objects.equals(session, Globals.getCurrentSessionId())) return;
+        if (!hasConfirmedHistory(userId)
+                && !historyReceipts().edit().putBoolean(String.valueOf(userId), true).commit()) {
+            writeLog("ERROR", "could not persist log/list confirmation, userId=" + userId);
+        }
+    }
 
     public void syncInCron() {
         if (SQL_DB == null) {
@@ -64,8 +91,11 @@ public class LogExchange {
                     + TrustedTime.secondsUntilSync(previousVpi, SYNC_PERIOD_SECONDS) + " sec";
         }
 
+        int requestUserId = Globals.getCurrentUserId();
+        String requestSession = Globals.getCurrentSessionId();
         // Advance only after the response is saved, using the time before the request.
         long requestStartedSec = TrustedTime.nowServerSecOrLocalSec();
+        String summary;
         try {
             JsonObject request = new JsonObject();
             request.addProperty("mod", "log");
@@ -81,34 +111,30 @@ public class LogExchange {
                 throw new IllegalStateException("HTTP " + response.code() + " " + response.message());
             }
 
-            LogListResponse body = response.body();
-            if (body == null || !Boolean.TRUE.equals(body.state)) {
-                throw new IllegalStateException(body == null ? "empty response" : "state="
-                        + body.state + ", error=" + body.error);
-            }
-            if (body.error != null && !body.error.trim().isEmpty()) {
-                throw new IllegalStateException(body.error);
-            }
-            if (body.list == null) {
-                throw new IllegalStateException("response.list is missing");
-            }
-
-            if (body.list.isEmpty()) {
+            List<LogDB> rows = requireRows(response.body());
+            if (rows.isEmpty()) {
                 ExchangeRequestTiming.skipSave(response, "empty_log_list");
             } else {
-                ExchangeRequestTiming.save(response, "Realm_log", () -> saveRows(body.list));
+                ExchangeRequestTiming.save(response, "Realm_log", () -> saveRows(rows));
             }
-            int savedRows = body.list.size();
+            int savedRows = rows.size();
             writeLog("INFO", "response: state=true, savedRows=" + savedRows);
 
             long nextVpi = SyncResponsePolicy.downloadWatermark(previousVpi, requestStartedSec, savedRows);
             ExchangeRequestTiming.save(response, "Room_log_sync_info",
                     () -> saveSyncInfo(syncInfo, nextVpi, savedRows, DownloadStatus.SUCCESS));
-            return "saved=" + savedRows + ", VPI=" + previousVpi + " -> " + nextVpi;
+            summary = "saved=" + savedRows + ", VPI=" + previousVpi + " -> " + nextVpi;
         } catch (Exception e) {
             saveSyncInfo(syncInfo, previousVpi, syncInfo.getDownloadedItems(), DownloadStatus.ERROR);
             throw e;
         }
+        confirmHistory(requestUserId, requestSession);
+        return summary;
+    }
+
+    static List<LogDB> requireRows(LogListResponse body) {
+        if (body == null) throw new IllegalStateException("empty response");
+        return SyncResponsePolicy.requireList(body.state, body.error, body.list);
     }
 
     private void saveRows(List<LogDB> rows) {

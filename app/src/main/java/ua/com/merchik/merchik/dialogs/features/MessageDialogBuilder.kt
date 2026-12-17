@@ -13,7 +13,9 @@ import ua.com.merchik.merchik.Activities.Features.ui.theme.MerchikTheme
 import ua.com.merchik.merchik.ViewHolders.Clicks
 import ua.com.merchik.merchik.dialogs.features.dialogMessage.DialogStatus
 import ua.com.merchik.merchik.dialogs.features.dialogMessage.MessageDialog
+import ua.com.merchik.merchik.dialogs.features.dialogMessage.MessageDialogChoice
 import ua.com.merchik.merchik.dialogs.features.dialogMessage.MessageDialogNumberInput
+import ua.com.merchik.merchik.dialogs.features.dialogMessage.MessageDialogSingleChoice
 
 class MessageDialogBuilder(private val context: Activity) {
 
@@ -32,6 +34,8 @@ class MessageDialogBuilder(private val context: Activity) {
 
     private val isDialogVisible = mutableStateOf(false)
     private val numberInput = mutableStateOf<MessageDialogNumberInput?>(null)
+    private val singleChoice = mutableStateOf<MessageDialogSingleChoice?>(null)
+    private var singleChoiceHint: String? = null
 
     private var onDismissListener: (() -> Unit)? = null
     private var onShownListener: Runnable? = null
@@ -79,6 +83,19 @@ class MessageDialogBuilder(private val context: Activity) {
     }
 
     fun getNumberInputValue(): Long? = numberInput.value?.number
+
+    fun setSingleChoice(
+        options: List<MessageDialogChoice>,
+        selectedKey: String?,
+        selectionHint: String? = null,
+        onSelected: (String) -> Unit
+    ) = apply {
+        singleChoiceHint = selectionHint
+        singleChoice.value = MessageDialogSingleChoice(options, selectedKey) { key ->
+            singleChoice.value = singleChoice.value?.copy(selectedKey = key)
+            onSelected(key)
+        }
+    }
 
     fun setOnConfirmAction(actionConfirm: (() -> Unit)?) =
         apply { this.onConfirmAction = actionConfirm }
@@ -200,6 +217,8 @@ class MessageDialogBuilder(private val context: Activity) {
                             },
                             status = status,
                             numberInput = numberInput.value,
+                            singleChoice = singleChoice.value,
+                            singleChoiceHint = singleChoiceHint,
                             showCheckbox = showCheckbox,
                             onCheckboxChanged = { checked ->
                                 sharedPref.edit().putBoolean(checkboxPrefKey, checked).apply()

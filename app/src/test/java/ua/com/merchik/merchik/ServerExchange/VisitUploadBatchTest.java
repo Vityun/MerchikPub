@@ -6,6 +6,7 @@ import com.google.gson.JsonParser;
 import org.junit.Test;
 import java.util.Arrays;
 import java.util.Collections;
+import java.util.Set;
 import static org.junit.Assert.*;
 import static ua.com.merchik.merchik.ServerExchange.VisitUploadBatch.Kind.*;
 
@@ -100,6 +101,32 @@ public class VisitUploadBatchTest {
         assertTrue(loaded.next().isEmpty());
         assertTrue(loaded.retryAfterConductFailure(14214943));
         assertEquals(1, loaded.next().size());
+    }
+
+    @Test public void groupedRecoveryIsDurableAndOnlyNewIdsResetAcknowledgements() {
+        VisitUploadBatch batch = new VisitUploadBatch();
+        VisitUploadBatch.Row row = row(RP, "1");
+        batch.merge(Collections.singletonList(row));
+        assertTrue(batch.retryAfterConductFailures(Set.of(11, 12, 13)));
+        batch.acknowledge(row, json("{state:true}"));
+        row.applied = true;
+        batch.complete = true;
+        VisitUploadBatch loaded = new Gson().fromJson(new Gson().toJson(batch), VisitUploadBatch.class);
+        assertFalse(loaded.retryAfterConductFailures(Set.of(13, 11)));
+        assertTrue(loaded.complete);
+        assertTrue(loaded.allAcknowledged());
+        assertTrue(loaded.retryAfterConductFailures(Set.of(12, 14)));
+        assertEquals(Set.of(11, 12, 13, 14), loaded.recoveryMessages);
+        assertFalse(loaded.complete);
+        assertEquals(1, loaded.next().size());
+    }
+
+    @Test public void invalidRecoveryGroupCannotPartiallyRecordReceipts() {
+        VisitUploadBatch batch = new VisitUploadBatch();
+        batch.complete = true;
+        assertThrows(IllegalArgumentException.class, () -> batch.retryAfterConductFailures(Set.of(1, 0)));
+        assertTrue(batch.recoveryMessages.isEmpty());
+        assertTrue(batch.complete);
     }
 
     @Test public void crashBeforeLocalAcknowledgementDoesNotDiscardServerReceipt() {

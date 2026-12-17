@@ -1,5 +1,10 @@
 package ua.com.merchik.merchik.ServerExchange;
 
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -22,7 +27,31 @@ public final class ReportConductFailure {
     public String document;
     public long dad2;
 
-    public String key() { return userId + ":" + messageId; }
+    public String key() { return key(userId, messageId); }
+
+    static String key(int user, int messageId) { return user + ":" + messageId; }
+
+    static final class Group {
+        final Set<Integer> messageIds = new LinkedHashSet<>();
+        long latestTime;
+    }
+
+    static Map<Long, Group> group(List<ReportConductFailure> failures, Map<String, Set<Long>> visits) {
+        Map<Long, Group> groups = new LinkedHashMap<>();
+        for (ReportConductFailure failure : failures) {
+            Set<Long> matches = visits.get(failure.document);
+            if (matches == null || matches.isEmpty()) continue;
+            // A document without an explicit link is safe only when it identifies one visit.
+            if (failure.dad2 == 0 && matches.size() != 1) continue;
+            long dad2 = failure.dad2 == 0 ? matches.iterator().next() : failure.dad2;
+            if (dad2 <= 0 || !matches.contains(dad2)) continue;
+            Group group = groups.computeIfAbsent(dad2, ignored -> new Group());
+            group.messageIds.add(failure.messageId);
+            // rejectFromChat only compares the message time with the last approval.
+            group.latestTime = Math.max(group.latestTime, failure.messageTime);
+        }
+        return groups;
+    }
 
     public boolean matchesVisit(String documentNumber, long visitDad2) {
         return document != null && document.equals(documentNumber) && visitDad2 > 0

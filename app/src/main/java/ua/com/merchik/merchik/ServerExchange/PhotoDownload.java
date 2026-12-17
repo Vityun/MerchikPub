@@ -1,10 +1,7 @@
 package ua.com.merchik.merchik.ServerExchange;
 
 
-import static androidx.core.content.ContextCompat.startForegroundService;
-
 import android.content.Context;
-import android.content.Intent;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.util.Log;
@@ -13,7 +10,6 @@ import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 
 import java.io.InputStream;
-import java.io.File;
 import java.text.ParseException;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
@@ -27,6 +23,9 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicInteger;
 
+import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
+import io.reactivex.rxjava3.core.Single;
+import io.reactivex.rxjava3.schedulers.Schedulers;
 import io.realm.Realm;
 import okhttp3.ResponseBody;
 import retrofit2.Call;
@@ -36,6 +35,7 @@ import ua.com.merchik.merchik.Activities.CronchikViewModel;
 import ua.com.merchik.merchik.Clock;
 import ua.com.merchik.merchik.DownloadPictureService;
 import ua.com.merchik.merchik.Globals;
+import ua.com.merchik.merchik.Utils.FileUtils;
 import ua.com.merchik.merchik.Utils.TrustedTime;
 import ua.com.merchik.merchik.ViewHolders.Clicks;
 import ua.com.merchik.merchik.data.RealmModels.StackPhotoDB;
@@ -105,8 +105,20 @@ public class PhotoDownload {
             return;
         }
 
-        String idStringList = createPhotoIdList(dataIds);   // Формируем ID фотографий через Запятую
+        PhotoFileDownloads downloads = new PhotoFileDownloads();
+        List<Integer> ids = new ArrayList<>(dataIds);
+        Single.fromCallable(() -> createPhotoIdList(ids))
+                .subscribeOn(Schedulers.io())
+                .observeOn(AndroidSchedulers.mainThread())
+                .compose(ExchangeWork.track())
+                .subscribe(missing -> {
+                    if (downloads.current()) requestSamples(photoDir, photoTypeDir, missing, downloads, result);
+                    else result.onFailure("Photo account changed");
+                }, error -> result.onFailure(error.toString()));
+    }
 
+    private void requestSamples(String photoDir, String photoTypeDir, String idStringList,
+                                PhotoFileDownloads downloads, Clicks.clickStatusMsg result) {
         // Если список ID меня не устраивает
         if (idStringList == null || idStringList.length() == 0) {
             result.onFailure("По какой-то причине не смогли сформировать список ID-шников");
@@ -154,19 +166,16 @@ public class PhotoDownload {
             @Override
             public void onResponse(Call<TovarImgResponse> call, Response<TovarImgResponse> response) {
 //                Globals.writeToMLOG("INFO", "downloadPhotoByIds", "response: " + new Gson().toJson(response.body()));
+                if (!downloads.current()) {
+                    result.onFailure("Photo account changed");
+                    return;
+                }
                 if (response.isSuccessful()) {
-                    if (response.body() != null) {
+                    if (response.body() != null && response.body().getList() != null) {
                         if (response.body().getState()) {
-                            int photoListUrlSize;
-                            try {
-                                photoListUrlSize = response.body().getList().size();
-                            } catch (Exception e) {
-                                photoListUrlSize = -1;
-                            }
-
-                            result.onSuccess("Данные о фото (" + photoListUrlSize + "шт) успешно получены. \nНачинаю загрузку фотографий.. \n\nЭТО МОЖЕТ ЗАНЯТЬ МНОГО ВРЕМЕНИ И ТРАФИКА!");
-
-                            downloadPhoto(photoDir, photoTypeDir, response.body().getList(), result);
+                            List<TovarImgList> photos = response.body().getList();
+                            result.onSuccess("Данные о фото (" + photos.size() + "шт) успешно получены. \nНачинаю загрузку фотографий.. \n\nЭТО МОЖЕТ ЗАНЯТЬ МНОГО ВРЕМЕНИ И ТРАФИКА!");
+                            downloads.samples(photoDir, photoTypeDir, photos, result);
                         } else {
                             result.onFailure("Не получилось загрузить фото. Обратитесь к руководителю. Ошибка:\n\n(URL)state = false");
                         }
@@ -186,276 +195,77 @@ public class PhotoDownload {
         });
     }
 
-    /**
-     * 09.09.2022
-     * Загрузка фотографий по ссылкам
-     *
-     * @param list
-     * @param result
-     */
-    public void downloadPhoto(String photoDir, String photoTypeDir, List<TovarImgList> list, Clicks.clickStatusMsg result) {
-        for (TovarImgList item : list) {
-            executorService.submit(() -> {
-                try {
-
-                    String url = PhotoUrlUtils.prepareDownloadUrl(
-                            item.getPhotoUrl(),
-                            true,
-                            "PhotoDownload/downloadPhoto/list",
-                            item.getID()
-                    );
-                    if (url == null) {
-                        result.onFailure("downloadPhotoTest/invalidPhotoUrl: " + item.getID());
-                        return;
-                    }
-                    retrofit2.Call<ResponseBody> call = RetrofitBuilder.getRetrofitInterfaceForImage().DOWNLOAD_PHOTO_BY_URL(url);
-                    call.enqueue(new Callback<ResponseBody>() {
-                        @Override
-                        public void onResponse(Call<ResponseBody> call, Response<ResponseBody> response) {
-                            if (response.isSuccessful()) {
-                                if (response.body() != null) {
-                                    try {
-                                        Bitmap bmp = BitmapFactory.decodeStream(response.body().byteStream());
-                                        String path = Globals.saveImageHD(bmp, photoDir, photoTypeDir + item.getID());
-
-                                        if (StackPhotoRealm.stackPhotoDBGetPhotoBySiteId(item.getID()) == null) {
-                                            int id = RealmManager.stackPhotoGetLastId();
-                                            id++;
-
-                                            StackPhotoDB stackPhotoDB = new StackPhotoDB();
-                                            stackPhotoDB.setId(id);
-                                            stackPhotoDB.setPhotoServerId(item.getID());
-                                            stackPhotoDB.setVpi(System.currentTimeMillis() / 1000);
-                                            stackPhotoDB.setCreate_time(Long.parseLong(item.getDt()) * 1000);
-                                            stackPhotoDB.setUpload_to_server(System.currentTimeMillis());
-                                            stackPhotoDB.setGet_on_server(System.currentTimeMillis());
-                                            stackPhotoDB.setPhoto_num(path);
-                                            stackPhotoDB.setPhoto_type(Integer.valueOf(item.getPhotoTp()));
-                                            stackPhotoDB.setUpload_time(0);
-                                            stackPhotoDB.setUpload_status(0);
-                                            stackPhotoDB.setStatus(false);
-                                            stackPhotoDB.setCode_iza(item.codeIZA);
-
-
-                                            ExchangeRequestTiming.save(response, "Realm_downloaded_photo",
-                                                    () -> RealmManager.stackPhotoSavePhoto(stackPhotoDB));
-                                            result.onSuccess("photo id = " + id +
-                                                    ", PhotoServerId: " + item.getID() +
-                                                    ", hash: " + item.getHash());
-                                        }
-                                    } catch (Exception e) {
-                                        result.onFailure("downloadPhotoTest/onResponse/Exception e: " + e);
-                                    }
-                                } else {
-                                    result.onFailure("downloadPhotoTest/onResponse/response.body() - тело пустое.");
-                                }
-                            } else {
-                                result.onFailure("downloadPhotoTest/onResponse/response.isSuccessful(): " + response.code());
-                            }
-                        }
-
-                        @Override
-                        public void onFailure(Call<ResponseBody> call, Throwable t) {
-                            result.onFailure("downloadPhotoTest/onFailure/Throwable t: " + t);
-                        }
-                    });
-                } catch (Exception e) {
-                    result.onFailure("downloadPhotoTest/onFailure/Exception: " + e.getMessage());
-                }
-            });
-        }
-
-    }
-
-    /**
-     * 09.09.2022
-     * Записываю ID фотографий через запятую в строку.
-     * Это нужно для того что б сраобтал запрос на получение фоток.
-     */
-    public String createPhotoIdList(List<Integer> dataIds) {
-        StringBuilder res = new StringBuilder();
-        try {
-            if (dataIds != null && dataIds.size() > 0) {
-                Set<Integer> uniqueIds = new LinkedHashSet<>(dataIds);
-
-                for (Integer item : uniqueIds) {
-                    StackPhotoDB stack = StackPhotoRealm.stackPhotoDBGetPhotoBySiteId(item.toString());
-                    if (stack == null || stack.getPhoto_num() == null)
-                        res.append(item).append(", ");
-                }
-
-                if (res.length() > 2) {
-                    res.setLength(res.length() - 2); // Убираем последний ", "
-                }
-
-//                res = new StringBuilder(res.substring(0, res.length() - 2));   // Убираю последний ", " - для того что б на сервере не произошло каких-то приколов.
+    private String createPhotoIdList(List<Integer> dataIds) {
+        Set<String> missing = new LinkedHashSet<>();
+        for (Integer id : dataIds) if (id != null && id > 0) missing.add(id.toString());
+        if (missing.isEmpty()) return "";
+        try (Realm realm = Realm.getDefaultInstance()) {
+            for (StackPhotoDB row : realm.where(StackPhotoDB.class)
+                    .in("photoServerId", missing.toArray(new String[0])).findAll()) {
+                if (FileUtils.fileExistsAndNotEmpty(row.getPhoto_num())) missing.remove(row.getPhotoServerId());
             }
-        } catch (Exception e) {
-            Globals.writeToMLOG("ERROR", "PhotoDownload/createPhotoIdList", "Exception e: " + e);
         }
-
-        return res.toString();
+        return String.join(", ", missing);
     }
 
+    public static void getPhotoURLFromServer(List<TovarDB> tovars, Clicks.clickStatusMsg result,
+                                             Clicks.clickStatusMsgMode result2, Context context) {
+        PhotoFileDownloads downloads = new PhotoFileDownloads();
+        List<Integer> missing = StackPhotoRealm.findTovarIds(getTovarIds(tovars));
+        Globals.writeToMLOG("INFO", "getPhotoURLFromServer", "products=" + tovars.size() + ", missing=" + missing.size());
+        if (missing.isEmpty()) {
+            result.onSuccess("Все фото товаров уже загружены.");
+            return;
+        }
 
-    // -------------------  Я СЧИТАЮ ЧТО НИЖЕ - МУСОР ----------------------------------------------
-
-    /**
-     * 12.02.2022
-     * Формирование запроса на получение ссылок для скачивания фотографий.
-     */
-    public static void getPhotoURLFromServer(List<TovarDB> tovars, Clicks.clickStatusMsg result, Clicks.clickStatusMsgMode result2, Context context) {
-
-        List<Integer> tovarIdsList = getTovarIds(tovars);
-
-        Globals.writeToMLOG("INFO", "getPhotoURLFromServer", "ЗАГРУЗКА ФОТО. ПОЛУЧЕНО ФОТО: " + tovars.size());
-
-        List<Integer> tovarsPhotoToDownload = StackPhotoRealm.findTovarIds(tovarIdsList); // Записываю сюда список ID-шников которых ещё нет на моей сторне
-
-        Globals.writeToMLOG("INFO", "getPhotoURLFromServer", "ЗАГРУЗКА ФОТО. НУЖНО СКАЧАТЬ СТОЛЬКО ФОТО: " + tovarsPhotoToDownload.size());
-
-//        result.onSuccess("Треба Дозавантажити " + tovarsPhotoToDownload.size() + " фото Товарів");
-
-
-        // Разбивка на группі
-        // Нужно для того что б не сразу все 8000 фоток загружалось на сторону приложения
-//        int batchSize = 50; // Размер каждой группы
-//        List<List<Integer>> batches = new ArrayList<>(); // Список, который будет содержать группы
-//
-//        for (int i = 0; i < tovarsPhotoToDownload.size(); i += batchSize) {
-//            int end = Math.min(tovarsPhotoToDownload.size(), i + batchSize);
-//            List<Integer> batch = tovarsPhotoToDownload.subList(i, end);
-//            batches.add(batch);
-//        }
-
-        StandartData data = new StandartData();
+        StandartData<Integer> data = new StandartData<>();
         data.mod = "images_view";
         data.act = "list_image";
         data.nolimit = "1";
         data.image_type = "small";
-//        data.photo_tovar_id = new ArrayList<>(List.of(141116));    // Должен сюда записать список ID-шников Товаров которые я хочу загрузить на свою сторону.
-//        data.photo_tovar_id = batches.get(0);    // Должен сюда записать список ID-шников Товаров которые я хочу загрузить на свою сторону.
-        data.photo_tovar_id = tovarsPhotoToDownload;    // Должен сюда записать список ID-шников Товаров которые я хочу загрузить на свою сторону.
-
-        // Формирование тела запроса
-        Gson gson = new Gson();
-        String json = gson.toJson(data);
-        JsonObject convertedObject = new Gson().fromJson(json, JsonObject.class);
-
-//        Globals.writeToMLOG("INFO", "PetrovExchangeTest/startExchange/getPhotoURLFromServer/onSuccess", "convertedObject: " + convertedObject);
-
-
-        // Отладочная инфа
+        data.photo_tovar_id = missing;
+        JsonObject request = new Gson().toJsonTree(data).getAsJsonObject();
         long start = System.currentTimeMillis() / 1000;
-
-        retrofit2.Call<TovarImgResponse> call = RetrofitBuilder.getRetrofitInterface().GET_TOVAR_PHOTO_INFO_JSON(RetrofitBuilder.contentType, convertedObject);
-        call.enqueue(new Callback<TovarImgResponse>() {
-            @Override
-            public void onResponse(Call<TovarImgResponse> call, Response<TovarImgResponse> response) {
-                int photoListUrlSize;
-
-                if (response.isSuccessful()) {
-                    if (response.body() != null) {
-                        if (response.body().getState()) {
-                            try {
-                                photoListUrlSize = response.body().getList().size();
-                            } catch (Exception e) {
-                                photoListUrlSize = -1;
-                            }
-
-//                            Globals.writeToMLOG("INFO", "PetrovExchangeTest/startExchange/getPhotoURLFromServer/onSuccess/photoListUrlSize", "photoListUrlSize: " + photoListUrlSize);
-
-                            long end = System.currentTimeMillis() / 1000 - start;
-                            result.onSuccess("Данные о фото товаров(" + photoListUrlSize + "шт) успешно получены. Это заняло " + end + " секунд! \nНачинаю загрузку фотографий.. \nЭТО МОЖЕТ ЗАНЯТЬ МНОГО ВРЕМЕНИ И ТРАФИКА!");
-                            // TODO Начинаем загрузку + сохранение на телефон фоток Товаров.
-//                            downloadPhoto(response.body().getList(), result, result2);
-
-                            try {
-                                Intent serviceIntent = new Intent(context, DownloadPictureService.class);
-                                DownloadPictureService.picList = response.body().getList();
-                                startForegroundService(context, serviceIntent);
-                            } catch (Exception e) {
-                                Globals.writeToMLOG("ERROR", "DownloadPictureService", "Exception e: " + e);
-                                downloadPhoto(response.body().getList(), result, result2);
-                            }
-                        } else {
-                            result.onFailure("Не получилось загрузить фото Товаров. Обратитесь к руководителю. Ошибка:\n\n(URL)state = false");
+        RetrofitBuilder.getRetrofitInterface().GET_TOVAR_PHOTO_INFO_JSON(RetrofitBuilder.contentType, request)
+                .enqueue(new Callback<TovarImgResponse>() {
+                    @Override
+                    public void onResponse(Call<TovarImgResponse> call, Response<TovarImgResponse> response) {
+                        if (!downloads.current()) return;
+                        TovarImgResponse body = response.body();
+                        if (!response.isSuccessful() || body == null) {
+                            result.onFailure("Не получилось загрузить фото Товаров. Ошибка: " + response.code());
+                            return;
                         }
-                    } else {
-                        result.onFailure("Не получилось загрузить фото Товаров. Обратитесь к руководителю. Ошибка:\n\n(URL)Тело запроса вернулось пустым.");
-                    }
-                } else {
-                    result.onFailure("Не получилось загрузить фото Товаров. Обратитесь к руководителю. Ошибка:\n\n(URL)Ошибка запроса: " + response.code());
-                }
-
-                Log.d("test", "test" + convertedObject);
-            }
-
-            @Override
-            public void onFailure(Call<TovarImgResponse> call, Throwable t) {
-                result.onFailure("Возникли проблемы с сетью. Проверьте интернет соединение, повторите попытку позже. Если проблема повторяется - обратитесь к Руководителю.\n\n(URL)Ошибка: " + t);
-
-                Log.d("test", "test");
-            }
-        });
-
-
-/*        // test новых приколов с товарами
-        StandartData data1 = new StandartData();
-        data1.mod = "images_view";
-        data1.act = "list_image";
-        data1.nolimit = "1";
-        data1.image_type = "small";
-//        data1.photo_tovar_id = tovarsPhotoToDownload;    // Должен сюда записать список ID-шников Товаров которые я хочу загрузить на свою сторону.
-        data1.photo_tovar_id = batches.get(0);    // Должен сюда записать список ID-шников Товаров которые я хочу загрузить на свою сторону.
-
-        // Формирование тела запроса
-        Gson gson1 = new Gson();
-        String json1 = gson1.toJson(data1);
-        JsonObject convertedObject1 = new Gson().fromJson(json1, JsonObject.class);
-
-        // Отладочная инфа
-        long start1 = System.currentTimeMillis() / 1000;
-
-        retrofit2.Call<TovarImgResponse> call1 = RetrofitBuilder.getRetrofitInterface().GET_TOVAR_PHOTO_INFO_JSON(RetrofitBuilder.contentType, convertedObject1);
-        call1.enqueue(new Callback<TovarImgResponse>() {
-            @Override
-            public void onResponse(Call<TovarImgResponse> call, Response<TovarImgResponse> response) {
-                int photoListUrlSize;
-
-                if (response.isSuccessful()) {
-                    if (response.body() != null) {
-                        if (response.body().getState()) {
-                            try {
-                                photoListUrlSize = response.body().getList().size();
-                            } catch (Exception e) {
-                                photoListUrlSize = -1;
-                            }
-
-                            long end = System.currentTimeMillis() / 1000 - start1;
-                            result.onSuccess("Данные о фото товаров(" + photoListUrlSize + "шт) успешно получены. Это заняло " + end + " секунд! \nНачинаю загрузку фотографий.. \n\nЭТО МОЖЕТ ЗАНЯТЬ МНОГО ВРЕМЕНИ И ТРАФИКА!");
-                            // TODO Начинаем загрузку + сохранение на телефон фоток Товаров.
-//                            downloadPhoto(response.body().getList(), result, result2);
-                        } else {
+                        if (!Boolean.TRUE.equals(body.getState())) {
                             result.onFailure("Не получилось загрузить фото Товаров. Обратитесь к руководителю. Ошибка:\n\n(URL)state = false");
+                            return;
                         }
-                    } else {
-                        result.onFailure("Не получилось загрузить фото Товаров. Обратитесь к руководителю. Ошибка:\n\n(URL)Тело запроса вернулось пустым.");
+                        List<TovarImgList> rows = body.getList();
+                        if (rows == null || rows.isEmpty()) {
+                            result.onSuccess("Нет доступных фото товаров.");
+                            return;
+                        }
+                        long elapsed = System.currentTimeMillis() / 1000 - start;
+                        result.onSuccess("Данные о фото товаров(" + rows.size() + "шт) успешно получены. Это заняло "
+                                + elapsed + " секунд! \\nНачинаю загрузку фотографий.. \\nЭТО МОЖЕТ ЗАНЯТЬ МНОГО ВРЕМЕНИ И ТРАФИКА!");
+                        try {
+                            DownloadPictureService.start(context, downloads, rows);
+                        } catch (RuntimeException e) {
+                            Globals.writeToMLOG("ERROR", "DownloadPictureService", "Exception e: " + e);
+                            downloads.downloadProducts(rows, false, (saved, failed) -> {
+                                if (result2 != null) {
+                                    result2.onSuccess("Закінчив завантаження, завантажено: " + saved
+                                            + " фото. Помилок: " + failed, Clicks.MassageMode.CLOSE);
+                                }
+                            }, result2);
+                        }
                     }
-                } else {
-                    result.onFailure("Не получилось загрузить фото Товаров. Обратитесь к руководителю. Ошибка:\n\n(URL)Ошибка запроса: " + response.code());
-                }
 
-                Log.d("test", "test" + convertedObject);
-            }
-
-            @Override
-            public void onFailure(Call<TovarImgResponse> call, Throwable t) {
-                result.onFailure("Возникли проблемы с сетью. Проверьте интернет соединение, повторите попытку позже. Если проблема повторяется - обратитесь к Руководителю.\n\n(URL)Ошибка: " + t);
-
-                Log.d("test", "test");
-            }
-        });*/
+                    @Override
+                    public void onFailure(Call<TovarImgResponse> call, Throwable t) {
+                        result.onFailure("Возникли проблемы с сетью. Проверьте интернет соединение, повторите попытку позже. Если проблема повторяется - обратитесь к Руководителю.\\n\\n(URL)Ошибка: " + t);
+                    }
+                });
     }
 
     private static List<Integer> getTovarIds(List<TovarDB> tovars) {
@@ -464,140 +274,6 @@ public class PhotoDownload {
             result.add(Integer.valueOf(tovar.getiD()));
         }
         return result;
-    }
-
-    /**
-     * 12.02.2022
-     * Загрузка фоток Товаров.
-     */
-    static int notSuccessfulResponse;
-    static int bodyIsNull;
-    static int saveNewTovarPhoto;
-    static int errorSaveTovarPhoto;
-    static int internetError;
-
-    public static void downloadPhoto(List<TovarImgList> data, Clicks.clickStatusMsg result, Clicks.clickStatusMsgMode result2) {
-        long start = System.currentTimeMillis() / 1000;
-        final int[] cnt = {0};
-        int count = 0;
-        notSuccessfulResponse = 0;
-        bodyIsNull = 0;
-        saveNewTovarPhoto = 0;
-        errorSaveTovarPhoto = 0;
-        internetError = 0;
-        long countTP = 0;
-//        notSuccessfulResponse + "(1)/" + bodyIsNull + "(2)/" + saveNewTovarPhoto + "(3)/" + errorSaveTovarPhoto + "(4)/" + internetError + "(5)/"
-
-        int desiredPhotoTP = 18; // Значение, которое вы хотите проверить
-        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.N) {
-            countTP = data.stream()
-                    .filter(item -> {
-                        try {
-                            int photoTP = Integer.parseInt(item.getPhotoTp());
-                            return photoTP == desiredPhotoTP;
-                        } catch (NumberFormatException e) {
-                            return false; // В случае ошибки парсинга числа
-                        }
-                    })
-                    .count();
-        }
-
-
-        for (TovarImgList item : data) {
-            int photoTP = Integer.parseInt(item.getPhotoTp());
-
-            if (photoTP == 18) {
-                count++;
-//                Globals.writeToMLOG("INFO", "getPhotoURLFromServer.onResponse.downloadPhoto", "convertedObject: " + new Gson().toJson(item));
-                String url = PhotoUrlUtils.prepareDownloadUrl(
-                        item.getPhotoUrl(),
-                        false,
-                        "PhotoDownload/downloadPhoto/type18",
-                        item.getID()
-                );
-                if (url == null) {
-                    continue;
-                }
-                retrofit2.Call<ResponseBody> call = RetrofitBuilder.getRetrofitInterface().DOWNLOAD_PHOTO_BY_URL(url);
-                int finalCount = count;
-                long finalCountTP = countTP;
-                call.enqueue(new Callback<ResponseBody>() {
-                    @Override
-                    public void onResponse(Call<ResponseBody> call, Response<ResponseBody> response) {
-                        if (response.isSuccessful()) {
-                            if (response.body() != null) {
-                                try {
-                                    Bitmap bmp = BitmapFactory.decodeStream(response.body().byteStream());
-                                    String path = Globals.saveImage1(bmp, "TOVAR_" + item.getTovarId() + "_SID" + item.getID());
-
-                                    int id = RealmManager.stackPhotoGetLastId();
-                                    id++;
-
-                                    StackPhotoDB stackPhotoDB = new StackPhotoDB();
-                                    stackPhotoDB.setId(id);
-                                    stackPhotoDB.setPhotoServerId(item.getID());
-                                    stackPhotoDB.setObject_id(Integer.valueOf(item.getTovarId()));
-
-                                    stackPhotoDB.addr_id = Integer.valueOf(item.getAddrId());
-                                    stackPhotoDB.approve = Integer.valueOf(item.getApprove());
-                                    // посавил
-                                    stackPhotoDB.dvi = Integer.valueOf(Objects.requireNonNullElse(item.getDvi(), "0"));
-
-                                    stackPhotoDB.setVpi(0);
-                                    stackPhotoDB.setCreate_time(Long.parseLong(item.getDt()) * 1000);
-                                    stackPhotoDB.setUpload_to_server(0);
-                                    stackPhotoDB.setGet_on_server(0);
-                                    stackPhotoDB.setPhoto_num(path);
-                                    stackPhotoDB.setPhoto_hash(item.getHash());
-                                    stackPhotoDB.setPhoto_type(Integer.valueOf(item.getPhotoTp()));
-                                    stackPhotoDB.setComment("small");
-                                    stackPhotoDB.setUpload_time(0);
-                                    stackPhotoDB.setUpload_status(0);
-                                    stackPhotoDB.setStatus(false);
-
-                                    // 30.01
-                                    RealmManager.stackPhotoSavePhoto(stackPhotoDB);
-                                    saveNewTovarPhoto++;
-
-                                } catch (Exception e) {
-                                    errorSaveTovarPhoto++;
-                                }
-                            } else {
-                                bodyIsNull++;
-                            }
-                        } else {
-                            notSuccessfulResponse++;
-                        }
-
-                        if (cnt[0] < finalCount) {
-                            cnt[0]++;
-                            result2.onSuccess("Завантажено " + cnt[0] + " фото з " + finalCountTP, Clicks.MassageMode.SHOW);
-                        } else if (cnt[0] == finalCount) {
-//                            result.onSuccess("S/Закончил работу, обработал(всего/с типом 18/загружено): " + data.size() + "/" + finalCount + "/" + cnt[0] + "\n\n(Код не 200(1)/Тело пустое(2)/Сохранило новую фотку товара(3)/Ошибка при сохранении фото(4)/Ошибка интернета(5))\n\n" + notSuccessfulResponse + "(1)/" + bodyIsNull + "(2)/" + saveNewTovarPhoto + "(3)/" + errorSaveTovarPhoto + "(4)/" + internetError + "(5)/");
-//                            result.onSuccess("Завантажено " + cnt[0] + " фото з " + data.size());
-                            result2.onSuccess("Закінчив завантаження, завантажено: " + cnt[0] + " фото.", Clicks.MassageMode.CLOSE);
-                        }
-                    }
-
-                    @Override
-                    public void onFailure(Call<ResponseBody> call, Throwable t) {
-                        internetError++;
-                        if (cnt[0] < finalCount) {
-                            cnt[0]++;
-                            result2.onSuccess("Завантажено " + cnt[0] + " фото з " + finalCountTP + "\nПомилка: " + t, Clicks.MassageMode.SHOW);
-                        } else if (cnt[0] == finalCount) {
-//                            result.onSuccess("F/Закончил работу, обработал(всего/с типом 18/загружено): " + data.size() + "/" + finalCount + "/" + cnt[0]);
-//                            result.onSuccess("Завантажено " + cnt[0] + " фото з " + data.size());
-                            result2.onSuccess("Закінчив завантаження, завантажено: " + cnt[0] + " фото." + "\nПомилка: " + t, Clicks.MassageMode.CLOSE);
-                        }
-                    }
-                });
-            }
-        }
-
-//        Globals.writeToMLOG("INFO", "PetrovExchangeTest/startExchange/getPhotoURLFromServer/downloadPhoto", "Фоток с типом 18: " + count);
-
-        result.onSuccess("Фоток с типом 18: " + count);
     }
 
     /**
@@ -806,76 +482,8 @@ public class PhotoDownload {
         void onFailure(String s);
     }
 
-    public void downloadPhoto(boolean size, StackPhotoDB data, downloadPhotoInterface
-            downloadPhotoInterface) {
-
-        Log.e("FULL_PHOTO", "size: " + size);
-
-        String photoSize;   // Думаю это стоит на енумчик зменить
-
-        Log.e("FULL_PHOTO", "url: " + data.getPhotoServerURL());
-
-
-        if (size) {
-            photoSize = "Full";
-        } else {
-            photoSize = "Small";
-        }
-
-        String url = PhotoUrlUtils.prepareDownloadUrl(
-                data.getPhotoServerURL(),
-                size,
-                "PhotoDownload/downloadPhoto/stackPhoto",
-                data.getPhotoServerId()
-        );
-        if (url == null) {
-            downloadPhotoInterface.onFailure("Некорректная ссылка на фото: " + data.getPhotoServerId());
-            return;
-        }
-
-        Log.e("FULL_PHOTO", "url2: " + url);
-
-        retrofit2.Call<ResponseBody> call = RetrofitBuilder.getRetrofitInterface().DOWNLOAD_PHOTO_BY_URL(url);
-        String finalUrl = url;
-        call.enqueue(new retrofit2.Callback<ResponseBody>() {
-            @Override
-            public void onResponse(Call<ResponseBody> call, Response<ResponseBody> response) {
-                Log.e("FULL_PHOTO", "onResponse");
-                if (response.isSuccessful() && response.body() != null) {
-                    Bitmap bmp = BitmapFactory.decodeStream(response.body().byteStream());
-                    String path = Globals.savePhotoToPhoneMemory("", "UserPhoto" + photoSize + "-" + data.getPhotoServerId(), bmp);
-
-                    Log.e("TESTING", "3_SAVE PHOTO");
-                    Log.e("TESTING", "3_SAVE PHOTO/path: " + path);
-
-                    RealmManager.INSTANCE.executeTransaction((realm -> {
-                        data.setPhoto_num(path);
-                        data.setPhoto_size(photoSize);
-                    }));
-                    RealmManager.stackPhotoSavePhoto(data);
-
-                    downloadPhotoInterface.onSuccess(data);
-                } else {
-                    downloadPhotoInterface.onFailure("Запрос не совсем удачный. Требуется проверить ЛОГ. Отпишите своему руководителю.");
-
-                    String msg = "Пришла пустота. Запрос: " + finalUrl;
-
-                    if (response.body() != null) {
-                        msg += "response.isSuccessful(): " + response.isSuccessful() + "\n\t\t\t" +
-                                "response.body(): " + response.body() + "\n\t\t\t" +
-                                "response.body().byteStream()LENGTH: " + response.body().byteStream().toString().length();
-                    }
-
-                    Globals.writeToMLOG("INFO", "PhotoDownload.downloadPhoto.onResponse", msg);
-                }
-            }
-
-            @Override
-            public void onFailure(Call<ResponseBody> call, Throwable t) {
-                Log.e("FULL_PHOTO", "onFailure");
-                downloadPhotoInterface.onFailure(t.toString());
-            }
-        });
+    public void downloadPhoto(boolean size, StackPhotoDB data, downloadPhotoInterface callback) {
+        new PhotoFileDownloads().download(size, data, null, callback);
     }
 
     // TODO )
@@ -942,99 +550,9 @@ public class PhotoDownload {
      * @param folderName             - Папка в которую будем осуществлять загрузку фотки. (/FolderName).
      * @param downloadPhotoInterface - Обработка успешной/провальной загрузки фотографии.
      */
-    public void downloadPhoto(boolean photoSize, StackPhotoDB dbRow, String
-            folderName, downloadPhotoInterface downloadPhotoInterface) {
-        downloadPhoto(photoSize, dbRow, folderName, Runnable::run, downloadPhotoInterface);
-    }
-
     public void downloadPhoto(boolean photoSize, StackPhotoDB dbRow, String folderName,
-                              java.util.concurrent.Executor fileExecutor, downloadPhotoInterface downloadPhotoInterface) {
-        final String serverId = dbRow.getPhotoServerId();
-        final int user = Globals.getCurrentUserId();
-        String size;   // Думаю это стоит на енумчик зменить
-
-        if (photoSize) {
-            size = "Full";
-        } else {
-            size = "Small";
-        }
-
-        String url = PhotoUrlUtils.prepareDownloadUrl(
-                dbRow.getPhotoServerURL(),
-                photoSize,
-                "PhotoDownload/downloadPhoto/folder",
-                dbRow.getPhotoServerId()
-        );
-        if (url == null) {
-            downloadPhotoInterface.onFailure("Некорректная ссылка на фото: " + dbRow.getPhotoServerId());
-            return;
-        }
-
-        retrofit2.Call<ResponseBody> call = RetrofitBuilder.getRetrofitInterface().DOWNLOAD_PHOTO_BY_URL(url);
-        call.enqueue(new retrofit2.Callback<ResponseBody>() {
-            @Override
-            public void onResponse(Call<ResponseBody> call, Response<ResponseBody> response) {
-                if (!response.isSuccessful() || response.body() == null) {
-                    if (response.errorBody() != null) response.errorBody().close();
-                    if (response.body() != null) response.body().close();
-                    downloadPhotoInterface.onFailure("Photo HTTP " + response.code() + ": empty or unsuccessful response");
-                    return;
-                }
-                fileExecutor.execute(() -> {
-                    final String path;
-                    try (ResponseBody body = response.body()) {
-                        Bitmap bmp = BitmapFactory.decodeStream(body.byteStream());
-                        if (bmp == null) throw new IllegalStateException("Response is not an image");
-                        try {
-                            path = Globals.savePhotoToPhoneMemory(folderName, serverId + "_" + size, bmp);
-                        } finally {
-                            if (!bmp.isRecycled()) bmp.recycle();
-                        }
-                        if (path == null || !new File(path).isFile() || new File(path).length() == 0) {
-                            throw new IllegalStateException("Cannot save downloaded photo");
-                        }
-                    } catch (Exception | OutOfMemoryError error) {
-                        onPhotoMain(() -> downloadPhotoInterface.onFailure(error.toString()));
-                        return;
-                    }
-                    onPhotoMain(() -> finish(path));
-                });
-            }
-
-            private void finish(String path) {
-                StackPhotoDB loaded;
-                try {
-                    if (user != Globals.getCurrentUserId()) throw new IllegalStateException("Photo account changed");
-                    RealmManager.INSTANCE.executeTransaction(realm -> {
-                        StackPhotoDB current = realm.where(StackPhotoDB.class).equalTo("id", dbRow.getId()).findFirst();
-                        if (!StackPhotoSyncPolicy.samePhoto(current, dbRow)) {
-                            throw new IllegalStateException("Photo changed during download");
-                        }
-                        // A late thumbnail must not replace an original or overwrite local edits.
-                        if (!photoSize && "Full".equals(current.getPhoto_size()) && current.getPhoto_num() != null
-                                && new File(current.getPhoto_num()).isFile()) return;
-                        current.setPhoto_num(path);
-                        current.setPhoto_size(size);
-                    });
-                    loaded = StackPhotoRealm.getById(dbRow.getId());
-                    if (loaded == null) throw new IllegalStateException("Photo is no longer available");
-                } catch (Exception | OutOfMemoryError error) {
-                    downloadPhotoInterface.onFailure(error.toString());
-                    return;
-                }
-                downloadPhotoInterface.onSuccess(loaded);
-            }
-
-            @Override
-            public void onFailure(Call<ResponseBody> call, Throwable t) {
-                downloadPhotoInterface.onFailure(t.toString());
-            }
-        });
-    }
-
-    private static void onPhotoMain(Runnable action) {
-        if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) action.run();
-        else new android.os.Handler(android.os.Looper.getMainLooper()).post(action);
+                              downloadPhotoInterface downloadPhotoInterface) {
+        new PhotoFileDownloads().download(photoSize, dbRow, folderName, downloadPhotoInterface);
     }
 
     /**
@@ -1107,88 +625,6 @@ public class PhotoDownload {
 
     public void savePhotoToDB2(List<ImagesViewListImageList> data) {
         // Metadata is already committed by PhotoMetadataExchange, independently of file download.
-        for (ImagesViewListImageList item : data) {
-            StackPhotoDB photo = StackPhotoRealm.stackPhotoDBGetPhotoBySiteId(String.valueOf(item.id));
-            if (photo == null || (photo.getPhoto_num() != null && !photo.getPhoto_num().isEmpty())) continue;
-            downloadPhoto(item.photoUrl, new ExchangeInterface.ExchangePhoto() {
-                @Override public void onSuccess(Bitmap bitmap) {
-                    try {
-                        String path = Globals.savePhotoToPhoneMemory("/Planogram", String.valueOf(item.id), bitmap);
-                        if (path == null) return;
-                        ExchangeRequestTiming.saveCurrent("Realm_planogram_file", () -> RealmManager.INSTANCE.executeTransaction(realm -> {
-                            StackPhotoDB current = realm.where(StackPhotoDB.class).equalTo("id", photo.getId()).findFirst();
-                            if (StackPhotoSyncPolicy.samePhoto(current, photo)) current.setPhoto_num(path);
-                        }));
-                    } catch (Exception error) {
-                        Globals.writeToMLOG("ERROR", "PhotoDownload/planogramFile", error.toString());
-                    }
-                }
-                @Override public void onFailure(String error) {
-                    Globals.writeToMLOG("ERROR", "PhotoDownload/planogramFile", error);
-                }
-            });
-        }
-    }
-
-
-    //    private static final ExecutorService executor = Executors.newFixedThreadPool(8);
-//
-//    public static void savePhotoAndUpdateStackPhotoDBsecond(String folderPath, String imageName, Bitmap bitmap, StackPhotoDB stackPhotoDB) {
-//        executor.execute(() -> {
-//            String photoPath = Globals.savePhotoToPhoneMemory(folderPath, imageName, bitmap);
-//
-//            if (photoPath != null) {
-//                if (Objects.equals(imageName, "52686837") || Objects.equals(imageName, "52686831")
-//                        || Objects.equals(imageName, "52686827") || Objects.equals(imageName, "52686832")) {
-//                    Log.e("savePhotoToDB2", ">>> " + imageName);
-//                    Log.e("savePhotoToDB3", ">>> " + imageName);
-//
-//                }
-//                stackPhotoDB.setPhoto_num(photoPath);
-//
-//                // Обновляем в базе данных (на основном потоке)
-//                new Handler(Looper.getMainLooper()).post(() -> {
-//                    RealmManager.stackPhotoSavePhoto(stackPhotoDB);
-//                    Log.d("SAVE", "Фото сохранено: " + photoPath);
-//                });
-//            } else {
-//                Log.e("SAVE", "Ошибка при сохранении фото");
-//            }
-//        });
-//    }
-//
-    public void savePhotoAndUpdateStackPhotoDB(String folderPath, String imageName, Bitmap
-            bitmap, StackPhotoDB stackPhotoDB) {
-//        executorService.submit(() -> {
-
-        try {
-
-            String photoPath = Globals.savePhotoToPhoneMemory(folderPath, imageName, bitmap);
-
-            if (photoPath != null) {
-
-                stackPhotoDB.setPhoto_num(photoPath);
-                RealmManager.stackPhotoSavePhoto(stackPhotoDB);
-//                saveToRealm(stackPhotoDB);
-
-                // Обновляем в базе данных (на основном потоке)
-//                new Handler(Looper.getMainLooper()).post(() -> {
-//                    RealmManager.stackPhotoSavePhoto(stackPhotoDB);
-//                    Log.d("SAVE", "Фото сохранено: " + photoPath);
-//                });
-            } else {
-                Log.e("SAVE", "Ошибка при сохранении фото");
-            }
-        } catch (Exception e) {
-            Exception err = e;
-            Log.e("Errpr", "DC: " + err.getMessage());
-        }
-//        });
-    }
-
-    private void saveToRealm(StackPhotoDB item) {
-        Realm realm = Realm.getDefaultInstance();
-        realm.executeTransaction(r -> r.insertOrUpdate(item));
-        realm.close();
+        new PhotoFileDownloads().planograms(data);
     }
 }

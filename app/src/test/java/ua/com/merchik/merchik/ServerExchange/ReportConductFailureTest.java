@@ -3,6 +3,12 @@ package ua.com.merchik.merchik.ServerExchange;
 import com.google.gson.Gson;
 import org.junit.Test;
 
+import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.Set;
+
 import static org.junit.Assert.*;
 
 public class ReportConductFailureTest {
@@ -14,6 +20,49 @@ public class ReportConductFailureTest {
 
     private static ReportConductFailure parse(String message) {
         return ReportConductFailure.parse(176053, 14214942, 205909, 176053, 1789645922L, message);
+    }
+
+    @Test public void repeatedFailuresAreGroupedByVisitWithoutLosingReceiptsOrLatestTime() {
+        int[] counts = {10, 9, 6, 3, 2, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 1};
+        List<ReportConductFailure> failures = new ArrayList<>();
+        Map<String, Set<Long>> visits = new HashMap<>();
+        for (int i = 0; i < counts.length; i++) {
+            String document = DOCUMENT.substring(0, DOCUMENT.length() - 2) + (10 + i);
+            visits.put(document, Set.of(100L + i));
+            for (int j = counts[i]; j > 0; j--) {
+                ReportConductFailure failure = parse(PREFIX + document + FAILED);
+                failure.dad2 = j % 2 == 0 ? 100L + i : 0;
+                failure.messageId = failures.size() + 1;
+                failure.messageTime = 1000L + j;
+                failures.add(failure);
+            }
+        }
+        Map<Long, ReportConductFailure.Group> groups = ReportConductFailure.group(failures, visits);
+        assertEquals(16, groups.size());
+        assertEquals(41, failures.size());
+        for (ReportConductFailure failure : failures) {
+            long visit = visits.get(failure.document).iterator().next();
+            ReportConductFailure.Group group = groups.get(visit);
+            assertTrue(group.messageIds.contains(failure.messageId));
+            assertEquals(counts[(int) visit - 100], group.messageIds.size());
+            assertEquals(1000L + group.messageIds.size(), group.latestTime);
+        }
+    }
+
+    @Test public void ambiguousDocumentRequiresMatchingExplicitVisit() {
+        ReportConductFailure linked = parse(MESSAGE);
+        linked.dad2 = 100;
+        ReportConductFailure unlinked = parse(MESSAGE);
+        unlinked.messageId = 2;
+        ReportConductFailure wrong = parse(MESSAGE);
+        wrong.messageId = 3;
+        wrong.dad2 = 300;
+        List<ReportConductFailure> failures = List.of(linked, unlinked, wrong);
+        assertTrue(ReportConductFailure.group(failures, Map.of()).isEmpty());
+        Map<Long, ReportConductFailure.Group> groups = ReportConductFailure.group(
+                failures, Map.of(DOCUMENT, Set.of(100L, 200L)));
+        assertEquals(Set.of(100L), groups.keySet());
+        assertEquals(Set.of(linked.messageId), groups.get(100L).messageIds);
     }
 
     @Test public void recognizesActualReceivedMessage() {

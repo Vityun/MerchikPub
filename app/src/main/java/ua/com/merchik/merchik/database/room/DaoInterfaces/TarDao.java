@@ -29,6 +29,14 @@ public interface TarDao {
     @Query("SELECT * FROM tasks_and_reclamations")
     List<TasksAndReclamationsSDB> getAll();
 
+    // Direct links are independent of the current role. IS preserves null-safe client equality.
+    String FOR_VISIT_UPLOAD = "SELECT * FROM tasks_and_reclamations WHERE code_dad2_src_doc = :dad2 OR code_dad2 = :dad2 " +
+            "OR (addr = :address AND client IS :clientId AND (vinovnik = :user OR author = :user " +
+            "OR vinovnik2 = :user OR zamena_user_id = :user))";
+
+    @Query(FOR_VISIT_UPLOAD)
+    List<TasksAndReclamationsSDB> getForVisitUpload(long dad2, int address, String clientId, int user);
+
     @Query("SELECT * FROM tasks_and_reclamations WHERE tp = :tp")
     List<TasksAndReclamationsSDB> getAllByTp(int tp);
 

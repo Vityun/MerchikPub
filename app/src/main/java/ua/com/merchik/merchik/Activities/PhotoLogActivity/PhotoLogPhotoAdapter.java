@@ -277,7 +277,7 @@ public class PhotoLogPhotoAdapter extends RecyclerView.Adapter<PhotoLogPhotoAdap
                         Log.e("FULL_PHOTO", "Фото было в маленьком формате, но загрузилось в большом");
 //                        Toast.makeText(image.getContext(), "Фото было в маленьком формате, но загрузилось в большом", Toast.LENGTH_LONG).show();
 
-                        image.setImageURI(Uri.parse(photo.getPhoto_num()));
+                        image.setImageURI(Uri.parse(data.getPhoto_num()));
                     }
 
                     @Override

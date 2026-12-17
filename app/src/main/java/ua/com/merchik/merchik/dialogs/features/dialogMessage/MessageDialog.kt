@@ -124,6 +124,7 @@ fun MessageDialog(
     checkboxLabel: String? = null,
     compactLayout: Boolean = false,
     confirmButtonFirst: Boolean = false,
+    singleChoiceHint: String? = null,
     onShown: (() -> Unit)? = null
 ) {
     Log.e("additionalEarningsDialogData", "MessageDialog ++")
@@ -144,7 +145,7 @@ fun MessageDialog(
     val disabledConfirmHint = if (numberInput?.canConfirm == false) {
         numberInput.validationError ?: numberInput.validationMessage
     } else {
-        "Спочатку оберіть потрібний варіант"
+        singleChoiceHint ?: "Спочатку оберіть потрібний варіант"
     }
     val disabledConfirmHintModifier = Modifier.pointerInput(context, disabledConfirmHint) {
         detectTapGestures {

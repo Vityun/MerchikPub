@@ -20,6 +20,7 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 
+import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
 import retrofit2.Call;
 import retrofit2.Callback;
 import retrofit2.Response;
@@ -37,6 +38,7 @@ import ua.com.merchik.merchik.data.UploadToServ.LogUploadToServ;
 import ua.com.merchik.merchik.database.realm.RealmManager;
 import ua.com.merchik.merchik.database.realm.tables.TARCommentsRealm;
 import ua.com.merchik.merchik.database.realm.tables.WpDataRealm;
+import ua.com.merchik.merchik.database.room.AppDatabase;
 import ua.com.merchik.merchik.database.room.RoomManager;
 import ua.com.merchik.merchik.retrofit.RetrofitBuilder;
 
@@ -145,7 +147,8 @@ public final class VisitUploadSync {
         }
         WpDataDB wp = WpDataRealm.getWpDataRowByDad2Id(dad2);
         if (wp == null) throw new IllegalStateException("Visit no longer available");
-        batch.merge(VisitUploadRows.collect(wp, batch));
+        if (active != null && active.batch == batch) active.revision++;
+        batch.merge(VisitUploadRows.collect(wp, batch).rows);
         batch.complete = false;
         save(batch);
         MAIN.post(WAKE);
@@ -156,7 +159,7 @@ public final class VisitUploadSync {
         else MAIN.post(WAKE);
     }
 
-    static boolean retryAfterConductFailure(int user, long dad2, int messageId) {
+    static boolean retryAfterConductFailure(int user, long dad2, Set<Integer> messageIds) {
         if (Looper.myLooper() != Looper.getMainLooper() || user != Globals.getCurrentUserId()) {
             throw new IllegalStateException("Recovery account/thread changed");
         }
@@ -168,15 +171,15 @@ public final class VisitUploadSync {
             batch.userId = user;
             batch.dad2 = dad2;
         }
-        if (batch.recoveryMessages.contains(messageId)) {
+        if (batch.recoveryMessages.containsAll(messageIds)) {
             save(batch);
             return true;
         }
         WpDataDB wp = WpDataRealm.getWpDataRowByDad2Id(dad2);
         if (wp == null) return false;
         applyAcknowledgements(batch);
-        batch.merge(VisitUploadRows.collect(wp, batch));
-        batch.retryAfterConductFailure(messageId);
+        batch.merge(VisitUploadRows.collect(wp, batch).rows);
+        batch.retryAfterConductFailures(messageIds);
         // Snapshot and event receipt share one durable write, closing the replay-after-crash gap.
         save(batch);
         MAIN.post(WAKE);
@@ -188,9 +191,9 @@ public final class VisitUploadSync {
         if (batch == null || !batch.complete) return false;
         WpDataDB wp = WpDataRealm.getWpDataRowByDad2Id(dad2);
         if (wp == null) return false;
-        List<StackPhotoDB> photos = VisitUploadRows.photos(wp);
-        if (batch.merge(VisitUploadRows.collect(wp, batch)) || !VisitPhotoUploadPolicy.allReady(batch, photos)
-                || !batch.allAcknowledged(VisitPhotoUploadPolicy.pendingServerIds(batch, photos))) {
+        VisitUploadRows.Snapshot snapshot = VisitUploadRows.collect(wp, batch);
+        if (batch.merge(snapshot.rows) || !VisitPhotoUploadPolicy.allReady(batch, snapshot.photos)
+                || !batch.allAcknowledged(VisitPhotoUploadPolicy.pendingServerIds(batch, snapshot.photos))) {
             batch.complete = false;
             save(batch);
             MAIN.post(WAKE);
@@ -215,7 +218,7 @@ public final class VisitUploadSync {
                 Run next = new Run(batch);
                 running = true;
                 active = next;
-                active.start();
+                active.sendNext();
                 return;
             } catch (Exception error) {
                 Globals.writeToMLOG("ERROR", "VisitUpload", "Cannot resume upload; kept queued: " + error.getClass().getSimpleName());
@@ -236,10 +239,11 @@ public final class VisitUploadSync {
 
     private static final class Run {
         final VisitUploadBatch batch;
-        final Object room = RoomManager.SQL_DB;
+        final AppDatabase room = RoomManager.SQL_DB;
         final Object realm = RealmManager.INSTANCE;
         final String session = Globals.getCurrentSessionId();
         boolean finished;
+        int revision;
         boolean photosBlocked;
         boolean ownsTaskComments;
         boolean ownsAchievements;
@@ -254,58 +258,68 @@ public final class VisitUploadSync {
                     && Objects.equals(session, Globals.getCurrentSessionId());
         }
 
-        void start() {
-            try {
-                if (!current()) { end(); return; }
-                applyAcknowledgements(batch);
-                WpDataDB wp = WpDataRealm.getWpDataRowByDad2Id(batch.dad2);
-                if (wp == null) { fail("visit_missing"); return; }
-                batch.merge(VisitUploadRows.collect(wp, batch));
-                VisitUploadRows.resolvePhotoReferences(batch);
-                save(batch);
-                List<StackPhotoDB> photos = VisitUploadRows.photos(wp);
-                Set<Integer> files = new HashSet<>();
-                for (StackPhotoDB photo : photos) {
-                    if (!VisitPhotoUploadPolicy.ready(batch, photo)) files.add(photo.getId());
-                }
-                if (!files.isEmpty()) {
-                    log("SEND photos=" + files.size());
-                    new PhotoReports(MyApplication.getAppContext()).uploadVisit(files, (photo, response) -> guarded(() -> {
-                        boolean received = VisitPhotoUploadPolicy.record(batch, photo, response.isSuccessful(), response.body());
-                        if (received) save(batch);
-                        log("PHOTO_HTTP id=" + photo.getId() + ", http=" + response.code()
-                                + ", conductReceipt=" + received + "; normal photo state unchanged");
-                    }), retry -> guarded(() -> {
-                        if (!current()) { end(); return; }
-                        WpDataDB latest = WpDataRealm.getWpDataRowByDad2Id(batch.dad2);
-                        if (latest == null) { fail("visit_missing"); return; }
-                        for (StackPhotoDB photo : VisitUploadRows.photos(latest)) {
-                            if (!VisitPhotoUploadPolicy.ready(batch, photo)) {
-                                deferPhotos("photo_http_not_confirmed id=" + photo.getId());
-                                return;
-                            }
-                        }
-                        MAIN.post(this::start);
-                    }));
-                    return;
-                }
-                sendNext();
-            } catch (Exception error) { fail("prepare_" + error.getClass().getSimpleName()); }
+        void sendNext() {
+            prepare(false);
         }
 
-        void sendNext() {
+        // Re-read after each HTTP boundary. Only the independent Room selects leave the main thread.
+        void prepare(boolean afterPhotos) {
             if (!current()) { end(); return; }
             try {
                 applyAcknowledgements(batch);
                 WpDataDB wp = WpDataRealm.getWpDataRowByDad2Id(batch.dad2);
                 if (wp == null) { fail("visit_missing"); return; }
-                // Capture edits made during the preceding HTTP request before deciding to conduct.
-                batch.merge(VisitUploadRows.collect(wp, batch));
-                VisitUploadRows.resolvePhotoReferences(batch);
-                save(batch);
-                List<StackPhotoDB> photos = VisitUploadRows.photos(wp);
+                int requested = revision;
+                VisitRoomRows.readAsync(room, batch.dad2, wp.getAddr_id(), wp.getClient_id(), batch.userId)
+                        .observeOn(AndroidSchedulers.mainThread())
+                        .subscribe(rows -> guarded(() -> {
+                            WpDataDB latest = WpDataRealm.getWpDataRowByDad2Id(batch.dad2);
+                            if (latest == null) { fail("visit_missing"); return; }
+                            // An explicit request may have merged newer edits into this journal while IO ran.
+                            if (requested != revision || !rows.matches(latest.getAddr_id(), latest.getClient_id())) {
+                                prepare(afterPhotos);
+                                return;
+                            }
+                            VisitUploadRows.Snapshot snapshot = VisitUploadRows.collect(latest, batch, rows);
+                            batch.merge(snapshot.rows);
+                            VisitUploadRows.resolvePhotoReferences(batch, snapshot.photos);
+                            save(batch);
+                            dispatch(snapshot.photos, afterPhotos);
+                        }), error -> guarded(() -> fail("prepare_room_" + error.getClass().getSimpleName())));
+            } catch (Exception error) { fail("prepare_" + error.getClass().getSimpleName()); }
+        }
+
+        void dispatch(List<StackPhotoDB> photos, boolean afterPhotos) {
+            if (!current()) { end(); return; }
+            if (!photosBlocked) {
+                Set<Integer> files = new HashSet<>();
+                for (StackPhotoDB photo : photos) {
+                    if (!VisitPhotoUploadPolicy.ready(batch, photo)) files.add(photo.getId());
+                }
+                if (!files.isEmpty()) {
+                    if (!afterPhotos) {
+                        uploadPhotos(files);
+                        return;
+                    }
+                    deferPhotos("photo_http_not_confirmed id=" + files.iterator().next());
+                }
+            }
+            sendRows(photos);
+        }
+
+        void uploadPhotos(Set<Integer> files) {
+            log("SEND photos=" + files.size());
+            new PhotoReports(MyApplication.getAppContext()).uploadVisit(files, (photo, response) -> guarded(() -> {
+                boolean received = VisitPhotoUploadPolicy.record(batch, photo, response.isSuccessful(), response.body());
+                if (received) save(batch);
+                log("PHOTO_HTTP id=" + photo.getId() + ", http=" + response.code()
+                        + ", conductReceipt=" + received + "; normal photo state unchanged");
+            }), retry -> guarded(() -> MAIN.post(() -> prepare(true))));
+        }
+
+        void sendRows(List<StackPhotoDB> photos) {
+            try {
                 Set<String> pendingPhotoIds = VisitPhotoUploadPolicy.pendingServerIds(batch, photos);
-                if (!photosBlocked && !VisitPhotoUploadPolicy.allReady(batch, photos)) { MAIN.post(this::start); return; }
                 List<VisitUploadBatch.Row> sent = new ArrayList<>(batch.next(deferred, pendingPhotoIds));
                 if (sent.isEmpty()) {
                     Set<Integer> lookup = new HashSet<>();
@@ -444,7 +458,6 @@ public final class VisitUploadSync {
         }
 
         void deferPhotos(String reason) {
-            if (!current()) { end(); return; }
             photosBlocked = true;
             deferred.add(VisitUploadBatch.Kind.PHOTO_COMMENT);
             deferred.add(VisitUploadBatch.Kind.PHOTO_DVI);
@@ -454,7 +467,6 @@ public final class VisitUploadSync {
             deferred.add(VisitUploadBatch.Kind.TAR_COMMENT);
             deferred.add(VisitUploadBatch.Kind.PLANOGRAM);
             log("WAIT " + reason);
-            MAIN.post(this::sendNext);
         }
 
         void defer(VisitUploadBatch.Kind kind, String reason) {

@@ -9,7 +9,12 @@ import kotlinx.coroutines.withContext
 
 internal class PhotoTransferGate {
     private val previews = Mutex()
+    private val background = Mutex()
     private val server = Mutex()
+
+    // Only one background item can wait for the server, not a whole batch ahead of a tap.
+    suspend fun <T> runBackground(transfer: suspend () -> T): T =
+        background.withLock { server.withLock { transfer() } }
 
     suspend fun <T> run(full: Boolean, transfer: suspend () -> T): T {
         suspend fun next(): T = server.withLock {
