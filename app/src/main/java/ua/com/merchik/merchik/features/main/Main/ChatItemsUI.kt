@@ -52,6 +52,7 @@ import ua.com.merchik.merchik.dataLayer.model.SettingsItemUI
 import ua.com.merchik.merchik.dialogs.features.indicator.LineSpinFadeLoaderIndicator
 import ua.com.merchik.merchik.features.main.DBViewModels.ChatSDBViewModel
 import ua.com.merchik.merchik.features.main.chat.ChatDateFormatter
+import ua.com.merchik.merchik.features.main.chat.ChatReadIcon
 import ua.com.merchik.merchik.features.main.chat.groupChats
 import ua.com.merchik.merchik.features.main.componentsUI.CounterBadge
 import ua.com.merchik.merchik.features.main.componentsUI.RoundCheckbox
@@ -154,7 +155,8 @@ private fun ChatItemUI(
     val chat = item.rawObj.filterIsInstance<ChatListItem>().firstOrNull() ?: return
     val visibleKeys = settings.filter { it.isEnabled }.map { it.key }.toSet()
     val showLabels = "column_name" in visibleKeys
-    val showUnread = chat.kolUnread > 0 && "kolUnread" in visibleKeys
+    val hasUnread = chat.kolUnread > 0
+    val showUnread = hasUnread && "kolUnread" in visibleKeys
     val titleTopPadding = if (showUnread) dimensionResource(R.dimen.counter_badge_text_raise) else 0.dp
     val shape = RoundedCornerShape(8.dp)
     Column(
@@ -168,13 +170,15 @@ private fun ChatItemUI(
             if (showSelection) {
                 RoundCheckbox(aroundColor = Color.Transparent, checked = item.selected, onCheckedChange = onCheckedChange)
             }
-//            Image(painterResource(if (chat.kolUnread > 0) R.drawable.ic_email else R.drawable.ic_email_open),
-//                contentDescription = stringResource(if (chat.kolUnread > 0) R.string.chat_unread else R.string.chat_read),
-//                modifier = Modifier.size(28.dp))
+            ChatReadIcon(
+                read = !hasUnread,
+                size = 24.dp,
+                description = stringResource(if (hasUnread) R.string.chat_unread else R.string.chat_read)
+            )
             if ("nm" in visibleKeys) {
                 val title = remember(chat.nm) { NativeTextParser.parse(chat.nm).text }
                 Text(title, Modifier.weight(1f).padding(top = titleTopPadding), fontSize = (16 + fontOffset).sp,
-                    fontWeight = if (chat.kolUnread > 0) FontWeight.Bold else FontWeight.Normal,
+                    fontWeight = if (hasUnread) FontWeight.Bold else FontWeight.Normal,
                     maxLines = 2, overflow = TextOverflow.Ellipsis)
             } else {
                 Spacer(Modifier.weight(1f))

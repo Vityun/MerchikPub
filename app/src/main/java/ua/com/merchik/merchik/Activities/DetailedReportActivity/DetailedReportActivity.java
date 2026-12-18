@@ -122,7 +122,6 @@ import ua.com.merchik.merchik.database.realm.tables.WpDataRealm;
 import ua.com.merchik.merchik.dialogs.DialogAchievement.DialogCreateAchievement;
 import ua.com.merchik.merchik.dialogs.DialogData;
 import ua.com.merchik.merchik.dialogs.DialogFilter.Click;
-import ua.com.merchik.merchik.dialogs.EKL.DialogEKL;
 import ua.com.merchik.merchik.dialogs.features.DialogDismissListener;
 import ua.com.merchik.merchik.dialogs.features.MessageDialogBuilder;
 import ua.com.merchik.merchik.dialogs.features.dialogMessage.DialogStatus;
@@ -529,11 +528,26 @@ public class DetailedReportActivity extends toolbar_menus {
         });
     }
 
+    private String visitQuestionWaitReason() {
+        if (!reportInitialized) return "report_not_initialized";
+        if (wpDataDB == null || visitUnavailable) return "visit_unavailable";
+        if (isFinishing() || isDestroyed()) return "activity_closing";
+        if (!getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)) {
+            return "activity_not_resumed";
+        }
+        if (visitQuestionDialog != null) return "question_already_open";
+        if (wpDataDB.getCode_dad2() <= 0) return "missing_dad2";
+        if (visitUserId != Globals.getCurrentUserId()) return "user_changed";
+        return null;
+    }
+
     private void showVisitQuestion() {
-        if (!reportInitialized || wpDataDB == null || visitUnavailable || isFinishing() || isDestroyed()
-                || !getLifecycle().getCurrentState().isAtLeast(androidx.lifecycle.Lifecycle.State.RESUMED)
-                || visitQuestionDialog != null || wpDataDB.getCode_dad2() <= 0
-                || visitUserId != Globals.getCurrentUserId()) return;
+        String waitReason = visitQuestionWaitReason();
+        if (waitReason != null) {
+            WorkloadSurvey.logWindow(visitUserId, wpDataDB == null ? 0L : wpDataDB.getCode_dad2(),
+                    "event=deferred, reason=" + waitReason);
+            return;
+        }
 
         MessageDialogBuilder workload = detailedReportViewModel.workloadSurvey.nextDialog(this, wpDataDB, visitUserId);
         if (workload != null) {
@@ -1208,9 +1222,6 @@ public class DetailedReportActivity extends toolbar_menus {
 
                 if (DialogCreateAchievement.onUpdateUI != null)
                     DialogCreateAchievement.onUpdateUI.update();
-
-                if (DialogEKL.onUpdateUI != null)
-                    DialogEKL.onUpdateUI.update();
 
                 if (OptionButtonUserOpinion.onUpdateUI != null)
                     OptionButtonUserOpinion.onUpdateUI.update();

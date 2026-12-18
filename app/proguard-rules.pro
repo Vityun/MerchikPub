@@ -90,6 +90,9 @@
 -keep class * implements com.google.gson.JsonSerializer
 -keep class * implements com.google.gson.JsonDeserializer
 
+# Gson instantiates this adapter via @JsonAdapter on LogDB.additional_data.
+-keep class ua.com.merchik.merchik.retrofit.JsonTextAdapter { *; }
+
 -keep class ua.com.merchik.merchik.data.RetrofitResponse.** { *; }
 
 # Для Доп. требований.

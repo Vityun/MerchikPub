@@ -37,7 +37,7 @@ internal val noticeOrder = compareBy<ChatNotice> { it.previewArrival ?: it.top.t
 internal class ChatNoticePreview(rows: List<ChatNoticeRow>, startedAt: Long) {
     // Interleave the recent messages, oldest first within each conversation.
     private val pending = ArrayDeque<ChatNoticeRow>()
-    private var nextAt = startedAt + 10_000L
+    private var nextAt = startedAt + 7_000L
     val finished get() = pending.isEmpty()
 
     init {
@@ -61,7 +61,8 @@ internal class ChatNoticePreview(rows: List<ChatNoticeRow>, startedAt: Long) {
 
 internal fun List<ChatNotice>.addPreview(row: ChatNoticeRow, arrival: Long): List<ChatNotice> {
     val previous = firstOrNull { it.chatId == row.chatId }
-    val card = ChatNotice(listOf(row) + previous?.messages.orEmpty(), preview = true, previewArrival = arrival)
+    val card = ChatNotice(listOf(row.copy(readAt = 0L)) + previous?.messages.orEmpty(),
+        preview = true, previewArrival = arrival)
     return listOf(card) + filterNot { it.chatId == row.chatId }
 }
 

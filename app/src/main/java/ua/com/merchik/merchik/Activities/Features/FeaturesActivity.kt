@@ -69,7 +69,6 @@ import ua.com.merchik.merchik.dataLayer.model.ImageDisplayMode
 import ua.com.merchik.merchik.database.realm.tables.StackPhotoRealm
 import ua.com.merchik.merchik.database.room.RoomManager
 import ua.com.merchik.merchik.dialogs.DialogAchievement.DialogCreateAchievement
-import ua.com.merchik.merchik.dialogs.EKL.DialogEKL
 import ua.com.merchik.merchik.features.main.DBViewModels.AchievementsSDBViewModel
 import ua.com.merchik.merchik.features.main.DBViewModels.AdditionalRequirementsDBViewModel
 import ua.com.merchik.merchik.features.main.DBViewModels.AddressSDBViewModel
@@ -291,7 +290,6 @@ class FeaturesActivity : AppCompatActivity() {
 
         if (requestCode == DetailedReportActivity.NEED_UPDATE_UI_REQUEST && resultCode == RESULT_OK) {
             DialogCreateAchievement.onUpdateUI?.update()
-            DialogEKL.onUpdateUI?.update()
             OptionButtonUserOpinion.onUpdateUI?.update()
         } else if (requestCode == MakePhoto.PICK_GALLERY_IMAGE_REQUEST && resultCode == RESULT_OK && data != null && data.data != null) {
             try {

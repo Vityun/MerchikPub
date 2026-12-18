@@ -28,13 +28,13 @@ class ChatNoticeQueueTest {
         assertEquals(listOf(9, 8), previewChatIds(listOf(chat(9, "same", 1), chat(8, "same", 4))))
     }
 
-    @Test fun previewWaitsTenSecondsThenInterleavesRealMessagesEveryTwoSeconds() {
+    @Test fun previewWaitsSevenSecondsThenInterleavesRealMessagesEveryTwoSeconds() {
         val sequence = ChatNoticePreview(listOf(row(6), row(5, 20), row(4), row(3, 30), row(2, 20), row(1)), 700L)
-        assertEquals(10_000L, sequence.delayMillis(700L))
-        assertEquals(null, sequence.takeNext(10_699L))
+        assertEquals(7_000L, sequence.delayMillis(700L))
+        assertEquals(null, sequence.takeNext(7_699L))
         var cards = emptyList<ChatNotice>()
         listOf(1, 2, 3, 4, 5, 6).forEachIndexed { index, expectedId ->
-            val now = 10_700L + index * 2_000L
+            val now = 7_700L + index * 2_000L
             val message = sequence.takeNext(now)!!
             assertEquals(expectedId, message.id)
             cards = cards.addPreview(message, now / 1000)
@@ -51,7 +51,7 @@ class ChatNoticeQueueTest {
 
     @Test fun delayedPreviewResumesWithoutCatchingUpOrRestoringSwipedMessages() {
         val sequence = ChatNoticePreview((7 downTo 1).map { row(it) }, 0L)
-        assertEquals(4_000L, sequence.delayMillis(6_000L))
+        assertEquals(1_000L, sequence.delayMillis(6_000L))
         assertEquals(0L, sequence.delayMillis(18_000L))
         val first = sequence.takeNext(18_000L)!!
         assertEquals(3, first.id)
@@ -69,6 +69,15 @@ class ChatNoticeQueueTest {
         val cards = emptyList<ChatNotice>().addPreview(row(45), 100L).addPreview(row(2, 20), 102L)
         assertEquals(45, cards.minWith(noticeOrder).top.id)
         assertEquals(2L, cards.first().top.timestamp)
+    }
+
+    @Test fun previewSimulatesAnUnreadMessageWithoutChangingTheOriginal() {
+        val original = row(42).copy(readAt = 99L)
+        val preview = emptyList<ChatNotice>().addPreview(original, 100L).single()
+        assertTrue(preview.preview)
+        assertEquals(original.copy(readAt = 0L), preview.top)
+        assertEquals(99L, original.readAt)
+        assertFalse(queue.receive(original.id, original.chatId, 7, 8, 7, original.readAt, false))
     }
 
     private fun withChats(test: Statement.() -> Unit) {

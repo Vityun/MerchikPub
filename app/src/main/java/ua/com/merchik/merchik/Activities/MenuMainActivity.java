@@ -54,7 +54,8 @@ public class MenuMainActivity extends toolbar_menus {
         try {
             View test = findViewById(R.id.fab);
             test.setOnClickListener(button -> {
-                if (BuildConfig.DEBUG) ChatNotifications.showPreview(this);
+//                if (BuildConfig.DEBUG)
+                    ChatNotifications.showPreview(this);
             });
             test.setOnLongClickListener(button -> {
                 testLong();

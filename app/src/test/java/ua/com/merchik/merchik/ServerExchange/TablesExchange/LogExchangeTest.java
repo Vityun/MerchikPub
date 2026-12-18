@@ -28,6 +28,31 @@ public class LogExchangeTest {
         assertEquals(100L, SyncResponsePolicy.downloadWatermark(100L, 200L, size));
     }
 
+    @Test public void noDataResponseConfirmsHistoryWithoutAdvancingVpi() {
+        LogListResponse response = new LogListResponse();
+        response.state = false;
+        response.error = "За заданими умовами дані відсутні";
+        int size = LogExchange.requireRows(response).size();
+        assertEquals(0, size);
+        assertEquals(0L, SyncResponsePolicy.downloadWatermark(0L, 200L, size));
+        assertEquals(100L, SyncResponsePolicy.downloadWatermark(100L, 200L, size));
+
+        response.list = Collections.emptyList();
+        assertTrue(LogExchange.requireRows(response).isEmpty());
+    }
+
+    @Test public void noDataExceptionRequiresExactErrorFalseStateAndNoRows() {
+        LogListResponse response = new LogListResponse();
+        response.error = "За заданими умовами дані відсутні";
+        assertThrows(IllegalStateException.class, () -> LogExchange.requireRows(response));
+        response.state = false;
+        response.list = Collections.singletonList(new LogDB());
+        assertThrows(IllegalStateException.class, () -> LogExchange.requireRows(response));
+        response.list = null;
+        response.error = "За заданими умовами дані відсутні: server error";
+        assertThrows(IllegalStateException.class, () -> LogExchange.requireRows(response));
+    }
+
     @Test public void nonemptySuccessReturnsTheRowsForSaving() {
         LogListResponse response = new LogListResponse();
         response.state = true;

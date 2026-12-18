@@ -325,6 +325,11 @@ public class AdapterUtil extends RecyclerView.Adapter<RecyclerView.ViewHolder> i
         }
 
 
+        private void setChatReadIcon(boolean read) {
+            image.setImageResource(read ? R.drawable.ic_chat_read : R.drawable.ic_chat_unread);
+            image.setContentDescription(mContext.getString(read ? R.string.chat_message_read : R.string.chat_message_unread));
+        }
+
         private void bindChats(ChatSDB data) {
             title1.setText("ID:");
             title2.setText("Сообщение:");
@@ -345,13 +350,7 @@ public class AdapterUtil extends RecyclerView.Adapter<RecyclerView.ViewHolder> i
             text4.setText("" + destination);
             text5.setText("" + data.chatId);
 
-            if (data.dtRead == 0) {
-                image.setImageDrawable(mContext.getResources().getDrawable(R.drawable.ic_email));
-                image.setColorFilter(mContext.getResources().getColor(R.color.black));
-            } else {
-                image.setImageDrawable(mContext.getResources().getDrawable(R.drawable.ic_email_open));
-                image.setColorFilter(mContext.getResources().getColor(R.color.shadow));
-            }
+            setChatReadIcon(data.dtRead != null && data.dtRead > 0);
 
 
             StringBuilder msg = new StringBuilder();
@@ -375,12 +374,12 @@ public class AdapterUtil extends RecyclerView.Adapter<RecyclerView.ViewHolder> i
                             .subscribe(new DisposableCompletableObserver() {
                                 @Override
                                 public void onComplete() {
-                                    image.setImageDrawable(mContext.getResources().getDrawable(R.drawable.ic_email_open));
+                                    setChatReadIcon(true);
                                 }
 
                                 @Override
                                 public void onError(@io.reactivex.rxjava3.annotations.NonNull Throwable e) {
-                                    image.setImageDrawable(mContext.getResources().getDrawable(R.drawable.ic_email));
+                                    setChatReadIcon(false);
                                 }
                             });
 

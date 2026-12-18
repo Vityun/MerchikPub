@@ -3,6 +3,7 @@ package ua.com.merchik.merchik.features.main.options
 import android.content.Context
 import android.content.Intent
 import android.widget.Toast
+import androidx.annotation.Keep
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.ViewModelStoreOwner
 import com.google.gson.Gson
@@ -23,6 +24,7 @@ import ua.com.merchik.merchik.features.main.DBViewModels.StackPhotoDBViewModel
 object OptionPhotoCorrection {
     private const val EXTRA_SESSION = "option_photo_correction_session"
 
+    @Keep
     data class Session(
         val visitId: Long,
         val optionRowId: String,
@@ -31,6 +33,7 @@ object OptionPhotoCorrection {
         val before: String
     )
 
+    @Keep
     private data class PhotoState(val id: Int, val comment: String?, val exampleId: String?, val dvi: Int?, val productId: String?)
 
     // Upload acknowledgements, server IDs and cached image paths are not user corrections.

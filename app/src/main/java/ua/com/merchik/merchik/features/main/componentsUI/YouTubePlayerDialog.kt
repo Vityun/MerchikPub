@@ -128,14 +128,12 @@ fun YouTubePlayerDialog(
 
         runCatching {
             lifecycleOwner.lifecycle.addObserver(playerView)
-            val origin = "https://${context.packageName}"
-            val optionsBuilder = IFramePlayerOptions.Builder()
+            val options = IFramePlayerOptions.Builder()
                 .controls(1)
                 .rel(0)
+                .origin("https://${context.packageName}")
+                .build()
 
-            applyOriginIfSupported(optionsBuilder, origin, state)
-
-            val options = optionsBuilder.build()
             playerView.initialize(listener, true, options)
         }.onFailure {
             Globals.writeToMLOG(
@@ -406,24 +404,6 @@ private fun buildYouTubePlayerErrorMessage(error: PlayerConstants.PlayerError): 
             "YouTube отклонил встроенный плеер из-за отсутствия идентификации приложения."
 
         else -> "YouTube вернул ошибку воспроизведения: ${error.name}."
-    }
-}
-
-private fun applyOriginIfSupported(
-    optionsBuilder: IFramePlayerOptions.Builder,
-    origin: String,
-    state: YouTubePlayerDialogUiState
-) {
-    runCatching {
-        optionsBuilder.javaClass
-            .getMethod("origin", String::class.java)
-            .invoke(optionsBuilder, origin)
-    }.onFailure {
-        Globals.writeToMLOG(
-            "ERROR",
-            "YouTubePlayerDialog/applyOrigin",
-            "origin is not supported, lessonId=${state.lessonId}, videoId=${state.videoId}, exception=$it"
-        )
     }
 }
 

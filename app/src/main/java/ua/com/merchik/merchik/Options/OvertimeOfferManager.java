@@ -7,8 +7,10 @@ import android.content.SharedPreferences;
 import android.os.Handler;
 import android.os.Looper;
 
+import androidx.annotation.Keep;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
+import com.google.gson.annotations.SerializedName;
 import java.math.BigDecimal;
 import java.util.HashSet;
 import java.util.Objects;
@@ -36,17 +38,30 @@ public final class OvertimeOfferManager {
     private static final Gson GSON = new Gson();
     private static final Set<String> REQUESTS = new HashSet<>();
 
+    // The aliases are the keys written to overtime_offers by release 2026121800.
+    @Keep
     public static final class Offer {
+        @SerializedName(value = "userId", alternate = "a")
         public int userId;
+        @SerializedName(value = "dad2", alternate = "b")
         public long dad2;
+        @SerializedName(value = "clientId", alternate = "c")
         public String clientId;
+        @SerializedName(value = "addrId", alternate = "d")
         public int addrId;
+        @SerializedName(value = "themeId", alternate = "e")
         public int themeId;
+        @SerializedName(value = "start", alternate = "f")
         public long start;
+        @SerializedName(value = "end", alternate = "g")
         public long end;
+        @SerializedName(value = "planSeconds", alternate = "h")
         public BigDecimal planSeconds;
+        @SerializedName(value = "baselineSeconds", alternate = "i")
         public BigDecimal baselineSeconds;
+        @SerializedName(value = "status", alternate = "j")
         public String status = "pending";
+        @SerializedName(value = "fromWorkEnd", alternate = "k")
         boolean fromWorkEnd;
 
         public boolean isPlanned() { return OvertimeOfferPolicy.VITMARK.equals(clientId); }

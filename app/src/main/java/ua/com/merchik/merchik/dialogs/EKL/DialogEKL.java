@@ -1,6 +1,5 @@
 package ua.com.merchik.merchik.dialogs.EKL;
 
-import static ua.com.merchik.merchik.Activities.DetailedReportActivity.DetailedReportActivity.NEED_UPDATE_UI_REQUEST;
 import static ua.com.merchik.merchik.Globals.HELPDESK_PHONE_NUMBER;
 import static ua.com.merchik.merchik.Globals.userId;
 import static ua.com.merchik.merchik.database.room.RoomManager.SQL_DB;
@@ -14,7 +13,6 @@ import android.content.Intent;
 import android.graphics.Color;
 import android.net.Uri;
 import android.os.Build;
-import android.os.Bundle;
 import android.text.Editable;
 import android.text.Spannable;
 import android.text.SpannableString;
@@ -32,7 +30,10 @@ import android.widget.ImageButton;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import androidx.core.app.ActivityCompat;
+import androidx.activity.ComponentActivity;
+import androidx.activity.result.ActivityResult;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
 
 import com.daimajia.androidanimations.library.Techniques;
 import com.daimajia.androidanimations.library.YoYo;
@@ -44,9 +45,13 @@ import com.google.gson.annotations.SerializedName;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
+import java.util.UUID;
 
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
+import io.reactivex.rxjava3.core.Single;
 import io.reactivex.rxjava3.disposables.CompositeDisposable;
+import io.reactivex.rxjava3.schedulers.Schedulers;
 import kotlin.Unit;
 import retrofit2.Call;
 import retrofit2.Callback;
@@ -57,11 +62,9 @@ import ua.com.merchik.merchik.R;
 import ua.com.merchik.merchik.ServerExchange.ErrorData;
 import ua.com.merchik.merchik.ServerExchange.ErrorParams;
 import ua.com.merchik.merchik.ServerExchange.ExchangeInterface;
-import ua.com.merchik.merchik.ViewHolders.AutoTextUsersViewHolder;
 import ua.com.merchik.merchik.ViewHolders.Clicks;
 import ua.com.merchik.merchik.data.Database.Room.EKL_SDB;
 import ua.com.merchik.merchik.data.Database.Room.UsersSDB;
-import ua.com.merchik.merchik.data.Database.Room.UsersSDBDat.UserSDBJoin;
 import ua.com.merchik.merchik.data.Lessons.SiteHints.SiteHintsDB;
 import ua.com.merchik.merchik.data.Lessons.SiteHints.SiteObjects.SiteObjectsDB;
 import ua.com.merchik.merchik.data.RealmModels.AdditionalRequirementsDB;
@@ -74,7 +77,7 @@ import ua.com.merchik.merchik.dataLayer.ModeUI;
 import ua.com.merchik.merchik.database.realm.RealmManager;
 import ua.com.merchik.merchik.database.realm.tables.AdditionalRequirementsRealm;
 import ua.com.merchik.merchik.database.realm.tables.AppUserRealm;
-import ua.com.merchik.merchik.database.room.RoomManager;
+import ua.com.merchik.merchik.database.room.AppDatabase;
 import ua.com.merchik.merchik.dialogs.DialogData;
 import ua.com.merchik.merchik.dialogs.DialogVideo;
 import ua.com.merchik.merchik.dialogs.features.LoadingDialogWithPercent;
@@ -89,7 +92,13 @@ public class DialogEKL {
     private Context context;
     private Dialog dialog;
 
-    public static Clicks.OnUpdateUI onUpdateUI;
+    public static final String EXTRA_PTT_ID = "ekl_ptt_id";
+    private ActivityResultLauncher<Intent> picker;
+    private boolean pickerOpen;
+    private boolean refreshing;
+    private final CompositeDisposable pttOperations = new CompositeDisposable();
+    private final AppDatabase pttDb = SQL_DB;
+    private final int dialogUserId = Globals.getCurrentUserId();
 
     public ImageButton close, help, videoHelp, call, addSotr, refresh;
     private TextView title;
@@ -101,11 +110,14 @@ public class DialogEKL {
 
     //---------------------------
     private WpDataDB wp;
-    private static UserSDBJoin user;
+    private long dad2;
+    private int addressId;
+    private Integer requiredPttId;
+    private UsersSDB user;
     private EKL_SDB ekl = new EKL_SDB();
 
 
-    private Boolean enterCode = false;
+    private boolean enterCode;
     boolean isKeyboardShowing = true;
     private Integer element_id;
     private String telType = "";
@@ -115,17 +127,17 @@ public class DialogEKL {
     private LoadingDialogWithPercent loadingDialog;
     private ProgressViewModel progress;
 
-    private AutoTextUsersViewHolder adapterUser;
-    //---------------------------
-
-    private List<UserSDBJoin> allUsersLJoinTovGrps;
-
     public DialogEKL(Context context, WpDataDB wp) {
         this.context = context;
         this.wp = wp;
 
         try {
             dialog = new Dialog(context);
+            dialog.setOnDismissListener(ignored -> {
+                if (picker != null) picker.unregister();
+                pttOperations.dispose();
+                if (loadingDialog != null) loadingDialog.dismiss();
+            });
             dialog.setCancelable(false);
             dialog.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
             dialog.setContentView(R.layout.dialog_ekl);
@@ -327,174 +339,33 @@ public class DialogEKL {
 
     private void showData() {
         try {
-            EKLDataHolder.Companion.instance().init();
+            setAddSotr();
+            addressId = wp.getAddr_id();
+            dad2 = wp.getCode_dad2();
 
-            setAddSotr();   // Установка иконочки добавления/редактирования сотрудника
-
-            Log.e("##############", "getTheme_grp: " + wp.getTheme_grp());
-            Log.e("##############", "getDoc_num_grp: " + wp.getDoc_num_grp());
-
-
-            int id = wp.getAddr_id();
-//            List<UserSDBJoin> data = SQL_DB.usersDao().getAllUsersLJoinTovGrps(id);
-            allUsersLJoinTovGrps = SQL_DB.usersDao().getAllUsersLJoinTovGrps(id);
-            Log.e("!!!!!!!!!", "allUsersLJoinTovGrps: " + allUsersLJoinTovGrps);
-
-            AdditionalRequirementsDB additionalRequirementsDB = AdditionalRequirementsRealm.getADByClientAdr(String.valueOf(wp.getAddr_id()), wp.getClient_id());
-
-//            if (additionalRequirementsDB == null && wp.getClient_id().equals("9128")){
-//                additionalRequirementsDB = RealmManager.INSTANCE.copyFromRealm(AdditionalRequirementsRealm.getADByClient(wp.getClient_id()));
-//                int us = Integer.parseInt(additionalRequirementsDB.userId);
-//                data = SQL_DB.usersDao().getUserLJoinTovGrps(us);
-//            }
-
-//            if (additionalRequirementsDB == null && wp.getClient_id().equals("14156")){
-//                additionalRequirementsDB = RealmManager.INSTANCE.copyFromRealm(AdditionalRequirementsRealm.getADByClient(wp.getClient_id()));
-//                int us = Integer.parseInt(additionalRequirementsDB.userId);
-//                data = SQL_DB.usersDao().getUserLJoinTovGrps(us);
-//            }
-
-            if (additionalRequirementsDB == null) {
-                AdditionalRequirementsDB test = AdditionalRequirementsRealm.getADByClient(wp.getClient_id());
-                if (test != null) {
-                    additionalRequirementsDB = RealmManager.INSTANCE.copyFromRealm(test);
-                    int us = Integer.parseInt(additionalRequirementsDB.userId);
-                    allUsersLJoinTovGrps = SQL_DB.usersDao().getUserLJoinTovGrps(us);
-                }
-            }
-            Log.e("!!!!!!!!@@@@", "+");
-
-
-            Log.e("DialogEKL", "showData/data: " + allUsersLJoinTovGrps);
-            Log.e("DialogEKL", "showData/data.size: " + allUsersLJoinTovGrps.size());
-
-            adapterUser = new AutoTextUsersViewHolder(
-                    context,
-                    android.R.layout.simple_dropdown_item_1line,
-                    allUsersLJoinTovGrps
-            );
-//            sotr.setDropDownHeight(9 * sotr.getLineHeight());
-            sotr.setText(underLineText("Виберіть ТПП (Представника Торгової точки)", Color.GRAY));
-
-
-            adapterUser.setAdditionalInformation(AutoTextUsersViewHolder.AutoTextUserEnum.DEPARTMENT);
-
-//            sotr.setHint("Выберите ПТТ (Представителя Торговой Точки)");
-
-            onUpdateUI = () -> {
-
-                if (EKLDataHolder.Companion.instance().getUsersPTTid() != null && EKLDataHolder.Companion.instance().getUsersPTTName() != null) {
-                    if ((EKLDataHolder.Companion.instance().getUsersPTTOtdelId() == null ||
-                            EKLDataHolder.Companion.instance().getUsersPTTOtdelId() == 0) && (context instanceof Activity)) {
-                        sotr.setText(underLineText("Виберіть ТПП (Представника Торгової точки)", Color.GRAY));
-                        new MessageDialogBuilder(unwrap(context))
-                                .setTitle("У ПТТ не вказано відділу")
-                                .setStatus(DialogStatus.ALERT)
-                                .setMessage("У обраного вами представника торгової точки (ПТТ) не вказано відділ, тому він не може підписувати ЕКЛ, виберіть іншого ПТТ, або додайте відділ для цього представника")
-                                .setOnConfirmAction("Редагувати ПТТ", () -> {
-                                    Intent browserIntent = new Intent(Intent.ACTION_VIEW, Uri.parse(editingPTTLinkVersion2()));
-                                    context.startActivity(browserIntent);
-                                    return Unit.INSTANCE; // Для совместимости с Kotlin
-                                })
-                                .setOnCancelAction("Змiнити ПТТ", () -> {
-                                    startUFMD();
-                                    return Unit.INSTANCE; // Для совместимости с Kotlin
-                                })
-                                .show();
-
-                        tel.setVisibility(View.GONE);
-                    } else {
-
-                        sotr.setText(underLineText(EKLDataHolder.Companion.instance().getUsersPTTName() == null ?
-                                "Виберіть ТПП (Представника Торгової точки)" : EKLDataHolder.Companion.instance().getUsersPTTName(), Color.BLACK));
-                        int targetId = EKLDataHolder.Companion.instance().getUsersPTTid(); // Искомый ID
-                        Log.e("onUpdateUI", "targetId: " + targetId);
-                        Log.e("onUpdateUI", "targetId: " + sotr.getText());
-
-                        UserSDBJoin res = null;
-
-                        for (UserSDBJoin user : allUsersLJoinTovGrps) {
-                            Log.e("onUpdateUI", "user.id: " + user.id);
-                            if (user.id == targetId) {
-                                res = user;
-                                Log.e("onUpdateUI", "1.+");
-                                break;
-                            }
-                        }
-                        Log.e("onUpdateUI", "2");
-
-                        Globals.userEKLId = res.id;
-
-                        try {
-                            if (res.nm == null) {
-                                res.nm = "Отдел не определён";
-                            }
-                        } catch (Exception e) {
-                            e.printStackTrace();
-                            Globals.writeToMLOG("ERROR", "DialogEKL/EXCEPTION/5", "Exception e: " + e);
-                        }
-                        user = res;
-
-                        Log.e("onUpdateUI", "3");
-
-                        enterCode = true;
-//                    // Установка телефонов
-//                    Log.e("onUpdateUI", "4");
-                        setTel();
-                    }
-                }
-            };
-
-            if (EKLDataHolder.Companion.instance().getUsersPTTName() == null)
-                sotr.setText(underLineText(
-                        "Виберіть ТПП (Представника Торгової точки)", Color.GRAY));
-            else if (Globals.userEKLId != null && Globals.userEKLId != 0) {
-                for (UserSDBJoin item : allUsersLJoinTovGrps) {
-                    if (item.id.equals(Globals.userEKLId)) {
-
-                        Globals.writeToMLOG("INFO", "DialogEKL/showData/UserSDBJoin", "item.fio: " + item.fio);
-                        Globals.writeToMLOG("INFO", "DialogEKL/showData/UserSDBJoin", "item.nm: " + item.nm);
-
-                        try {
-                            if (item.nm == null) {
-                                item.nm = "Отдел не определён";
-                            }
-
-                            sotr.setText(item.fio + "(" + item.nm + ")");
-                        } catch (Exception e) {
-                            e.printStackTrace();
-                            Globals.writeToMLOG("INFO", "DialogEKL/showData/UserSDBJoin", "Exception e: " + e);
-                            sotr.setText(item.fio);
-                        }
+            // Preserve the client-only fallback. Both Realm helpers return detached objects.
+            if (AdditionalRequirementsRealm.getADByClientAdr(String.valueOf(addressId), wp.getClient_id()) == null) {
+                AdditionalRequirementsDB requirement = AdditionalRequirementsRealm.getADByClient(wp.getClient_id());
+                if (requirement != null) {
+                    requiredPttId = EklPttData.number(requirement.userId);
+                    if (requiredPttId == null || requiredPttId <= 0) {
+                        requiredPttId = 0;
+                        logPtt("open", null, "invalid_required_id");
                     }
                 }
             }
-//            }
+            clearPtt();
 
             tel.setHint("Выберите телефон");
             tel.setInputType(0);    // Запрещаю изменять номер
 
 
-            sotr.setOnClickListener(arg0 -> {
-                Log.e("!!!!!!!", "onUpdateUI: " + EKLDataHolder.Companion.instance().getUsersPTTName());
-                startUFMD();
-
-            });
-
-
-            sotr.setOnLongClickListener((v) -> {
-//                Log.e("DialogEKL", "setOnLongClickListener");
-//                sotr.showDropDown();
-//                Globals.showKeyboard(context);
+            sotr.setOnClickListener(v -> startUFMD());
+            sotr.setOnLongClickListener(v -> {
                 startUFMD();
                 return true;
             });
-
-
-            refresh.setOnClickListener(v -> {
-                updatePTTClientList();
-            });
-//
+            refresh.setOnClickListener(v -> updatePTTClientList(false));
 
             YoYo.with(Techniques.Bounce)
                     .duration(750)
@@ -506,36 +377,11 @@ public class DialogEKL {
                     .delay(1700)
                     .playOn(buttonSend2);
 
-//            buttonSend.setBackgroundResource(R.drawable.bg_temp);
             buttonSend.setOnClickListener(v -> {
-                if (EKLDataHolder.Companion.instance().getUsersPTTNumberTel1() != null
-                        && !EKLDataHolder.Companion.instance().getUsersPTTNumberTel1().isEmpty()
-                        && EKLDataHolder.Companion.instance().getUsersPTTOtdelId() != null
-                        && EKLDataHolder.Companion.instance().getUsersPTTOtdelId() != 0)
-                    pressButtonSend();
-                else
-                    Toast.makeText(context, "Вы не выбрали ПТТ", Toast.LENGTH_LONG).show();
+                if (canSendTo(user, "sms_prompt")) pressButtonSend(user);
             });
-
-            buttonSend2.setOnClickListener(v -> {
-                if (EKLDataHolder.Companion.instance().getUsersPTTNumberTel1() != null &&
-                        !EKLDataHolder.Companion.instance().getUsersPTTNumberTel1().isEmpty()
-                        && EKLDataHolder.Companion.instance().getUsersPTTOtdelId() != null
-                        && EKLDataHolder.Companion.instance().getUsersPTTOtdelId() != 0)
-                    sendEKL(v.getContext(), "telegram");
-                else
-                    Toast.makeText(context, "Вы не выбрали ПТТ", Toast.LENGTH_LONG).show();
-            });
-
-            buttonSend3.setOnClickListener(v -> {
-                if (EKLDataHolder.Companion.instance().getUsersPTTNumberTel1() != null &&
-                        !EKLDataHolder.Companion.instance().getUsersPTTNumberTel1().isEmpty()
-                        && EKLDataHolder.Companion.instance().getUsersPTTOtdelId() != null
-                        && EKLDataHolder.Companion.instance().getUsersPTTOtdelId() != 0)
-                    sendEKL(v.getContext(), "viber");
-                else
-                    Toast.makeText(context, "Вы не выбрали ПТТ", Toast.LENGTH_LONG).show();
-            });
+            buttonSend2.setOnClickListener(v -> sendEKL(v.getContext(), "telegram", user));
+            buttonSend3.setOnClickListener(v -> sendEKL(v.getContext(), "viber", user));
 
             editText.addTextChangedListener(new TextWatcher() {
                 @Override
@@ -636,111 +482,276 @@ public class DialogEKL {
 
         } catch (Exception e) {
             Log.e("EKL", "Exception e: " + e);
+            logPtt("init_failed", null, e.getClass().getSimpleName());
         }
+    }
+
+    private boolean isDialogActive() {
+        Activity host = unwrap(context);
+        return host != null && !host.isFinishing() && !host.isDestroyed()
+                && dialog != null && dialog.isShowing();
+    }
+
+    private void logPtt(String stage, Integer id, String details) {
+        Globals.writeToMLOG("INFO", "EKL_PTT", "stage=" + stage + " dad2=" + dad2
+                + " addr_id=" + addressId + " ptt_id=" + id + " " + details);
+    }
+
+    private void pttError(String stage, Integer id, RuntimeException e) {
+        logPtt(stage, id, "error=" + e.getClass().getSimpleName());
+        Log.e("EKL_PTT", stage, e);
+        if (isDialogActive()) {
+            Toast.makeText(context, "Не вдалося вибрати ПТТ. Оновіть список і повторіть вибір.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    private void clearPtt() {
+        setPtt(null);
+    }
+
+    private void setPtt(UsersSDB selected) {
+        boolean changed = user != null && (selected == null || !user.id.equals(selected.id));
+        user = selected;
+        enterCode = selected != null;
+        if (changed) {
+            ekl = new EKL_SDB();
+            editText.setText("");
+        }
+        tel.dismissDropDown();
+        tel.setOnClickListener(null);
+        tel.setOnItemClickListener(null);
+        tel.setOnLongClickListener(null);
+        tel.setAdapter(null);
+        tel.setText("", false);
+        tel.setVisibility(View.GONE);
+        telType = "";
+        telephone = "";
+        if (selected == null) {
+            sotr.setText(underLineText("Виберіть ТПП (Представника Торгової точки)", Color.GRAY));
+        } else {
+            sotr.setText(underLineText(selected.fio, Color.BLACK));
+            setTel();
+        }
+    }
+
+    private void onPttResult(ActivityResult result) {
+        pickerOpen = false;
+        if (!isDialogActive()) return;
+        if (result.getResultCode() != Activity.RESULT_OK) {
+            logPtt("cancel", null, "picker_closed");
+            return;
+        }
+        int id = result.getData() == null ? 0 : result.getData().getIntExtra(EXTRA_PTT_ID, 0);
+        try {
+            logPtt("result", id, "lookup");
+            UsersSDB selected = findPtt(id);
+            if (selected == null || selected.fio == null || selected.fio.trim().isEmpty()) {
+                clearPtt();
+                logPtt("reject", id, selected == null ? "not_eligible" : "missing_name");
+                Toast.makeText(context, "ПТТ недоступний. Оновіть список і виберіть іншого ПТТ.", Toast.LENGTH_LONG).show();
+                return;
+            }
+            if (selected.otdelId == null || selected.otdelId == 0) {
+                clearPtt();
+                logPtt("reject", id, "no_department");
+                showMissingDepartment(selected.fio);
+                return;
+            }
+            setPtt(selected);
+            logPtt("selected", id, "fired=" + selected.fired + " department=" + selected.otdelId
+                    + " has_phone=" + (selected.tel != null && !selected.tel.isEmpty()));
+        } catch (RuntimeException e) {
+            clearPtt();
+            pttError("select", id, e);
+        }
+    }
+
+    private UsersSDB findPtt(int id) {
+        if (id <= 0) return null;
+        UsersSDB current = SQL_DB.usersDao().getEklPttById(addressId, requiredPttId, id);
+        if (current == null) {
+            UsersSDB row = SQL_DB.usersDao().getById(id);
+            logPtt("lookup", id, row == null ? "missing" : "fired=" + row.fired
+                    + " work_addr_id=" + row.workAddrId + " required_id=" + requiredPttId);
+        }
+        return current;
+    }
+
+    private boolean canSendTo(UsersSDB recipient, String channel) {
+        if (!isDialogActive()) return false;
+        Integer id = recipient == null ? null : recipient.id;
+        try {
+            if (wp.getCode_dad2() != dad2 || wp.getAddr_id() != addressId) {
+                logPtt("send_reject", id, "channel=" + channel + " reason=visit_changed");
+                clearPtt();
+                return false;
+            }
+            if (recipient != user) {
+                logPtt("send_reject", id, "channel=" + channel + " reason=selection_changed");
+                return false;
+            }
+            String issue = EklPttData.sendIssue(recipient, id == null ? null : findPtt(id));
+            if (issue == null) {
+                logPtt("send_check", id, "channel=" + channel + " ok");
+                return true;
+            }
+            logPtt("send_reject", id, "channel=" + channel + " reason=" + issue);
+            if (recipient == null) {
+                Toast.makeText(context, "Вы не выбрали ПТТ", Toast.LENGTH_LONG).show();
+            } else if ("no_phone".equals(issue)) {
+                if (recipient.tel != null && !recipient.tel.isEmpty()) clearPtt();
+                Toast.makeText(context, "У ПТТ не вказано телефон. Виберіть іншого ПТТ.", Toast.LENGTH_LONG).show();
+            } else {
+                clearPtt();
+                Toast.makeText(context, "Дані ПТТ змінились. Виберіть представника ще раз.", Toast.LENGTH_LONG).show();
+            }
+        } catch (RuntimeException e) {
+            pttError("send_check", id, e);
+        }
+        return false;
+    }
+
+    private void showMissingDepartment(String name) {
+        new MessageDialogBuilder(unwrap(context))
+                .setTitle("У ПТТ не вказано відділу")
+                .setStatus(DialogStatus.ALERT)
+                .setMessage("У обраного вами представника торгової точки (ПТТ) не вказано відділ, тому він не може підписувати ЕКЛ, виберіть іншого ПТТ, або додайте відділ для цього представника")
+                .setOnConfirmAction("Редагувати ПТТ", () -> {
+                    try {
+                        context.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(editingPTTLinkVersion2(name))));
+                    } catch (RuntimeException e) {
+                        pttError("edit", null, e);
+                    }
+                    return Unit.INSTANCE;
+                })
+                .setOnCancelAction("Змiнити ПТТ", () -> {
+                    startUFMD();
+                    return Unit.INSTANCE;
+                })
+                .show();
     }
 
     private void startUFMD() {
-        Log.e("ValidatorEKL", "startUFMD wp ptt: " + wp.ptt_user_id);
-        Log.e("ValidatorEKL", "startUFMD wp dad2: " + wp.getCode_dad2());
-        Log.e("ValidatorEKL", "startUFMD wp client_id: " + wp.getClient_id());
+        if (!isDialogActive() || pickerOpen || refreshing) return;
+        refreshing = true;
+        String session = Globals.getCurrentSessionId();
+        pttOperations.add(Single.fromCallable(() -> pttDb.usersDao().hasEklPttMissingStatus(addressId))
+                .subscribeOn(Schedulers.io())
+                .observeOn(AndroidSchedulers.mainThread())
+                .subscribe(missing -> {
+                    refreshing = false;
+                    if (!isDialogActive() || !isPttSessionCurrent(session)) return;
+                    if (missing && EklPttData.claimAutoRefresh(
+                            context.getSharedPreferences("ekl_ptt_auto_refresh", Context.MODE_PRIVATE),
+                            dialogUserId, addressId, session)) {
+                        updatePTTClientList(true);
+                    } else {
+                        if (missing) logPtt("auto_refresh_skip", null, "already_attempted_or_no_session");
+                        openLocalPttList();
+                    }
+                }, error -> {
+                    refreshing = false;
+                    logPtt("auto_refresh_check_failed", null, error.getClass().getSimpleName());
+                    if (isPttSessionCurrent(session)) openLocalPttList();
+                }));
+    }
 
-        int addrId = wp.getAddr_id();
-        List<UsersSDB> usersSDBList = RoomManager.SQL_DB.usersDao().getPTT(addrId);
-        if (usersSDBList.isEmpty()) {
-            new MessageDialogBuilder(unwrap(context))
-                    .setTitle("Не найден подходящий ПТТ")
-                    .setSubTitle("Можно скачать список всех ПТТ для данной точки")
-                    .setStatus(DialogStatus.ALERT)
-                    .setMessage(
-                            "Системе не удалось найти представителей торговой точки (птт) у которых вы можете подписать электронно-контрольный лист (экл).\n" +
-                                    "Для того что бы просмотреть список всех ПТТ зарегистрированных на данной Торговой точке (ТТ) нажмите на кнопку 'Обновить' \n" +
-                                    "Если нужный вам птт в этом списке отсутствует нажмите кнопку + для того что бы зарегистрировать нового представителя торговой точки")
-                    .setOnCancelAction(() -> Unit.INSTANCE)
-                    .setOnConfirmAction("Обновить", () -> {
-                        updatePTTClientList();
-                        return Unit.INSTANCE;
-                    })
-                    .show();
-        } else {
-            usersSDBList.clear();
-            Intent intent = new Intent(context, FeaturesActivity.class);
-            Bundle bundle = new Bundle();
-            bundle.putString("viewModel", UsersSDBViewModel.class.getCanonicalName());
-            bundle.putString("contextUI", ContextUI.USERS_SDB_FROM_EKL.toString());
-            bundle.putString("modeUI", ModeUI.ONE_SELECT.toString());
-//                                            JsonObject dataJson = new JsonObject(newPttList);
-//                                            bundle.putString("dataJson", jsonString);
-//        bundle.putString("dataJson", new Gson().toJson(wp.getAddr_id()));
-//        try {
-//            bundle.putString("dataJson", new Gson().toJson(
-//                    new JSONObject()
-//                            .put("addr_id", wp.getAddr_id())
-//                            .put("wpDataDBId", String.valueOf(wp.getId()))));
-////                            .put("codeDad2", wp.getId()))
-//
-//        } catch (Exception ignored) {
-//        }
+    private boolean isPttSessionCurrent(String session) {
+        return pttDb == SQL_DB && dialogUserId == Globals.getCurrentUserId()
+                && Objects.equals(session, Globals.getCurrentSessionId());
+    }
+
+    private void openLocalPttList() {
+        if (!isDialogActive() || pickerOpen || refreshing) return;
+        try {
+            int count = SQL_DB.usersDao().countEklPtt(addressId, requiredPttId);
+            logPtt("open", null, "count=" + count + " required_id=" + requiredPttId + " wp_ptt_id=" + wp.ptt_user_id);
+            if (count == 0) {
+                new MessageDialogBuilder(unwrap(context))
+                        .setTitle("Не найден подходящий ПТТ")
+                        .setSubTitle("Можно скачать список всех ПТТ для данной точки")
+                        .setStatus(DialogStatus.ALERT)
+                        .setMessage("Системе не удалось найти представителей торговой точки (птт) у которых вы можете подписать электронно-контрольный лист (экл).\n" +
+                                "Для того что бы просмотреть список всех ПТТ зарегистрированных на данной Торговой точке (ТТ) нажмите кнопку обновить \n" +
+                                "Если нужный вам птт в этом списке отсутствует нажмите кнопку + для того что бы зарегистрировать нового представителя торговой точки")
+                        .setOnCancelAction(() -> Unit.INSTANCE)
+                        .setOnConfirmAction("Обновить", () -> {
+                            updatePTTClientList(false);
+                            return Unit.INSTANCE;
+                        })
+                        .show();
+                return;
+            }
+
             JsonObject dataJson = new JsonObject();
-            dataJson.addProperty("addr_id", wp.getAddr_id());
-//        dataJson.addProperty("wpDataDBId", String.valueOf(wp.getId()));
+            dataJson.addProperty("addr_id", addressId);
+            if (requiredPttId != null) dataJson.addProperty("requiredPttId", requiredPttId);
             dataJson.addProperty("wpDataClientId", wp.getClient_id());
-            dataJson.addProperty("wpDataPttUserId", addrId);
+            dataJson.addProperty("wpDataPttUserId", wp.ptt_user_id);
             dataJson.addProperty("wpDataUserId", wp.getUser_id());
             dataJson.addProperty("wpDataTime", wp.getDt().getTime());
-            bundle.putString("dataJson", new Gson().toJson(dataJson));
+            Intent intent = new Intent(context, FeaturesActivity.class)
+                    .putExtra("viewModel", UsersSDBViewModel.class.getCanonicalName())
+                    .putExtra("contextUI", ContextUI.USERS_SDB_FROM_EKL.toString())
+                    .putExtra("modeUI", ModeUI.ONE_SELECT.toString())
+                    .putExtra("dataJson", dataJson.toString())
+                    .putExtra("title", "Список ПТТ за адресою: " + wp.getAddr_txt())
+                    .putExtra("subTitle", "Виберіть ТПП (Представника Торгової точки) якому ви відправите код для підтвердження факту виконаних робіт з даної ТТ та Вашої присутності");
 
-            bundle.putString("title", "Список ПТТ за адресою: " + wp.getAddr_txt());
-            bundle.putString("subTitle", "Виберіть ТПП (Представника Торгової точки) якому ви відправите код для підтвердження факту виконаних робіт з даної ТТ та Вашої присутності");
-            intent.putExtras(bundle);
-            ActivityCompat.startActivityForResult(unwrap(context), intent, NEED_UPDATE_UI_REQUEST, null);
-
+            if (picker == null) {
+                if (!(unwrap(context) instanceof ComponentActivity host)) {
+                    logPtt("open", null, "unsupported_host");
+                    return;
+                }
+                picker = host.getActivityResultRegistry().register("ekl_ptt_" + UUID.randomUUID(),
+                        new ActivityResultContracts.StartActivityForResult(), this::onPttResult);
+            }
             EKLDataHolder.Companion.instance().init();
+            pickerOpen = true;
+            picker.launch(intent);
+        } catch (RuntimeException e) {
+            pickerOpen = false;
+            pttError("open", null, e);
         }
     }
 
-    private void sendEKL(Context context, String telType) {
-        if (internetStatus == 1)
-            responseSendPTTEKLCode(telType, new ExchangeInterface.ExchangeResponseInterfaceSingle() {
+    private EKL_SDB newEklRequest(UsersSDB recipient) {
+        EKL_SDB request = new EKL_SDB();
+        request.userId = wp.getUser_id();
+        request.sotrId = recipient.id;
+        request.clientId = wp.getClient_id();
+        request.addressId = addressId;
+        request.dad2 = dad2;
+        request.department = recipient.otdelId != null ? recipient.otdelId : 0;
+        return request;
+    }
+
+    private void saveSentEkl(UsersSDB recipient, EKL_SDB request, EKLRespData response) {
+        request.id = response.requestId;
+        request.state = true;
+        request.eklHashCode = response.codeHash;
+        request.vpi = System.currentTimeMillis() / 1000;
+        SQL_DB.eklDao().insertAll(Collections.singletonList(request));
+
+        // A late response belongs to the original recipient, not the current selection.
+        boolean current = user == recipient && isDialogActive();
+        logPtt("sent", request.sotrId, "request_id=" + request.id + " current=" + current);
+        if (current) {
+            ekl = request;
+            enterCode = false;
+            Toast.makeText(context, "Код Представителю Торговой Точки отправлен", Toast.LENGTH_SHORT).show();
+        }
+    }
+
+    private void sendEKL(Context context, String telType, UsersSDB recipient) {
+        if (!canSendTo(recipient, telType)) return;
+        if (internetStatus == 1) {
+            EKL_SDB request = newEklRequest(recipient);
+            responseSendPTTEKLCode(recipient.id, telType, new ExchangeInterface.ExchangeResponseInterfaceSingle() {
                 @Override
                 public <T> void onSuccess(T data) {
                     try {
-                        enterCode = false;
-                        EKLRespData resp = (EKLRespData) data;
-
-                        Gson gson = new Gson();
-                        String json = gson.toJson(resp);
-                        JsonObject convertedObject = new Gson().fromJson(json, JsonObject.class);
-
-                        Globals.writeToMLOG("RESP", "DialogEKL.sendStartEKL/onResponse/onSuccess", "convertedObject: " + convertedObject);
-                        Log.e("DialogEKL", "sendStartEKL/onResponse: " + convertedObject);
-
-                        // Создание в БД нового ЭКЛ-а
-                        EKL_SDB ekl_sdb = new EKL_SDB();
-                        ekl_sdb.id = resp.requestId;
-                        ekl_sdb.userId = wp.getUser_id();    // App User
-                        ekl_sdb.sotrId = user.id;   // PTT
-                        ekl_sdb.clientId = wp.getClient_id();
-                        ekl_sdb.addressId = wp.getAddr_id();
-                        ekl_sdb.dad2 = wp.getCode_dad2();
-                        ekl_sdb.department = user.otdelId != null ? user.otdelId : 0;   // Добавлен отдел, при отправке ЭКЛ
-                        ekl_sdb.state = true;
-                        ekl_sdb.eklHashCode = resp.codeHash;
-                        ekl_sdb.vpi = System.currentTimeMillis() / 1000;
-
-                        // Запись ЭКЛ-а для текущего окна
-                        ekl = ekl_sdb;
-
-                        Log.e("DialogEKL", "ekl_sdb: " + ekl_sdb.id);
-                        Log.e("DialogEKL", "ekl_sdb: " + ekl_sdb.dad2);
-
-                        Globals.writeToMLOG("RESP", "DialogEKL.sendStartEKL/onResponse/onSuccess/Хочу_понимать_какой_экл_я_сохраняю", "ekl_sdb: " + new Gson().toJson(ekl_sdb));
-
-                        // Запись ЭКЛ-а в базу данных
-                        SQL_DB.eklDao().insertAll(Collections.singletonList(ekl_sdb));
-
-//                                Toast.makeText(context, "Код отправлен. Ответ: " + convertedObject, Toast.LENGTH_LONG).show();
-
-                        Toast.makeText(context, "Код Представителю Торговой Точки отправлен", Toast.LENGTH_SHORT).show();
+                        saveSentEkl(recipient, request, (EKLRespData) data);
                     } catch (Exception e) {
                         Globals.writeToMLOG("RESP", "DialogEKL.sendStartEKL/onResponse/onSuccess/Exception", "Exception e: " + e);
                     }
@@ -748,11 +759,12 @@ public class DialogEKL {
 
                 @Override
                 public void onFailure(ErrorData errorData) {
+                    if (!isDialogActive() || recipient != user) return;
                     String subTitle = "";
                     if (errorData.getErrorMessage() != null && !errorData.getErrorMessage().isEmpty())
                         subTitle = "Відповідь від сервера";
 
-                    if (errorData.getErrorType().equals("error_messenger_not_registered")) {
+                    if ("error_messenger_not_registered".equals(errorData.getErrorType())) {
                         new MessageDialogBuilder(unwrap(context))
                                 .setTitle(errorData.getErrorParams() != null && errorData.getErrorParams().getTitle() != null ?
                                         errorData.getErrorParams().getTitle() : "УВАГА!")
@@ -760,7 +772,8 @@ public class DialogEKL {
                                 .setStatus(DialogStatus.ERROR)
                                 .setMessage(errorData.getErrorMessage())
                                 .setOnConfirmAction(() -> {
-                                    sendRegistrationInTelegram(telType);
+                                    if (!canSendTo(recipient, "register_" + telType)) return Unit.INSTANCE;
+                                    sendRegistrationInTelegram(recipient.id, telType);
                                     Toast.makeText(context, "СМС з посиланням відправлений представнику ПТТ, у разі потреби допоможіть йому завершити налаштування", Toast.LENGTH_LONG).show();
                                     return Unit.INSTANCE;
                                 })
@@ -769,7 +782,7 @@ public class DialogEKL {
                     } else
 
                         new MessageDialogBuilder(unwrap(context))
-                                .setTitle(errorData.getErrorParams().getTitle() != null ?
+                                .setTitle(errorData.getErrorParams() != null && errorData.getErrorParams().getTitle() != null ?
                                         errorData.getErrorParams().getTitle() : "Виникла помилка")
                                 .setSubTitle(subTitle)
                                 .setStatus(DialogStatus.ERROR)
@@ -778,39 +791,8 @@ public class DialogEKL {
                                 )
                                 .show();
                 }
-
-
-//            @Override
-//            public void onFailure(String error) {
-//                try {
-//                    if (error.equals("register_messenger")) {
-//                        DialogData dialogData = new DialogData(context);
-//                        dialogData.setTitle("Внимание! Получатель сообщения (ПТТ) ещё не подключён к нашему боту.");
-//                        dialogData.setText("Для того, чтобы он подключился, нажмите кнопку ОК. На телефон ПТТ будет отправлена SMS с ссылкой, " +
-//                                "перейдя по которой он автоматически подключится к нашему боту и Вы сможете отправлять сообщения ему через мессенджер.");
-//                        dialogData.setOk("Ok", () -> {
-//                            sendRegistrationInTelegram(telType);
-//                        });
-//                        dialogData.setCancel("Нет", dialogData::dismiss);
-//                        dialogData.setClose(dialogData::dismiss);
-//                        dialogData.show();
-//                    } else {
-//                        Globals.writeToMLOG("FAIL", "DialogEKL.sendStartEKL/onFailure", "t: " + error);
-//                        Log.e("DialogEKL", "sendStartEKL/onFailure: " + error);
-//                        Toast.makeText(context, "При отправке кода ЭКЛ возникла ошибка, повторите попытку позже или обратитесь к Вашему руководителю. Ошибка: " + error, Toast.LENGTH_LONG).show();
-//
-//                        DialogData dialogData = new DialogData(context);
-//                        dialogData.setTitle("Виникла помилка: ");
-//                        dialogData.setText(error);
-//                        dialogData.setClose(dialogData::dismiss);
-//                        dialogData.show();
-//                    }
-//                } catch (Exception e) {
-//                    Globals.writeToMLOG("RESP", "DialogEKL.sendStartEKL/onResponse/onFailure/Exception", "Exception e: " + e);
-//                }
-//            }
             });
-        else
+        } else
             new MessageDialogBuilder(unwrap(context))
                     .setTitle("Помилка!")
                     .setStatus(DialogStatus.ERROR)
@@ -820,13 +802,13 @@ public class DialogEKL {
     }
 
 
-    private void sendRegistrationInTelegram(String telType) {
+    private void sendRegistrationInTelegram(int pttId, String telType) {
         try {
             StandartData data = new StandartData();
             data.mod = "sms_verification";
             data.act = "sms_messenger_registration_url";
 
-            data.sotr_id = String.valueOf(user.id);
+            data.sotr_id = String.valueOf(pttId);
             data.messenger_type = telType;
 
             Gson gson = new Gson();
@@ -853,151 +835,100 @@ public class DialogEKL {
     }
 
 
-    private void updatePTTClientList() {
-        progress = new ProgressViewModel(1);
-        loadingDialog = new LoadingDialogWithPercent(unwrap(context), progress);
-        loadingDialog.show();
-
-        progress.onNextEvent("Оновлюю список ТПП", 6_600);
-
-        new EKLRequests().getPTTByAddress(wp.getAddr_id(), new Clicks.clickObjectAndStatus() {
-            @Override
-            public void onSuccess(Object data) {
-                try {
-                    EKLRequests.PTTRequest pttRequest = (EKLRequests.PTTRequest) data;
-
-                    if (pttRequest.state) {
-                        if (pttRequest.list != null && pttRequest.list.size() > 0) {
-                            List<UserSDBJoin> newPttList = new ArrayList<>();
-                            for (EKLRequests.PTT item : pttRequest.list) {
-
-                                boolean userExists = allUsersLJoinTovGrps.stream()
-                                        .anyMatch(existingUser -> existingUser.fio.equals(item.fio));
-
-                                if (userExists) {
-                                    Log.e("userSDB", "Пользователь с fio " + item.fio + " уже существует, пропускаем.");
-                                    continue;
-                                }
-
-                                UserSDBJoin userSDBJoin = new UserSDBJoin();
-
-                                userSDBJoin.id = Integer.valueOf(item.userId);
-                                userSDBJoin.fio = item.fio;
-                                userSDBJoin.tel = item.tel != null ? item.tel : "";
-                                userSDBJoin.tel2 = item.tel2;
-                                userSDBJoin.authorId = (Integer) item.authorId;
-                                userSDBJoin.clientId = Integer.valueOf(item.clientId);
-                                if (item.otdelId != null) {
-                                    try {
-                                        if (item.otdelId instanceof Number) {
-                                            // Если это Number (Integer, Double и т.д.)
-                                            userSDBJoin.otdelId = ((Number) item.otdelId).intValue();
-                                        } else if (item.otdelId instanceof String) {
-                                            // Если это строка, пытаемся конвертировать в Integer
-                                            userSDBJoin.otdelId = Integer.parseInt((String) item.otdelId);
-                                        } else {
-                                            // Если тип неизвестен, устанавливаем значение по умолчанию
-                                            userSDBJoin.otdelId = 0;
-                                        }
-                                    } catch (NumberFormatException e) {
-                                        // Если строка не может быть преобразована в число
-                                        userSDBJoin.otdelId = 0;
-                                    }
-                                } else {
-                                    // Если значение null, устанавливаем значение по умолчанию
-                                    userSDBJoin.otdelId = 0;
-                                }
-//                                        userSDBJoin.otdelId = item.otdelId != null ? (Integer) item.otdelId : 0;
-                                userSDBJoin.department = (Integer) item.department;
-                                userSDBJoin.sendSms = item.sendSms;
-                                userSDBJoin.workAddrId = wp.getAddr_id();
-
-                                Log.e("userSDB", "~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~");
-                                Log.e("userSDB", "id: " + userSDBJoin.id);
-                                Log.e("userSDB", "tel: " + userSDBJoin.tel);
-                                Log.e("userSDB", "otdel_id: " + userSDBJoin.otdelId);
-                                Log.e("userSDB", "workAddrId: " + userSDBJoin.workAddrId);
-                                newPttList.add(userSDBJoin);
-                            }
-                            List<UsersSDB> usersSDBList = new ArrayList<>();
-                            for (UserSDBJoin userSDBJoin : newPttList) {
-                                usersSDBList.add(mapToUsersSDB(userSDBJoin));
-                            }
-
-                            allUsersLJoinTovGrps.addAll(newPttList);
-
-                            SQL_DB.usersDao().insertAll(usersSDBList);
-
-                            Log.e("userSDB!!!", "size: " + newPttList.size());
-
-                            adapterUser = new AutoTextUsersViewHolder(
-                                    context,
-                                    android.R.layout.simple_dropdown_item_1line,
-                                    newPttList
-                            );
-                            adapterUser.setAdditionalInformation(AutoTextUsersViewHolder.AutoTextUserEnum.DEPARTMENT);
-//                                    sotr.setAdapter(adapterUser);
-
-                            progress.onCompleted();
-                            Toast.makeText(context, "Список ПТТ Оновлено!", Toast.LENGTH_SHORT).show();
-
-                            startUFMD();
-
-                        }
-                    } else {
-                        progress.onCanceled();
-                        new MessageDialogBuilder(unwrap(context))
-                                .setTitle("Виникла помилка при отриманні переліку ПТТ")
-                                .setStatus(DialogStatus.ERROR)
-                                .setOnCancelAction(() -> Unit.INSTANCE
-                                )
-                                .show();
-                    }
-                } catch (Exception e) {
-                    progress.onCanceled();
-                    Log.e("EKLRequests", "Exception e: " + e.getMessage());
-                    new MessageDialogBuilder(unwrap(context))
-                            .setTitle("Виникла помилка при отриманні переліку ПТТ")
-                            .setStatus(DialogStatus.ERROR)
-                            .setMessage(e.getMessage() != null ? e.getMessage() : "Помилка не визначена")
-                            .setOnCancelAction(() -> Unit.INSTANCE
-                            )
-                            .show();
+    private void updatePTTClientList(boolean automatic) {
+        if (!isDialogActive() || pickerOpen || refreshing) return;
+        String session = Globals.getCurrentSessionId();
+        if (!isPttSessionCurrent(session)) return;
+        refreshing = true;
+        logPtt("refresh", null, automatic ? "start source=auto fired=null" : "start source=manual");
+        try {
+            progress = new ProgressViewModel(1);
+            loadingDialog = new LoadingDialogWithPercent(unwrap(context), progress);
+            loadingDialog.show();
+            progress.onNextEvent("Оновлюю список ТПП", 6_600);
+            new EKLRequests().getPTTByAddress(addressId, new Clicks.clickObjectAndStatus() {
+                @Override
+                public void onSuccess(Object data) {
+                    EKLRequests.PTTRequest response = (EKLRequests.PTTRequest) data;
+                    if (!isDialogActive()) return;
+                    pttOperations.add(Single.fromCallable(() -> savePttList(response.list, session))
+                            .subscribeOn(Schedulers.io())
+                            .observeOn(AndroidSchedulers.mainThread())
+                            .subscribe(saved -> {
+                                refreshing = false;
+                                logPtt("refresh", null, "received=" + response.list.size() + " saved=" + saved);
+                                if (!isDialogActive()) return;
+                                progress.onCompleted();
+                                if (!isPttSessionCurrent(session)) return;
+                                if (!automatic) Toast.makeText(context, "Список ПТТ Оновлено!", Toast.LENGTH_SHORT).show();
+                                openLocalPttList();
+                            }, error -> refreshFailed("Не вдалося зберегти перелік ПТТ", error, automatic, session)));
                 }
-            }
 
-            @Override
-            public void onFailure(String error) {
-                Globals.writeToMLOG("INFO", "getPTTByAddress/RES/onFailure", "String error: " + error);
-                new MessageDialogBuilder(unwrap(context))
-                        .setTitle("Виникла помилка при отриманні переліку ПТТ")
-                        .setStatus(DialogStatus.ERROR)
-                        .setMessage(error)
-                        .setOnCancelAction(() -> Unit.INSTANCE
-                        )
-                        .show();
-                progress.onCanceled();
-//                        DialogData dialogData = new DialogData(context);
-//                        dialogData.setTitle("Виникла помилка при отриманні переліку ПТТ");
-//                        dialogData.setText(error);
-//                        dialogData.setClose(dialogData::dismiss);
-//                        dialogData.show();
-            }
-        });
-
+                @Override
+                public void onFailure(String error) {
+                    refreshFailed(error, null, automatic, session);
+                }
+            });
+        } catch (RuntimeException e) {
+            refreshFailed("Не вдалося оновити перелік ПТТ", e, automatic, session);
+        }
     }
+
+    private int savePttList(List<EKLRequests.PTT> rows, String session) {
+        return pttDb.runInTransaction(() -> {
+            if (!isPttSessionCurrent(session)) throw new IllegalStateException("PTT session changed");
+            List<UsersSDB> updates = new ArrayList<>();
+            for (EKLRequests.PTT row : rows) {
+                Integer id = row == null ? null : EklPttData.number(row.userId);
+                if (id == null || id <= 0) {
+                    logPtt("refresh_skip", id, "invalid_id");
+                    continue;
+                }
+                Integer rowAddress = EklPttData.number(row.workAddrId);
+                if (rowAddress != null && rowAddress > 0 && rowAddress != addressId) {
+                    logPtt("refresh_skip", id, "address_mismatch");
+                    continue;
+                }
+                UsersSDB existing = pttDb.usersDao().getById(id);
+                updates.add(EklPttData.merge(existing, row, id, addressId));
+                if (row.fired == null) logPtt("refresh", id, "fired=null");
+            }
+            pttDb.usersDao().insertAll(updates);
+            return updates.size();
+        });
+    }
+
+    private void refreshFailed(String message, Throwable error, boolean automatic, String session) {
+        refreshing = false;
+        logPtt("refresh_failed", null, error == null ? "request_failed" : error.getClass().getSimpleName());
+        if (!isDialogActive()) return;
+        if (progress != null) progress.onCanceled();
+        if (!isPttSessionCurrent(session)) return;
+        if (automatic) {
+            openLocalPttList();
+            return;
+        }
+        new MessageDialogBuilder(unwrap(context))
+                .setTitle("Виникла помилка при отриманні переліку ПТТ")
+                .setStatus(DialogStatus.ERROR)
+                .setMessage(message != null ? message : "Помилка не визначена")
+                .setOnCancelAction(() -> Unit.INSTANCE)
+                .show();
+    }
+
 
     /**
      * 06.06.23.
      * Нажатие на кнопку "Отправить код птт".
      */
-    private void pressButtonSend() {
+    private void pressButtonSend(UsersSDB recipient) {
         new MessageDialogBuilder(unwrap(context))
                 .setTitle("Увага!")
                 .setStatus(DialogStatus.ALERT)
                 .setMessage("Для відправлення ЄКЛ краще використовувати Вайбер чи Телеграмм. \n\nВідмовитись від відправлення ЄКЛ за допомогою СМС?")
                 .setOnCancelAction("Ні", () -> {
-                            sendSMSToPTT();
+                            sendSMSToPTT(recipient);
                             return Unit.INSTANCE;
                         }
                 )
@@ -1011,100 +942,60 @@ public class DialogEKL {
      * Функционал который отправляет SMS Сообщение ПТТшнику на телефон.
      * Все проверки и анализ инфы которая возвращается.
      */
-    private void sendSMSToPTT() {
+    private void sendSMSToPTT(UsersSDB recipient) {
+        if (!canSendTo(recipient, "sms")) return;
         try {
             Toast.makeText(context, "Дождитесь сообщения об окончании работы", Toast.LENGTH_LONG).show();
-            if (user != null) {
-                Globals.writeToMLOG("RESP", "DialogEKL.sendStartEKL/", "user: " + user);
-                if (enterCode) {
-                    Globals.writeToMLOG("RESP", "DialogEKL.sendStartEKL/", "enterCode: " + enterCode);
-                    if (internetStatus == 1) {
-                        Globals.writeToMLOG("RESP", "DialogEKL.sendStartEKL/internetStatus", "internetStatus: " + internetStatus);
-                        responseSendPTTEKLCode(new ExchangeInterface.ExchangeResponseInterfaceSingle() {
-                            @Override
-                            public <T> void onSuccess(T data) {
-                                try {
-                                    enterCode = false;
-                                    EKLRespData resp = (EKLRespData) data;
-
-                                    Gson gson = new Gson();
-                                    String json = gson.toJson(resp);
-                                    JsonObject convertedObject = new Gson().fromJson(json, JsonObject.class);
-
-                                    Globals.writeToMLOG("RESP", "DialogEKL.sendStartEKL/onResponse/onSuccess", "convertedObject: " + convertedObject);
-                                    Log.e("DialogEKL", "sendStartEKL/onResponse: " + convertedObject);
-
-
-                                    // Создание в БД нового ЭКЛ-а
-                                    EKL_SDB ekl_sdb = new EKL_SDB();
-                                    ekl_sdb.id = resp.requestId;
-                                    ekl_sdb.userId = wp.getUser_id();    // App User
-                                    ekl_sdb.sotrId = user.id;   // PTT
-                                    ekl_sdb.clientId = wp.getClient_id();
-                                    ekl_sdb.addressId = wp.getAddr_id();
-                                    ekl_sdb.dad2 = wp.getCode_dad2();
-                                    ekl_sdb.department = user.otdelId != null ? user.otdelId : 0;   // Добавлен отдел, при отправке ЭКЛ
-                                    ekl_sdb.state = true;
-                                    ekl_sdb.eklHashCode = resp.codeHash;
-                                    ekl_sdb.vpi = System.currentTimeMillis() / 1000;
-
-                                    // Запись ЭКЛ-а для текущего окна
-                                    ekl = ekl_sdb;
-
-                                    Log.e("DialogEKL", "ekl_sdb: " + ekl_sdb.id);
-                                    Log.e("DialogEKL", "ekl_sdb: " + ekl_sdb.dad2);
-
-                                    // Запись ЭКЛ-а в базу данных
-                                    SQL_DB.eklDao().insertAll(Collections.singletonList(ekl_sdb));
-
-//                                Toast.makeText(context, "Код отправлен. Ответ: " + convertedObject, Toast.LENGTH_LONG).show();
-
-                                    Toast.makeText(context, "Код Представителю Торговой Точки отправлен", Toast.LENGTH_SHORT).show();
-                                } catch (Exception e) {
-                                    Toast.makeText(context, "Возникла ошибка при отправке ЭКЛ. Обратитесь к руководителю", Toast.LENGTH_SHORT).show();
-                                    Globals.writeToMLOG("RESP", "DialogEKL.sendStartEKL/onResponse/onSuccess/Exception", "Exception e: " + e);
-                                }
-                            }
-
-                            @Override
-                            public void onFailure(ErrorData errorData) {
-                                Globals.writeToMLOG("FAIL", "DialogEKL.sendStartEKL/onFailure", "t: " + errorData.getErrorMessage());
-                                Log.e("DialogEKL", "sendStartEKL/onFailure: " + errorData.getErrorMessage());
-//                                Toast.makeText(context, "При отправке кода ЭКЛ возникла ошибка, повторите попытку позже или обратитесь к Вашему руководителю. Ошибка: " + error, Toast.LENGTH_LONG).show();
-                                String subTitle = "";
-                                if (errorData.getErrorMessage() != null && !errorData.getErrorMessage().isEmpty())
-                                    subTitle = "Відповідь від сервера";
-                                new MessageDialogBuilder(unwrap(context))
-                                        .setTitle(errorData.getErrorParams() != null && errorData.getErrorParams().getTitle() != null ?
-                                                errorData.getErrorParams().getTitle() : "При отправке кода ЭКЛ возникла ошибка, повторите попытку позже или обратитесь к Вашему руководителю.")
-                                        .setSubTitle(subTitle)
-                                        .setStatus(DialogStatus.ERROR)
-                                        .setMessage(errorData.getErrorMessage() != null ? errorData.getErrorMessage() : "Помилка не визначена")
-                                        .setOnCancelAction(() -> Unit.INSTANCE
-                                        )
-                                        .show();
-                            }
-
-                        });
-                    } else {
-
-                        new MessageDialogBuilder(unwrap(context))
-                                .setTitle("Помилка!")
-                                .setStatus(DialogStatus.ERROR)
-                                .setMessage("Обнаружена проблема с сетью, проверьте интернет соединение и повторите попытку позже.")
-                                .setOnConfirmAction(() -> Unit.INSTANCE)
-                                .show();
-
-                        Toast.makeText(context, "Обнаружена проблема с сетью, проверьте интернет соединение и повторите попытку позже.", Toast.LENGTH_SHORT).show();
-                        Globals.writeToMLOG("RESP", "DialogEKL.sendStartEKL/", "Обнаружена проблема с сетью, проверьте интернет соединение и повторите попытку позже.");
+            if (!enterCode) {
+                Toast.makeText(context, "Вы уже отправили КОД ПТТшнику", Toast.LENGTH_LONG).show();
+                Globals.writeToMLOG("RESP", "DialogEKL.sendStartEKL/", "Вы уже отправили КОД ПТТшнику");
+                return;
+            }
+            if (internetStatus == 1) {
+                Globals.writeToMLOG("RESP", "DialogEKL.sendStartEKL/internetStatus", "internetStatus: " + internetStatus);
+                EKL_SDB request = newEklRequest(recipient);
+                responseSendPTTEKLCode(recipient.id, new ExchangeInterface.ExchangeResponseInterfaceSingle() {
+                    @Override
+                    public <T> void onSuccess(T data) {
+                        try {
+                            saveSentEkl(recipient, request, (EKLRespData) data);
+                        } catch (Exception e) {
+                            Toast.makeText(context, "Возникла ошибка при отправке ЭКЛ. Обратитесь к руководителю", Toast.LENGTH_SHORT).show();
+                            Globals.writeToMLOG("RESP", "DialogEKL.sendStartEKL/onResponse/onSuccess/Exception", "Exception e: " + e);
+                        }
                     }
-                } else {
-                    Toast.makeText(context, "Вы уже отправили КОД ПТТшнику", Toast.LENGTH_LONG).show();
-                    Globals.writeToMLOG("RESP", "DialogEKL.sendStartEKL/", "Вы уже отправили КОД ПТТшнику");
-                }
+
+                    @Override
+                    public void onFailure(ErrorData errorData) {
+                        if (!isDialogActive() || user != recipient) return;
+                        Globals.writeToMLOG("FAIL", "DialogEKL.sendStartEKL/onFailure", "t: " + errorData.getErrorMessage());
+                        Log.e("DialogEKL", "sendStartEKL/onFailure: " + errorData.getErrorMessage());
+                        String subTitle = "";
+                        if (errorData.getErrorMessage() != null && !errorData.getErrorMessage().isEmpty())
+                            subTitle = "Відповідь від сервера";
+                        new MessageDialogBuilder(unwrap(context))
+                                .setTitle(errorData.getErrorParams() != null && errorData.getErrorParams().getTitle() != null ?
+                                        errorData.getErrorParams().getTitle() : "При отправке кода ЭКЛ возникла ошибка, повторите попытку позже или обратитесь к Вашему руководителю.")
+                                .setSubTitle(subTitle)
+                                .setStatus(DialogStatus.ERROR)
+                                .setMessage(errorData.getErrorMessage() != null ? errorData.getErrorMessage() : "Помилка не визначена")
+                                .setOnCancelAction(() -> Unit.INSTANCE
+                                )
+                                .show();
+                    }
+
+                });
             } else {
-                Toast.makeText(context, "Выберите сотрудника для отправки ЭКЛа", Toast.LENGTH_LONG).show();
-                Globals.writeToMLOG("RESP", "DialogEKL.sendStartEKL/", "Выберите сотрудника для отправки ЭКЛа");
+
+                new MessageDialogBuilder(unwrap(context))
+                        .setTitle("Помилка!")
+                        .setStatus(DialogStatus.ERROR)
+                        .setMessage("Обнаружена проблема с сетью, проверьте интернет соединение и повторите попытку позже.")
+                        .setOnConfirmAction(() -> Unit.INSTANCE)
+                        .show();
+
+                Toast.makeText(context, "Обнаружена проблема с сетью, проверьте интернет соединение и повторите попытку позже.", Toast.LENGTH_SHORT).show();
+                Globals.writeToMLOG("RESP", "DialogEKL.sendStartEKL/", "Обнаружена проблема с сетью, проверьте интернет соединение и повторите попытку позже.");
             }
         } catch (Exception e) {
             Globals.writeToMLOG("ERROR", "DialogEKL.sendStartEKL/buttonSend.setOnClickListener", "Exception e: " + e);
@@ -1132,10 +1023,10 @@ public class DialogEKL {
     }
 
 
-    private String editingPTTLinkVersion2() {
+    private String editingPTTLinkVersion2(String name) {
         // Формирование основного пути с параметрами
 
-        String link = String.format("/mobile.php?mod=sotr_list**act=add_list**search=%s", EKLDataHolder.Companion.instance().getUsersPTTName());
+        String link = String.format("/mobile.php?mod=sotr_list**act=add_list**search=%s", name);
 
         // Получаем данные пользователя
         AppUsersDB appUser = AppUserRealm.getAppUserById(userId);
@@ -1219,15 +1110,15 @@ public class DialogEKL {
      * 14.07.2021
      * Запрос на отправку СМСки ПТТшнику.
      */
-    public void responseSendPTTEKLCode(ExchangeInterface.ExchangeResponseInterfaceSingle exchange) {
+    private void responseSendPTTEKLCode(int pttId, ExchangeInterface.ExchangeResponseInterfaceSingle exchange) {
         StandartData data = new StandartData();
         data.mod = "sms_verification";
         data.act = "verification_send";
 
 //        data.sotr_id = "19652";
         data.option_id = 84007;
-        data.sotr_id = String.valueOf(user.id);
-        data.code_dad2 = String.valueOf(wp.getCode_dad2());
+        data.sotr_id = String.valueOf(pttId);
+        data.code_dad2 = String.valueOf(dad2);
         data.tel_type = telType;
 
         Gson gson = new Gson();
@@ -1241,7 +1132,7 @@ public class DialogEKL {
             @Override
             public void onResponse(Call<EKLRespData> call, Response<EKLRespData> response) {
                 if (response.body() != null) {
-                    if (response.body().state) {
+                    if (Boolean.TRUE.equals(response.body().state)) {
                         Log.e("Result", "response: " + response.toString());
                         exchange.onSuccess(response.body());
                     } else {
@@ -1266,14 +1157,14 @@ public class DialogEKL {
      * 30.05.23.
      * Сделано для кнопок "отпарвить на телеграмм", "отправить на вайбер"
      */
-    public void responseSendPTTEKLCode(String telType, ExchangeInterface.ExchangeResponseInterfaceSingle exchange) {
+    private void responseSendPTTEKLCode(int pttId, String telType, ExchangeInterface.ExchangeResponseInterfaceSingle exchange) {
         StandartData data = new StandartData();
         data.mod = "sms_verification";
         data.act = "verification_send";
 
         data.option_id = 84007;
-        data.sotr_id = String.valueOf(user.id);
-        data.code_dad2 = String.valueOf(wp.getCode_dad2());
+        data.sotr_id = String.valueOf(pttId);
+        data.code_dad2 = String.valueOf(dad2);
         data.tel_type = telType;
 
         Gson gson = new Gson();
@@ -1289,7 +1180,7 @@ public class DialogEKL {
                 try {
                     if (response.body() != null) {
                         Globals.writeToMLOG("INFO", "responseSendPTTEKLCode/TELEGRAM", "response.body(): " + new Gson().toJson(response.body()));
-                        if (response.body().state) {
+                        if (Boolean.TRUE.equals(response.body().state)) {
                             exchange.onSuccess(response.body());
                         } else {
 //                            if (response.body().additional_action != null && response.body().additional_action.equals("register_messenger")) {
@@ -1529,8 +1420,8 @@ public class DialogEKL {
      * одного телефона) у пользователя.
      */
     private void setTel() {
-        String telNumber1 = EKLDataHolder.Companion.instance().getUsersPTTNumberTel1();
-        String telNumber2 = EKLDataHolder.Companion.instance().getUsersPTTNumberTel2();
+        String telNumber1 = user.tel;
+        String telNumber2 = user.tel2;
 
         if (telNumber1 != null) {
             tel.setVisibility(View.VISIBLE);
@@ -1540,7 +1431,7 @@ public class DialogEKL {
                     if (tel.getText().length() > 0) {
                         tel.setText("");
                     }
-                    tel.showDropDown();
+                    showPhoneList();
                 });
 
                 // Создаю адаптер
@@ -1558,7 +1449,10 @@ public class DialogEKL {
                         android.R.layout.simple_list_item_1, telNumber);
 
                 tel.setAdapter(adapter);
-                tel.showDropDown();
+                UsersSDB selected = user;
+                tel.post(() -> {
+                    if (user == selected) showPhoneList();
+                });
                 tel.setOnItemClickListener((parent, arg1, position, arg3) -> {
                     Object item = parent.getItemAtPosition(position);
                     if (item instanceof String) {
@@ -1595,6 +1489,15 @@ public class DialogEKL {
             }
 
             callPTT();
+        }
+    }
+
+    private void showPhoneList() {
+        if (!isDialogActive() || !tel.isAttachedToWindow() || tel.getWindowToken() == null) return;
+        try {
+            tel.showDropDown();
+        } catch (WindowManager.BadTokenException e) {
+            logPtt("phone_list", user == null ? null : user.id, "window_closed");
         }
     }
 
@@ -1719,37 +1622,12 @@ public class DialogEKL {
         return spannableString;
     }
 
-    private UsersSDB mapToUsersSDB(UserSDBJoin userSDBJoin) {
-        UsersSDB usersSDB = new UsersSDB();
-        usersSDB.id = userSDBJoin.id;
-        usersSDB.fio = userSDBJoin.fio;
-        usersSDB.tel = userSDBJoin.tel;
-        usersSDB.tel2 = userSDBJoin.tel2;
-        usersSDB.clientId = userSDBJoin.clientId != null ? String.valueOf(userSDBJoin.clientId) : null;
-        usersSDB.department = userSDBJoin.department;
-        usersSDB.otdelId = userSDBJoin.otdelId;
-        usersSDB.dtUpdate = userSDBJoin.dtUpdate;
-        usersSDB.authorId = userSDBJoin.authorId;
-        usersSDB.cityId = userSDBJoin.cityId;
-        usersSDB.workAddrId = userSDBJoin.workAddrId;
-        usersSDB.inn = userSDBJoin.inn;
-        usersSDB.sendSms = userSDBJoin.sendSms;
-        usersSDB.reportCount = userSDBJoin.reportCount;
-        usersSDB.reportDate01 = userSDBJoin.reportDate01;
-        usersSDB.reportDate05 = userSDBJoin.reportDate05;
-        usersSDB.reportDate20 = userSDBJoin.reportDate20;
-        usersSDB.reportDate40 = userSDBJoin.reportDate40;
-        // Добавьте преобразование других полей, если необходимо.
-        return usersSDB;
-    }
-
 
     private Activity unwrap(Context context) {
         while (!(context instanceof Activity) && context instanceof ContextWrapper) {
             context = ((ContextWrapper) context).getBaseContext();
         }
-        assert context instanceof Activity;
-        return (Activity) context;
+        return context instanceof Activity ? (Activity) context : null;
     }
 
     /**

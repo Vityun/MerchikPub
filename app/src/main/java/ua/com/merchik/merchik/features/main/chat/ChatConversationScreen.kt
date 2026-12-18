@@ -4,7 +4,6 @@ package ua.com.merchik.merchik.features.main.chat
 
 import androidx.activity.ComponentActivity
 import androidx.compose.animation.animateContentSize
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -54,7 +53,6 @@ import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.ViewCompositionStrategy
 import androidx.compose.ui.res.colorResource
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDecoration
@@ -147,13 +145,13 @@ internal fun ChatConversationItems(
     val showId = uiState.settingsItems.firstOrNull { it.key == "id" }?.isEnabled != false
     val showTime = uiState.settingsItems.firstOrNull { it.key == "dt" }?.isEnabled != false
     val preview = viewModel.preview
+    val chatId = viewModel.chatId
+    var viewedIds by remember(viewModel, chatId, preview) { mutableStateOf(emptySet<Int>()) }
     val lifecycleOwner = LocalLifecycleOwner.current
     val windowInfo = LocalWindowInfo.current
-    LaunchedEffect(viewModel, listState, lifecycleOwner, windowInfo, preview) {
-        if (preview) return@LaunchedEffect
-        val chatId = viewModel.chatId
+    LaunchedEffect(viewModel, chatId, listState, lifecycleOwner, windowInfo, preview) {
         lifecycleOwner.lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
-            ChatNotifications.conversationVisible(chatId, true)
+            if (!preview) ChatNotifications.conversationVisible(chatId, true)
             try {
                 snapshotFlow {
                     if (windowInfo.isWindowFocused && !state.loading && !state.loadError) visibleMessageIds(listState)
@@ -161,9 +159,16 @@ internal fun ChatConversationItems(
                 }
                     .distinctUntilChanged()
                     .debounce(500)
-                    .collect { viewModel.markVisibleRead(it) }
+                    .collect { ids ->
+                        // Preview keeps its own read history. Real reads are confirmed by Room.
+                        if (preview) viewedIds = viewedIds + ids
+                        else {
+                            viewedIds = ids.toSet()
+                            viewModel.markVisibleRead(ids)
+                        }
+                    }
             } finally {
-                ChatNotifications.conversationVisible(chatId, false)
+                if (!preview) ChatNotifications.conversationVisible(chatId, false)
             }
         }
     }
@@ -180,7 +185,10 @@ internal fun ChatConversationItems(
         Box(Modifier.weight(1f).fillMaxWidth()) {
             LazyColumn(Modifier.fillMaxSize(), state = listState, contentPadding = PaddingValues(vertical = 2.dp)) {
                 items(dataItems, key = { it.stableId.toInt() }) { item ->
-                    ChatMessage(item.rawObj.first() as ChatMessageItem, fontOffset, showId, showTime)
+                    val message = item.rawObj.first() as ChatMessageItem
+                    val viewed = message.id in viewedIds
+                    val read = if (preview) viewed else message.readAt > 0
+                    ChatMessage(message, read, viewed && !state.readError, fontOffset, showId, showTime)
                 }
             }
             if (state.loading) {
@@ -196,14 +204,20 @@ internal fun ChatConversationItems(
 }
 
 @Composable
-private fun ChatMessage(message: ChatMessageItem, fontOffset: Float, showId: Boolean, showTime: Boolean) {
+private fun ChatMessage(
+    message: ChatMessageItem,
+    read: Boolean,
+    reading: Boolean,
+    fontOffset: Float,
+    showId: Boolean,
+    showTime: Boolean
+) {
     val context = LocalContext.current
     val text = remember(message.text, context) {
         NativeTextLinks.toAnnotatedString(message.content) {
             NativeTextActions.perform(context, it)
         }
     }
-    val read = message.readAt > 0
     val shape = RoundedCornerShape(8.dp)
     Column(
         Modifier.padding(horizontal = 8.dp, vertical = 6.dp).fillMaxWidth()
@@ -218,9 +232,7 @@ private fun ChatMessage(message: ChatMessageItem, fontOffset: Float, showId: Boo
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Image(painterResource(if (read) R.drawable.ic_email_open else R.drawable.ic_email),
-                contentDescription = stringResource(if (read) R.string.chat_message_read else R.string.chat_message_unread),
-                modifier = Modifier.size(18.dp))
+            ChatMessageReadIcon(read = read, reading = reading, size = 18.dp)
             if (showId) {
                 Text(stringResource(R.string.chat_message_id, message.id), Modifier.weight(1f),
                     fontSize = (12 + fontOffset).sp, color = Color.DarkGray)

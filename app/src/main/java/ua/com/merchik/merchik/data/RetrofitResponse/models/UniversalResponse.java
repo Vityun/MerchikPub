@@ -14,7 +14,7 @@ public class UniversalResponse<T> {
     @Expose
     public List<T> list = null;
 
-    @SerializedName("state")
+    @SerializedName("error")
     @Expose
     public String error;
 

@@ -79,6 +79,13 @@ class UsersSDBViewModel @Inject constructor(
     }
 
 
+    private fun usersAtAddress(addrId: Int, input: JsonObject?): List<UsersSDB> {
+        val dao = RoomManager.SQL_DB.usersDao()
+        if (contextUI != ContextUI.USERS_SDB_FROM_EKL) return dao.getPTT(addrId)
+        val requiredId = input.stringOrNull("requiredPttId")?.toIntOrNull()
+        return dao.getEklPtt(addrId, requiredId)
+    }
+
     override fun updateFilters() {
 
         try {
@@ -148,7 +155,7 @@ class UsersSDBViewModel @Inject constructor(
                 Log.e("ValidatorEKL", ">>> ${control.message} + ${control.result}")
 
 
-                val data = RoomManager.SQL_DB.usersDao().getPTT(addrId)
+                val data = usersAtAddress(addrId, dataJsonObject)
 
                 if (data.isNullOrEmpty()) {
                     val header = AdditionalRequirementsDB::class.java.newInstance()
@@ -209,21 +216,21 @@ class UsersSDBViewModel @Inject constructor(
         val addrId = dataJsonObject.stringOrNull("addr_id")?.toIntOrNull()
             ?: EKLDataHolder.instance().usersPTTWorkAddressId
 
-        val usersSDBList: List<UsersSDB> = if (addrId != null) {
-            RoomManager.SQL_DB.usersDao().getPTT(addrId)
-        } else {
-            RoomManager.SQL_DB.usersDao().all2
+        val usersSDBList: List<UsersSDB> = when {
+            addrId != null -> usersAtAddress(addrId, dataJsonObject)
+            contextUI == ContextUI.USERS_SDB_FROM_EKL -> emptyList()
+            else -> RoomManager.SQL_DB.usersDao().all2
         }
 
         val data = repository.toItemUIList(TradeMarkDB::class, usersSDBList, contextUI, null)
             .map {
-                val selected = FilteringDialogDataHolder.instance()
+                val selected = contextUI != ContextUI.USERS_SDB_FROM_EKL && FilteringDialogDataHolder.instance()
                     .filters
                     ?.items
                     ?.firstOrNull { it.clazz == table }
                     ?.rightValuesRaw
-                    ?.contains((it.rawObj.firstOrNull { it is UsersSDB } as? UsersSDB)?.fio.toString())
-                it.copy(selected = selected == true)
+                    ?.contains((it.rawObj.firstOrNull { it is UsersSDB } as? UsersSDB)?.fio.toString()) == true
+                it.copy(selected = selected)
             }
         Log.e("getItems", "data.sise: ${data.size}")
 
@@ -231,19 +238,7 @@ class UsersSDBViewModel @Inject constructor(
     }
 
     override fun onSelectedItemsUI(itemsUI: List<DataItemUI>) {
-        Log.e("onSelectedItemsUI", "+ !!!!!!!!!!!!!!!!!!!!!!")
-        (itemsUI.first().rawObj.firstOrNull { it is UsersSDB } as? UsersSDB)?.let {
-            Log.e("onSelectedItemsUI", "+ 1")
-            EKLDataHolder.instance().usersPTTName = it.fio
-            EKLDataHolder.instance().usersPTTid = it.id
-            EKLDataHolder.instance().usersPTTNumberTel1 = it.tel
-            EKLDataHolder.instance().usersPTTNumberTel2 = it.tel2
-            EKLDataHolder.instance().usersPTTOtdelId = it.otdelId
-
-            Log.e("onSelectedItemsUI", "it.fio: ${it.fio}")
-            Log.e("onSelectedItemsUI", "usersPTTName: ${EKLDataHolder.instance().usersPTTName}")
-        }
-
+        if (contextUI == ContextUI.USERS_SDB_FROM_EKL) return
 
         FilteringDialogDataHolder.instance().filters.apply {
             this?.let { filters ->
@@ -253,15 +248,6 @@ class UsersSDBViewModel @Inject constructor(
                         val rightValuesUI = mutableListOf<String>()
                         itemsUI.forEach {
                             (it.rawObj.firstOrNull() as? UsersSDB)?.let {
-                                Log.e("onSelectedItemsUI", "+ 2")
-                                EKLDataHolder.instance().usersPTTName = it.fio
-                                EKLDataHolder.instance().usersPTTid = it.id
-                                Log.e("onSelectedItemsUI", "1 it.fio: ${it.fio}")
-                                Log.e(
-                                    "onSelectedItemsUI",
-                                    "1 usersPTTName: ${EKLDataHolder.instance().usersPTTName}"
-                                )
-
                                 rightValuesRaw.add(it.fio.toString())
                                 rightValuesUI.add(it.fio)
                             }

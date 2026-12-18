@@ -13,6 +13,10 @@ import ua.com.merchik.merchik.database.room.RoomManager
 import ua.com.merchik.merchik.dialogs.features.MessageDialogBuilder
 import ua.com.merchik.merchik.dialogs.features.dialogMessage.DialogStatus
 import ua.com.merchik.merchik.dialogs.features.dialogMessage.MessageDialogChoice
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 
 class WorkloadSurvey {
     internal enum class Level(val code: Long, val title: String, val hasFreeTime: Boolean = false) {
@@ -40,16 +44,31 @@ class WorkloadSurvey {
         private set
 
     fun nextDialog(activity: Activity, visit: WpDataDB, userId: Int): MessageDialogBuilder? {
-        if (step == Step.DONE || !isOwnVisit(userId, visit.user_id)) return null
+        val dad2 = visit.code_dad2
+        val window = step
+        fun skip(reason: String): MessageDialogBuilder? {
+            logWindow(userId, dad2, "event=skip, step=$window, reason=$reason")
+            return null
+        }
+
+        if (step == Step.DONE) return skip("already_done")
+        if (!isOwnVisit(userId, visit.user_id)) return skip("not_own_visit, performerId=${visit.user_id}")
         if (step == Step.QUESTION) {
             releaseDrafts(userId)
-            if (!LogExchange.hasConfirmedHistory(userId)) return null
-            val user = RoomManager.SQL_DB?.usersDao()?.getUserById(userId) ?: return null
-            if (!hasTwentiethReport(user.reportDate20?.time, user.reportCount)) return null
+            if (!LogExchange.hasConfirmedHistory(userId)) return skip("log_list_not_confirmed")
+            val users = RoomManager.SQL_DB?.usersDao() ?: return skip("users_unavailable")
+            val user = users.getUserById(userId) ?: return skip("user_not_found")
+            if (!hasTwentiethReport(user.reportDate20?.time, user.reportCount)) {
+                return skip("twentieth_report_required, reportCount=${user.reportCount}, reportDate20=${user.reportDate20}")
+            }
         }
-        if (step != Step.THANKS && !isDue(LogRealm.lastWorkloadAnswerAt(userId), TrustedTime.nowServerSecOrLocalSec())) {
-            step = Step.DONE
-            return null
+        if (step != Step.THANKS) {
+            val lastAnswer = LogRealm.lastWorkloadAnswerAt(userId)
+            val now = TrustedTime.nowServerSecOrLocalSec()
+            if (!isDue(lastAnswer, now)) {
+                step = Step.DONE
+                return skip("cooldown, ${cooldownDetails(lastAnswer, now)}")
+            }
         }
 
         fun answer(wantsVisits: Boolean?) {
@@ -64,7 +83,11 @@ class WorkloadSurvey {
                 Toast.makeText(activity, "Не удалось сохранить ответ. Попробуйте ещё раз.", Toast.LENGTH_LONG).show()
             }
         }
-        return buildDialog(activity, ::answer)
+        val dialog = buildDialog(activity, ::answer) ?: return skip("no_dialog")
+        logWindow(userId, dad2, "event=show_requested, step=$window")
+        return dialog.setOnShownListener {
+            logWindow(userId, dad2, "event=shown, step=$window")
+        }
     }
 
     fun showPreview(activity: Activity) {
@@ -158,6 +181,20 @@ class WorkloadSurvey {
     internal companion object {
         private const val INTERVAL_SECONDS = 7L * 24 * 60 * 60
         private const val REQUEST_MARKER = """{"kind":"workload_request","recipient":"NOPR"}"""
+
+        @JvmStatic
+        fun logWindow(userId: Int, dad2: Long, details: String) {
+            Globals.writeToMLOG("INFO", "WorkloadSurvey",
+                "tp=${LogRealm.WORKLOAD_SURVEY_THEME}, userId=$userId, dad2=$dad2, $details")
+        }
+
+        fun cooldownDetails(lastAnswer: Long, now: Long): String = runCatching {
+            val time = DateTimeFormatter.ofPattern("yyyy-MM-dd HH:mm:ss", Locale.ROOT)
+                .withZone(ZoneId.of("Europe/Kiev"))
+            val last = Instant.ofEpochSecond(lastAnswer)
+            "lastAnswerKyiv=${time.format(last)}, nowKyiv=${time.format(Instant.ofEpochSecond(now))}, " +
+                "nextAllowedKyiv=${time.format(last.plusSeconds(INTERVAL_SECONDS))}"
+        }.getOrElse { "lastAnswerSec=$lastAnswer, nowSec=$now" }
 
         fun isOwnVisit(userId: Int, performerId: Int) = userId > 0 && userId == performerId
 

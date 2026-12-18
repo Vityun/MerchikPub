@@ -13,14 +13,13 @@
         android:layout_marginLeft="8dp"
         android:layout_marginTop="8dp"
         android:layout_marginBottom="8dp"
-        android:background="@drawable/selector_rounded_button"
         android:padding="9dp"
         android:scaleType="centerInside"
 
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent"
-        app:srcCompat="@drawable/ic_email" />
+        app:srcCompat="@drawable/ic_chat_unread" />
 
     <TextView
         android:id="@+id/chat_title"

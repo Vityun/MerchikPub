@@ -83,15 +83,17 @@ public class ChatGrpAdapter extends RecyclerView.Adapter<ChatGrpAdapter.DefaultV
             title.setText(titleStr);
             lastMsg.setText(chatGrpItem.lastMsg);
             date.setText(Clock.getHumanTimeSecPattern(chatGrpItem.lastUpdate, "HH:mm dd-MM"));
-            if (chatGrpItem.kolUnread != 0){
+            if (chatGrpItem.kolUnread != null && chatGrpItem.kolUnread > 0) {
                 layoutCountMsg.setVisibility(View.VISIBLE);
                 countMsg.setVisibility(View.VISIBLE);
                 countMsg.setText("" + chatGrpItem.kolUnread);
-                chatImg.setImageResource(R.drawable.ic_email);
-            }else {
+                chatImg.setImageResource(R.drawable.ic_chat_unread);
+                chatImg.setContentDescription(itemView.getContext().getString(R.string.chat_unread));
+            } else {
                 layoutCountMsg.setVisibility(View.GONE);
                 countMsg.setVisibility(View.GONE);
-                chatImg.setImageResource(R.drawable.ic_email_open);
+                chatImg.setImageResource(R.drawable.ic_chat_read);
+                chatImg.setContentDescription(itemView.getContext().getString(R.string.chat_read));
             }
 
         }

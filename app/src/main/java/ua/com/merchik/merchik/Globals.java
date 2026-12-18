@@ -41,6 +41,7 @@ import android.view.View;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Toast;
 
+import androidx.annotation.Keep;
 import androidx.annotation.NonNull;
 import androidx.annotation.Nullable;
 import androidx.core.content.ContextCompat;
@@ -166,7 +167,6 @@ public class Globals {
     public static int userId;
     public static boolean userOwnership;    // В этом признаке буду хранить значение "Свой/Чужой"
     public static String token;
-    public static Integer userEKLId;
     public static int langId = 2;
     public static boolean statusOnline = false;
     public static String session = null;
@@ -398,6 +398,7 @@ public class Globals {
         PREMIYA
     }
 
+    @Keep
     public enum ReferencesEnum {
         ADDRESS,
         CUSTOMER,

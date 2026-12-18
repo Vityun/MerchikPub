@@ -148,6 +148,7 @@ import ua.com.merchik.merchik.Utils.observeInternetState
 import ua.com.merchik.merchik.data.Database.Room.OrderDataSDB
 import ua.com.merchik.merchik.data.Database.Room.Planogram.PlanogrammVizitShowcaseSDB
 import ua.com.merchik.merchik.data.Database.Room.SamplePhotoSDB
+import ua.com.merchik.merchik.data.Database.Room.UsersSDB
 import ua.com.merchik.merchik.data.QuestionAnswerDB
 import ua.com.merchik.merchik.data.RealmModels.AdditionalRequirementsMarkDB
 import ua.com.merchik.merchik.data.RealmModels.ThemeDB
@@ -174,6 +175,7 @@ import ua.com.merchik.merchik.database.room.RoomManager
 import ua.com.merchik.merchik.Activities.DetailedReportActivity.DetailedReportTovar.TovarRequisites
 import ua.com.merchik.merchik.dialogs.DialogAchievement.FilteringDialogDataHolder
 import ua.com.merchik.merchik.dialogs.DialogData
+import ua.com.merchik.merchik.dialogs.EKL.DialogEKL
 import ua.com.merchik.merchik.dialogs.features.LoadingDialogWithPercent
 import ua.com.merchik.merchik.dialogs.features.dialogLoading.DialogDismissedListener
 import ua.com.merchik.merchik.dialogs.features.dialogLoading.ProgressViewModel
@@ -1864,6 +1866,7 @@ private fun MainUIContent(modifier: Modifier, viewModel: MainViewModel, context:
                             }
 
                         val selectedItems = dataItemsUI.filter { it.selected }
+                        val isEklPicker = viewModel.contextUI == ContextUI.USERS_SDB_FROM_EKL
                         val isAchievementPicker = (viewModel as? AchievementsSDBViewModel)
                             ?.isAchievementActionPicker == true
                         Button(
@@ -1912,7 +1915,12 @@ private fun MainUIContent(modifier: Modifier, viewModel: MainViewModel, context:
 //                                                    itemsUI = selectedItems.first().rawObj
 //                                                )
                                         } else {
-                                            (context as? Activity)?.setResult(Activity.RESULT_OK)
+                                            val result = if (isEklPicker) {
+                                                val ptt = selectedItems.singleOrNull()?.rawObj
+                                                    ?.firstOrNull { it is UsersSDB } as? UsersSDB
+                                                Intent().putExtra(DialogEKL.EXTRA_PTT_ID, ptt?.id ?: 0)
+                                            } else null
+                                            (context as? Activity)?.setResult(Activity.RESULT_OK, result)
                                             (context as? Activity)?.finish()
                                         }
                                     }
@@ -1920,7 +1928,7 @@ private fun MainUIContent(modifier: Modifier, viewModel: MainViewModel, context:
                                     showAditionalWorkDialog = true
                                 }
                             },
-                            enabled = !isAchievementPicker || selectedItems.size == 1,
+                            enabled = (!isAchievementPicker && !isEklPicker) || selectedItems.size == 1,
                             shape = RoundedCornerShape(8.dp),
                             colors =
                                 if (selectedItems.isNotEmpty())

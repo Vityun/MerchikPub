@@ -10,7 +10,6 @@ import java.util.List;
 import io.reactivex.rxjava3.core.Completable;
 import io.reactivex.rxjava3.core.Flowable;
 import ua.com.merchik.merchik.data.Database.Room.UsersSDB;
-import ua.com.merchik.merchik.data.Database.Room.UsersSDBDat.UserSDBJoin;
 
 @Dao
 public interface UsersDao {
@@ -48,12 +47,24 @@ public interface UsersDao {
     @Query("SELECT * FROM sotr WHERE id = :id")
     Flowable<UsersSDB> getByIdF(int id);
 
-//    @Query("SELECT s.*, t.nm FROM sotr s LEFT JOIN tovar_group t ON s.otdel_id = t.id WHERE work_addr_id = :addrId ORDER BY fio")
-    @Query("SELECT s.* FROM sotr s WHERE work_addr_id = :addrId AND fired = 0 ORDER BY fio")
-    List<UserSDBJoin> getAllUsersLJoinTovGrps(int addrId);
+    String EKL_PTT_FILTER = " FROM sotr WHERE work_addr_id = :addrId AND fired = 0 " +
+            "AND (:requiredPttId IS NULL OR id = :requiredPttId)";
+    String EKL_PTT = "SELECT *" + EKL_PTT_FILTER;
+    String EKL_PTT_BY_ID = EKL_PTT + " AND id = :pttId";
+    String EKL_PTT_MISSING_STATUS = "SELECT EXISTS(SELECT 1 FROM sotr " +
+            "WHERE work_addr_id = :addrId AND fired IS NULL)";
 
-    @Query("SELECT s.* FROM sotr s WHERE id = :userId AND fired = 0 ORDER BY fio")
-    List<UserSDBJoin> getUserLJoinTovGrps(int userId);
+    @Query(EKL_PTT_MISSING_STATUS)
+    boolean hasEklPttMissingStatus(int addrId);
+
+    @Query("SELECT COUNT(*)" + EKL_PTT_FILTER)
+    int countEklPtt(int addrId, Integer requiredPttId);
+
+    @Query(EKL_PTT + " ORDER BY fio")
+    List<UsersSDB> getEklPtt(int addrId, Integer requiredPttId);
+
+    @Query(EKL_PTT_BY_ID)
+    UsersSDB getEklPttById(int addrId, Integer requiredPttId, int pttId);
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     void insertAll(List<UsersSDB> data);

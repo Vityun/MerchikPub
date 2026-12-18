@@ -10,6 +10,7 @@ import android.util.Log;
 
 import com.google.gson.JsonObject;
 
+import java.util.Collections;
 import java.util.List;
 import java.util.Objects;
 import java.util.concurrent.atomic.AtomicBoolean;
@@ -111,14 +112,15 @@ public class LogExchange {
                 throw new IllegalStateException("HTTP " + response.code() + " " + response.message());
             }
 
-            List<LogDB> rows = requireRows(response.body());
+            LogListResponse body = response.body();
+            List<LogDB> rows = requireRows(body);
             if (rows.isEmpty()) {
                 ExchangeRequestTiming.skipSave(response, "empty_log_list");
             } else {
                 ExchangeRequestTiming.save(response, "Realm_log", () -> saveRows(rows));
             }
             int savedRows = rows.size();
-            writeLog("INFO", "response: state=true, savedRows=" + savedRows);
+            writeLog("INFO", "response: state=" + body.state + ", savedRows=" + savedRows);
 
             long nextVpi = SyncResponsePolicy.downloadWatermark(previousVpi, requestStartedSec, savedRows);
             ExchangeRequestTiming.save(response, "Room_log_sync_info",
@@ -134,6 +136,9 @@ public class LogExchange {
 
     static List<LogDB> requireRows(LogListResponse body) {
         if (body == null) throw new IllegalStateException("empty response");
+        // log/list also reports an empty delta as this specific error.
+        if (Boolean.FALSE.equals(body.state) && "За заданими умовами дані відсутні".equals(body.error)
+                && (body.list == null || body.list.isEmpty())) return Collections.emptyList();
         return SyncResponsePolicy.requireList(body.state, body.error, body.list);
     }
 

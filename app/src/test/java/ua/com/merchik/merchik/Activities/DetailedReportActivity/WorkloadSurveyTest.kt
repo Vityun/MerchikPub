@@ -32,6 +32,13 @@ class WorkloadSurveyTest {
         assertTrue(WorkloadSurvey.isDue(answer, answer + 604_800))
     }
 
+    @Test fun cooldownLogShowsKyivTimeUntilTheExactSevenDayBoundary() {
+        assertEquals(
+            "lastAnswerKyiv=2026-12-17 17:21:33, nowKyiv=2026-12-24 17:21:32, nextAllowedKyiv=2026-12-24 17:21:33",
+            WorkloadSurvey.cooldownDetails(1_797_520_893L, 1_798_125_692L)
+        )
+    }
+
     @Test fun onlyVisitsAssignedToTheCurrentPerformer() {
         assertFalse(WorkloadSurvey.isOwnVisit(0, 0))
         assertFalse(WorkloadSurvey.isOwnVisit(23, 0))

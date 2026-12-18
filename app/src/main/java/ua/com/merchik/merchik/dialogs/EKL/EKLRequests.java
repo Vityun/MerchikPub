@@ -138,16 +138,15 @@ public class EKLRequests {
         call.enqueue(new Callback<PTTRequest>() {
             @Override
             public void onResponse(Call<PTTRequest> call, Response<PTTRequest> response) {
-                Log.e("EKLRequests", "response" + response);
-                Log.e("EKLRequests", "response" + response.body());
-                Globals.writeToMLOG("INFO", "EKLRequests/getPTTByAddress/onResponse", "response.body(): " + response.body());
-                if (response.body() != null && response.body().state && response.body().list != null && !response.body().list.isEmpty())
-                    click.onSuccess(response.body());
-                else {
-                    if ((response.body() != null ? response.body().error : null) != null)
-                        click.onFailure(response.body().error);
-                    else
-                        click.onFailure("Виникла помилка");
+                PTTRequest body = response.body();
+                int count = body != null && body.list != null ? body.list.size() : 0;
+                Globals.writeToMLOG("INFO", "EKLRequests/getPTTByAddress/onResponse",
+                        "addr_id=" + addressId + " http=" + response.code()
+                                + " state=" + (body == null ? null : body.state) + " count=" + count);
+                if (body != null && Boolean.TRUE.equals(body.state) && count > 0) {
+                    click.onSuccess(body);
+                } else {
+                    click.onFailure(body != null && body.error != null ? body.error : "Виникла помилка");
                 }
             }
 

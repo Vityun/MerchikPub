@@ -139,4 +139,22 @@ public class OvertimeOfferActionTest {
         Offer restored = gson.fromJson(oldOffer, Offer.class);
         assertNotNull(snapshot().forCheck(restored, true).choiceEvent(4100, null, false));
     }
+
+    @Test public void releaseOfferRestoresAllFieldsAndWritesOnlyStableKeys() {
+        visit.setCode_dad2(1041226031282061812L);
+        Gson gson = new Gson();
+        Offer restored = gson.fromJson("{\"a\":42,\"b\":1041226031282061812,\"c\":\"9382\","
+                + "\"d\":17,\"e\":998,\"f\":1000,\"g\":4000,\"h\":1800,\"i\":2400,"
+                + "\"j\":\"ready\",\"k\":true}", Offer.class);
+
+        assertSame(restored, snapshot().forCheck(restored, true));
+        assertEquals("ready", restored.status);
+        assertTrue(restored.fromWorkEnd);
+        assertEquals(1800, restored.planSeconds.intValueExact());
+        assertEquals(2400, restored.baselineSeconds.intValueExact());
+        JsonObject saved = gson.toJsonTree(restored).getAsJsonObject();
+        assertEquals(java.util.Set.of("userId", "dad2", "clientId", "addrId", "themeId", "start",
+                "end", "planSeconds", "baselineSeconds", "status", "fromWorkEnd"), saved.keySet());
+        assertEquals(visit.getCode_dad2(), saved.get("dad2").getAsLong());
+    }
 }
