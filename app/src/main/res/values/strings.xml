@@ -7,9 +7,9 @@
     <string name="play_update_action">Оновити</string>
     <string name="play_update_later">Пізніше</string>
     <string name="play_update_store_error">Не вдалося відкрити Google Play</string>
-    <string name="ver" translatable="false">121803</string>
+    <string name="ver" translatable="false">122101</string>
     <string name="debug_status" translatable="false">1</string>
-    <string name="debug_date" translatable="false">2026-12-18</string>
+    <string name="debug_date" translatable="false">2026-12-21</string>
 
     <string name="test" translatable="false">TEST HINT</string>
 
@@ -112,6 +112,10 @@
     <string name="test_002" translatable="false">description</string>
     <string name="go_to_main">Перейти на главную</string>
     <string name="go_to_wpdata">План работ</string>
+    <string name="toolbar_custom_exchange">Выборочный обмен</string>
+    <string name="toolbar_locate">Определить местоположение</string>
+    <string name="toolbar_location_found">Местоположение определено</string>
+    <string name="toolbar_location_failed">Не удалось определить местоположение</string>
     <string name="info">Информация</string>
     <string name="settings">Вiдправити лог</string>
     <string name="check_coord" translatable="false">ТЕСТ</string>
@@ -228,11 +232,17 @@
 
     <string name="tar_server_error_short_comment">Длина комментария должна быть не менее 20 символов (без учета знаков препинания и пробелов).</string>
     <string name="tar_reply_length_counter" translatable="false">%1$d/%2$d</string>
+    <string name="tar_reply_comment_hint">Додайте коментар</string>
+    <string name="tar_reply_photo_hint">Натисніть, щоб зробити фото.\nУтримуйте, щоб вибрати фото з журналу.</string>
+    <string name="tar_reply_error">Не вдалося додати коментар</string>
+    <string name="tar_reply_photo_required">Для цієї теми потрібне фото. Додайте його, щоб зберегти відповідь.</string>
+    <string name="tar_reply_rate_first">Щоб додати коментар, спочатку поставте оцінку об’єктивності на вкладці «Головна».</string>
+    <string name="tar_reply_remaining">Мінімум %1$d літер або цифр. Залишилося %2$d.</string>
     <plurals name="tar_reply_shorten">
-        <item quantity="one">%1$d/%2$d. Сократите комментарий на %3$d символ.</item>
-        <item quantity="few">%1$d/%2$d. Сократите комментарий на %3$d символа.</item>
-        <item quantity="many">%1$d/%2$d. Сократите комментарий на %3$d символов.</item>
-        <item quantity="other">%1$d/%2$d. Сократите комментарий на %3$d символа.</item>
+        <item quantity="one">%1$d/%2$d. Скоротіть коментар на %3$d символ.</item>
+        <item quantity="few">%1$d/%2$d. Скоротіть коментар на %3$d символи.</item>
+        <item quantity="many">%1$d/%2$d. Скоротіть коментар на %3$d символів.</item>
+        <item quantity="other">%1$d/%2$d. Скоротіть коментар на %3$d символа.</item>
     </plurals>
 
 
@@ -249,7 +259,7 @@
     <!-- OPTION CONTROL 135329 -->
     <string name="option_control_135329_no_need_reply">Ответ на эту задачу давать НЕ нужно.</string>
     <string name="option_control_135329_not_write_tar_comment">Вы не написали ответ по активной задаче </string>
-    <string name="option_control_135329_so_short_tar_comment"> написал слишком короткий ответ по активной задаче </string>
+    <string name="option_control_135329_so_short_tar_comment">В ответе на задание должно быть не менее %1$d букв или цифр</string>
     <string name="option_control_135329_two_space_tar_comment"> в ответ по активной задаче должно быть минимум два пробела </string>
     <string name="option_control_135329_no_photo">Кроме ответа по данной теме Вы должны разместить ФотоОтчет </string>
     <string name="option_control_135329_no_detailed_report">Кроме ответа по данной теме Вы должны внести изменения в Дет.Отчет </string>
@@ -258,7 +268,7 @@
     <!-- OPTION CONTROL 135330 -->
     <string name="option_control_135330_no_need_reply">Ответ на эту рекламацию давать НЕ нужно.</string>
     <string name="option_control_135330_not_write_tar_comment">Вы не написали ответ по активной рекламации </string>
-    <string name="option_control_135330_so_short_tar_comment"> написал слишком короткий ответ по активной рекламации </string>
+    <string name="option_control_135330_so_short_tar_comment">В ответе на рекламацию должно быть не менее %1$d букв или цифр</string>
     <string name="option_control_135330_two_space_tar_comment"> в ответ по активной рекламации должно быть минимум два пробела </string>
     <string name="option_control_135330_no_photo">Кроме ответа по данной теме Вы должны разместить ФотоОтчет </string>
     <string name="option_control_135330_no_detailed_report">Кроме ответа по данной теме Вы должны внести изменения в Дет.Отчет </string>

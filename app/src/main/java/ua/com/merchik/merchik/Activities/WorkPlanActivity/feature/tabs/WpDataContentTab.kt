@@ -8,7 +8,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.viewmodel.compose.viewModel
-import kotlinx.coroutines.delay
 import ua.com.merchik.merchik.Activities.Features.ui.theme.MerchikTheme
 import ua.com.merchik.merchik.Activities.WorkPlanActivity.WPDataActivity
 import ua.com.merchik.merchik.Activities.WorkPlanActivity.feature.WpDataTabsDialogViewModel
@@ -69,9 +68,8 @@ fun WpDataContentTab(dataIsReady: Boolean, viewModel: WpDataDBViewModel) {
         viewModel.subTitle = ""
         viewModel.context = context
 
-        LaunchedEffect(dataIsReady) {
-            delay(500)
-            if (localReady) viewModel.updateContent()
+        LaunchedEffect(viewModel) {
+            viewModel.updateContent()
         }
 
 

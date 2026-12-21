@@ -24,7 +24,7 @@
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent"
-        app:srcCompat="@mipmap/merchik" />
+        app:srcCompat="@drawable/brand_logo" />
 
     <ImageView
         android:id="@+id/image2"
@@ -37,7 +37,7 @@
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintStart_toEndOf="@+id/image"
         app:layout_constraintTop_toTopOf="parent"
-        app:srcCompat="@mipmap/merchik" />
+        app:srcCompat="@drawable/brand_logo" />
 
     <TextView
         android:id="@+id/title1"

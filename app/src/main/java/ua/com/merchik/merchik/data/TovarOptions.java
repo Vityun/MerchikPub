@@ -68,10 +68,10 @@ public class TovarOptions {
 
 
     public TovarOptions createTovarOptionPhoto(){
-        return new TovarOptions(PHOTO, "P", "Фото залишків товару", "photo", "main", 0);
+        return new TovarOptions(PHOTO, "P", TovarFieldLabels.STOCK_PHOTO, "photo", "main", 0);
     }
     public TovarOptions createTovarOptionPhotoType(){
-        return new TovarOptions(PHOTO, "P", "Фото залишків товару", "photo", "main", 0);
+        return createTovarOptionPhoto();
     }
 
     public TovarOptions createLinkText(){

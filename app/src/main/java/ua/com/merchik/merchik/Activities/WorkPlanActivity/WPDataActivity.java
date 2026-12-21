@@ -21,7 +21,6 @@ import androidx.recyclerview.widget.RecyclerView;
 import androidx.viewpager2.widget.ViewPager2;
 
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
-import com.google.android.material.navigation.NavigationView;
 import com.google.android.material.tabs.TabLayout;
 
 import dagger.hilt.android.AndroidEntryPoint;
@@ -117,8 +116,6 @@ public class WPDataActivity extends toolbar_menus {
         });
 
         initDrawerStuff(findViewById(R.id.drawer_layout), findViewById(R.id.my_toolbar), findViewById(R.id.nav_view));
-        NavigationView navigationView = findViewById(R.id.nav_view);
-        navigationView.setCheckedItem(129);
 
         wpDataInfo();   // Сообщение какие-то.
         logFcmExtras(getIntent());
@@ -269,6 +266,10 @@ public class WPDataActivity extends toolbar_menus {
 
     @Override
     public void onBackPressed() {
+        if (closeDrawerIfVisible()) {
+            lastBackPressedAt = 0L;
+            return;
+        }
         long now = System.currentTimeMillis();
 
         if (now - lastBackPressedAt < 2_000L) {

@@ -47,7 +47,7 @@
                         android:layout_margin="8dp"
                         android:contentDescription="@string/tar_photo_primary"
                         android:scaleType="fitCenter"
-                        app:srcCompat="@mipmap/merchik_m" />
+                        app:srcCompat="@drawable/brand_wordmark" />
                 </FrameLayout>
 
                 <FrameLayout
@@ -65,7 +65,7 @@
                         android:layout_margin="8dp"
                         android:contentDescription="@string/tar_photo_secondary"
                         android:scaleType="fitCenter"
-                        app:srcCompat="@mipmap/merchik_m" />
+                        app:srcCompat="@drawable/brand_wordmark" />
                 </FrameLayout>
             </LinearLayout>
 

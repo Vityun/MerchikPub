@@ -75,11 +75,11 @@ fun setContentChatsData(composeView: ComposeView, viewModel: ChatSDBViewModel) {
     }
 }
 
-fun setContentChatTitle(composeView: ComposeView, viewModel: ChatSDBViewModel) {
+fun setContentChatTitle(composeView: ComposeView, viewModel: ChatSDBViewModel, onUnreadClick: Runnable) {
     composeView.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
     composeView.setContent {
         MerchikTheme {
-            ChatToolbarTitle(viewModel)
+            ChatToolbarTitle(viewModel, onUnreadClick::run)
         }
     }
 }

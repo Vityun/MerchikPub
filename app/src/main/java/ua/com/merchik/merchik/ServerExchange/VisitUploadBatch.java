@@ -108,7 +108,8 @@ public final class VisitUploadBatch {
     public boolean merge(List<Row> current) {
         java.util.Set<String> currentComments = new java.util.HashSet<>();
         for (Row row : current) if (row.kind == Kind.TAR_COMMENT) currentComments.add(row.key());
-        boolean changed = rows.values().removeIf(row -> row.reclamationBindingOnly && !currentComments.contains(row.key()));
+        boolean changed = rows.values().removeIf(row -> row.reclamationBindingOnly
+                && (row.acknowledgement == null || row.applied) && !currentComments.contains(row.key()));
         for (Row row : current) {
             if (row.kind == Kind.AR) {
                 boolean removed = rows.values().removeIf(old -> old.kind == Kind.AR && !old.id.equals(row.id)
@@ -117,9 +118,12 @@ public final class VisitUploadBatch {
                 if (removed) { complete = false; changed = true; }
             }
             Row previous = rows.get(row.key());
+            if (row.kind == Kind.TAR_COMMENT && previous != null
+                    && previous.acknowledgement != null && !previous.applied) continue;
             // add_row creates one server identity per local achievement, including edits made in flight.
             if (row.kind == Kind.ACHIEVEMENT && previous != null && previous.acknowledgement != null) continue;
             if (previous == null || !previous.data.equals(row.data)
+                    || row.kind == Kind.TAR_COMMENT && !java.util.Objects.equals(previous.authorId, row.authorId)
                     || previous.requiredWarehouseComment != row.requiredWarehouseComment
                     || previous.reclamationBindingOnly && !row.reclamationBindingOnly && previous.acknowledgement == null) {
                 rows.put(row.key(), row);
@@ -131,6 +135,15 @@ public final class VisitUploadBatch {
     }
 
     public boolean tracks(Kind kind, Object id) { return rows.containsKey(kind + ":" + id); }
+
+    // Only a full live visit snapshot can retire legacy edits from a saved conduct journal.
+    // The independent Realm upload queue retains the edits. Always apply durable receipts first.
+    void reconcileRequiredComments(List<Row> current) {
+        java.util.Set<String> pending = new java.util.HashSet<>();
+        for (Row row : current) if (row.kind == Kind.TAR_COMMENT) pending.add(row.key());
+        rows.values().removeIf(row -> row.kind == Kind.TAR_COMMENT
+                && (row.applied || row.acknowledgement == null && !pending.contains(row.key())));
+    }
 
     boolean needsAnswer(String objectId) {
         // Older answers made outside a visit have no object_id.
@@ -292,7 +305,7 @@ public final class VisitUploadBatch {
         return value != null && value.isJsonPrimitive() ? value.getAsString() : "";
     }
 
-    private static boolean error(JsonObject object) {
+    static boolean error(JsonObject object) {
         JsonElement value = object.get("error");
         if (value != null && !value.isJsonNull() && !value.isJsonPrimitive()) return true;
         String error = string(object, "error");
@@ -308,6 +321,10 @@ public final class VisitUploadBatch {
 
     /** Null means unconfirmed; never infer acceptance from HTTP 200 or a nonempty list. */
     public static JsonObject accepted(Row sent, JsonObject body) {
+        if (sent.kind == Kind.TAR_COMMENT) {
+            JsonObject item = TarCommentReconciliation.result(sent, body, 0, 1);
+            return item != null && TarCommentReconciliation.direct(sent, item) ? item : null;
+        }
         if (sent.kind == Kind.LOG) {
             if (body == null || error(body) || (body.has("state") && !yes(body.get("state")))) return null;
             JsonElement log = body.get("log");
@@ -344,7 +361,7 @@ public final class VisitUploadBatch {
                 JsonObject row = item.getAsJsonObject();
                 String id = string(row, "element_id");
                 if (sent.kind == Kind.EKL && id.isEmpty()) id = string(row, "id");
-                boolean positional = (sent.kind == Kind.TAR_COMMENT || sent.kind == Kind.TAR
+                boolean positional = (sent.kind == Kind.TAR
                         || sent.kind == Kind.PAUSE) && list.getAsJsonArray().size() == 1 && id.isEmpty();
                 String expectedId = string(sent.data, "element_id");
                 if (expectedId.isEmpty()) expectedId = sent.id;
@@ -360,12 +377,6 @@ public final class VisitUploadBatch {
                 }
                 if ((sent.kind == Kind.PLAN_BUDGET || sent.kind == Kind.TAR_CREATE)
                         && !positiveId(row.get("id"))) return null;
-                if (sent.kind == Kind.TAR_COMMENT) {
-                    JsonObject info = row.has("info") && row.get("info").isJsonObject() ? row.getAsJsonObject("info") : row;
-                    if (!ReclamationPhotoReceipt.matches(string(sent.data, "comment_id"), string(info, "comment_id"),
-                            string(sent.data, "photo_id"), info.has("photo_id") ? string(info, "photo_id") : null,
-                            row.has("photo_id") ? string(row, "photo_id") : null)) return null;
-                }
                 found = row;
             }
             return found;

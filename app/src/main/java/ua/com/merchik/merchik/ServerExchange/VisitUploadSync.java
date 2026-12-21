@@ -245,7 +245,6 @@ public final class VisitUploadSync {
         boolean finished;
         int revision;
         boolean photosBlocked;
-        boolean ownsTaskComments;
         boolean ownsAchievements;
         final Set<Integer> attemptedPhotoLookups = new HashSet<>();
         final Set<VisitUploadBatch.Kind> deferred = new HashSet<>();
@@ -337,7 +336,7 @@ public final class VisitUploadSync {
                     }
                     if (!batch.allAcknowledged(pendingPhotoIds) || !VisitPhotoUploadPolicy.allReady(batch, photos)) {
                         if (!batch.pendingReclamationPhotos.isEmpty()) {
-                            log("WAIT 135330 set_comment: comments=" + batch.pendingReclamationPhotos.keySet());
+                            log("WAIT required TAR set_comment: comments=" + batch.pendingReclamationPhotos.keySet());
                         }
                         for (VisitUploadBatch.Row row : batch.rows.values()) {
                             if (row.requiredWarehouseComment && (row.acknowledgement == null || !row.applied)) {
@@ -358,6 +357,10 @@ public final class VisitUploadSync {
                     return;
                 }
                 VisitUploadBatch.Kind kind = sent.get(0).kind;
+                if (kind == VisitUploadBatch.Kind.TAR_COMMENT) {
+                    if (!TarCommentUpload.send(sent, this::applyCommentReceipts)) defer(kind, "another_uploader_running");
+                    return;
+                }
                 if (kind == VisitUploadBatch.Kind.ANSWER) {
                     long before = QuestionExchange.uploadedThrough();
                     new QuestionExchange().uploadQuestionAnswers(() -> guarded(() -> {
@@ -417,13 +420,8 @@ public final class VisitUploadSync {
                     call = RetrofitBuilder.getRetrofitInterface().TEST_JSON_UPLOAD(RetrofitBuilder.contentType, request);
                 }
                 log("SEND " + kind + ", rows=" + sent.size());
-                if (kind == VisitUploadBatch.Kind.TAR_COMMENT) {
-                    ownsTaskComments = acquireTaskComments();
-                    if (!ownsTaskComments) { defer(kind, "another_uploader_running"); return; }
-                }
                 call.enqueue(new Callback<JsonObject>() {
                     @Override public void onResponse(Call<JsonObject> call, Response<JsonObject> response) {
-                        releaseCommentLease();
                         if (!current()) { end(); return; }
                         try {
                             int accepted = 0;
@@ -448,7 +446,6 @@ public final class VisitUploadSync {
                         finally { releaseAchievementLease(); }
                     }
                     @Override public void onFailure(Call<JsonObject> call, Throwable error) {
-                        releaseCommentLease();
                         releaseAchievementLease();
                         defer(kind, "transport_" + error.getClass().getSimpleName());
                     }
@@ -502,8 +499,27 @@ public final class VisitUploadSync {
             if (ownsAchievements) { ownsAchievements = false; releaseAchievements(); }
         }
 
-        void releaseCommentLease() {
-            if (ownsTaskComments) { ownsTaskComments = false; releaseTaskComments(); }
+        boolean applyCommentReceipts(Map<VisitUploadBatch.Row, JsonObject> receipts) {
+            if (!current()) { end(); return false; }
+            if (receipts.isEmpty()) {
+                defer(VisitUploadBatch.Kind.TAR_COMMENT, "set_comment_unconfirmed");
+                return false;
+            }
+            try {
+                // TAR_COMMENT is sent one at a time. An explicit request may have refreshed the journal.
+                Map.Entry<VisitUploadBatch.Row, JsonObject> receipt = receipts.entrySet().iterator().next();
+                if (batch.acknowledge(receipt.getKey(), receipt.getValue())) {
+                    save(batch);
+                    applyAcknowledgements(batch);
+                } else {
+                    VisitUploadRows.acknowledgeComments(receipts);
+                }
+                MAIN.post(this::sendNext);
+                return true;
+            } catch (Exception error) {
+                fail("TAR_COMMENT ack_" + error.getClass().getSimpleName());
+                return false;
+            }
         }
 
         void log(String message) { ReportConductManager.log("INFO", batch.dad2, "VisitUpload " + message); }
@@ -511,7 +527,6 @@ public final class VisitUploadSync {
         void end() {
             if (finished) return;
             finished = true;
-            releaseCommentLease();
             releaseAchievementLease();
             running = false;
             if (active == this) active = null;

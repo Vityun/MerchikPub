@@ -83,6 +83,9 @@ public final class ExchangeRequestTiming extends EventListener {
     static Response dispatch(Interceptor.Chain chain) throws IOException {
         ExchangeRequestTiming timing = chain.request().tag(ExchangeRequestTiming.class);
         if (timing != null) timing.log("DISPATCHED", "");
+        if (timing != null && "log/save".equals(timing.resource)) {
+            return LogExchangeProbe.traceSave(chain, timing::log);
+        }
         return chain.proceed(chain.request());
     }
 

@@ -36,7 +36,6 @@ import androidx.exifinterface.media.ExifInterface;
 import ua.com.merchik.merchik.Utils.ClientPhotoFile;
 import androidx.preference.PreferenceManager;
 
-import com.google.android.material.navigation.NavigationView;
 import com.google.gson.Gson;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -114,9 +113,6 @@ public class PhotoReportActivity extends toolbar_menus {
         });
 
         initDrawerStuff(findViewById(R.id.drawer_layout), findViewById(R.id.my_toolbar), findViewById(R.id.nav_view));
-        NavigationView navigationView;
-        navigationView = findViewById(R.id.nav_view);
-        navigationView.setCheckedItem(R.id.nav_pr);
 
     }
     //==============================================================================================
@@ -175,7 +171,7 @@ public class PhotoReportActivity extends toolbar_menus {
         bPhotoReportButtonMakeMorePhoto.setVisibility(View.INVISIBLE);   // Скрываем кнопку Сделать ещё фото
 
         bPhotoReportButtonMakePhoto.setVisibility(View.VISIBLE);    // Отображаем кнопку "Сделать фото"
-        ivPhotoReportImageViewPhotoPreview.setImageResource(R.mipmap.merchik_m);    // Сбрасываем по умолчанию Превью
+        ivPhotoReportImageViewPhotoPreview.setImageResource(R.drawable.brand_wordmark);    // Сбрасываем по умолчанию Превью
 
         //image = null; // Обнуляем фотку
 

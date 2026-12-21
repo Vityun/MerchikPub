@@ -469,14 +469,15 @@ fun GroupDeck(
                     .clickable { expanded = !expanded },
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val groupTitle = if (level > 0) {
-                    groupMeta!!.title.orEmpty()
+                val groupTitle = groupMeta!!.title.orEmpty()
+                val countText = if (items.isTovarGroup()) {
+                    "усього ${formatTovarCount(items.size)}"
                 } else {
-                    groupMeta!!.title.orEmpty()
+                    "усього ${items.size} елементів"
                 }
 
                 Text(
-                    text = "$groupTitle (всего ${items.size} элементов)",
+                    text = "$groupTitle ($countText)",
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 14.sp,
                     modifier = Modifier.padding(start = 1.dp, end = 8.dp)
@@ -994,26 +995,26 @@ private fun aggregateNumberOrCount(rawValues: List<Any?>): Double? {
     }
 }
 
-private fun formatTovarElementWord(count: Int): String {
-    val normalized = count % 100
-    return if (normalized in 11..14) {
-        "элементов"
+private fun List<DataItemUI>.isTovarGroup() = firstOrNull()?.rawObj?.any { it is TovarDB } == true
+
+private fun formatTovarCount(count: Int): String {
+    val word = if (count % 100 in 11..14) {
+        "товарів"
     } else {
         when (count % 10) {
-            1 -> "элемент"
-            2, 3, 4 -> "элемента"
-            else -> "элементов"
+            1 -> "товар"
+            2, 3, 4 -> "товари"
+            else -> "товарів"
         }
     }
+    return "$count $word"
 }
 
-private fun formatTotalTovarCount(count: Int): String {
-    return "Всего $count ${formatTovarElementWord(count)}"
-}
-
-private fun formatChangedTovarCount(count: Int): String {
-    return "Изменено $count ${formatTovarElementWord(count)}"
-}
+private fun tovarCountField(text: String, modifier: MerchModifier? = null) = FieldValue(
+    key = "tovar_total_count",
+    field = TextField(rawValue = "", value = ""),
+    value = TextField(rawValue = text, value = text, modifierValue = modifier)
+)
 
 
 /**
@@ -1031,6 +1032,7 @@ fun buildGroupSummaryItem(
     require(groupItems.isNotEmpty())
 
     val first = groupItems.first()
+    val isTovarGroup = groupItems.isTovarGroup()
 
     val visibleKeys = buildSet {
         addAll(first.fields.map { it.key.lowercase() })
@@ -1180,7 +1182,7 @@ fun buildGroupSummaryItem(
             "weight" -> ""
 //                { "${displayValues.size} элементов" }
 
-            else -> aggregateDefaultList(displayValues)
+            else -> aggregateDefaultList(displayValues, isTovarGroup)
         }
         val forcedDisplay = forcedDisplayValues.entries
             .firstOrNull { it.key.equals(key, ignoreCase = true) }
@@ -1217,8 +1219,8 @@ fun buildGroupSummaryItem(
             key = key,
             field = if (key == "sortcol") {
                 template.field.copy(
-                    rawValue = "Всего:",
-                    value = "Всего:"
+                    rawValue = "Усього:",
+                    value = "Усього:"
                 )
             } else {
                 template.field
@@ -1237,71 +1239,34 @@ fun buildGroupSummaryItem(
 
     }
 
-    val isTovarGroup = groupItems.firstOrNull()
-        ?.rawObj
-        ?.any { it is TovarDB } == true
-
     if (isTovarGroup) {
-        val perItemFields: List<FieldValue> = groupItems.mapNotNull { item ->
-            item.rawFields.firstOrNull { it.key == "column_name" }
+        val totalField = tovarCountField("Усього ${formatTovarCount(groupItems.size)}")
+        summaryRawFields += totalField
+        summaryFields += totalField
+
+        val hasChangedMarker = groupItems.any { item ->
+            item.rawFields.any { field ->
+                field.key.equals(TOVAR_REPORT_PREPARE_CHANGED_FIELD, ignoreCase = true)
+            }
         }
-        val displayValues = perItemFields.map { it.value.value.orEmpty().trim() }
 
-        val isTovarGroup = groupItems.firstOrNull()
-            ?.rawObj
-            ?.any { it is TovarDB } == true
-
-        if (isTovarGroup) {
-            val totalCountText = formatTotalTovarCount(groupItems.size)
-            val totalField = FieldValue(
-                key = "tovar_total_count",
-                field = TextField(
-                    rawValue = "Всего:",
-                    value = "Всего:"
-                ),
-                value = TextField(
-                    rawValue = totalCountText,
-                    value = totalCountText
-                )
+        if (hasChangedMarker) {
+            val changedCount = groupItems.count { item ->
+                item.rawFields
+                    .firstOrNull {
+                        it.key.equals(TOVAR_REPORT_PREPARE_CHANGED_FIELD, ignoreCase = true)
+                    }
+                    ?.value
+                    ?.rawValue
+                    ?.toString()
+                    ?.trim() == "1"
+            }
+            val changedField = tovarCountField(
+                "Змінено ${formatTovarCount(changedCount)}",
+                MerchModifier(textColor = Color.Red)
             )
-
-            summaryRawFields += totalField
-            summaryFields += totalField
-
-            val hasChangedMarker = groupItems.any { item ->
-                item.rawFields.any { field ->
-                    field.key.equals(TOVAR_REPORT_PREPARE_CHANGED_FIELD, ignoreCase = true)
-                }
-            }
-
-            if (hasChangedMarker) {
-                val changedCount = groupItems.count { item ->
-                    item.rawFields
-                        .firstOrNull {
-                            it.key.equals(TOVAR_REPORT_PREPARE_CHANGED_FIELD, ignoreCase = true)
-                        }
-                        ?.value
-                        ?.rawValue
-                        ?.toString()
-                        ?.trim() == "1"
-                }
-
-                val changedField = FieldValue(
-                    key = "tovar_total_count",
-                    field = TextField(
-                        rawValue = "",
-                        value = ""
-                    ),
-                    value = TextField(
-                        rawValue = formatChangedTovarCount(changedCount),
-                        value = formatChangedTovarCount(changedCount),
-                        modifierValue = MerchModifier(textColor = Color.Red)
-                    )
-                )
-
-                summaryRawFields += changedField
-                summaryFields += changedField
-            }
+            summaryRawFields += changedField
+            summaryFields += changedField
         }
     }
     val allRawObjects = groupItems.flatMap { it.rawObj }
@@ -1315,6 +1280,7 @@ fun buildGroupSummaryItem(
 
 private fun aggregateDefaultList(
     values: List<String?>,
+    isTovarGroup: Boolean,
     maxVisible: Int = 2
 ): String? {
     val distinct = values
@@ -1328,8 +1294,8 @@ private fun aggregateDefaultList(
         distinct.joinToString(", ")
     } else {
         val visible = distinct.take(maxVisible).joinToString(", ")
-        val extraCount = distinct.size - maxVisible
-        "$visible.. (усього ${distinct.size} елементів)"
+        val count = if (isTovarGroup) formatTovarCount(distinct.size) else "${distinct.size} елементів"
+        "$visible.. (усього $count)"
     }
 }
 

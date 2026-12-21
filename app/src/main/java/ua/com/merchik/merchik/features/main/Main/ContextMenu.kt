@@ -75,6 +75,7 @@ import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -321,18 +322,19 @@ private fun ContextMenuHeaderView(header: ContextMenuHeaderUi) {
 }
 
 @Composable
-private fun MenuRowDivider(
-    nestingLevel: Int = 0
+internal fun MenuRowDivider(
+    nestingLevel: Int = 0,
+    color: Color = colorResource(R.color.transparent)
 ) {
     HorizontalDivider(
         modifier = Modifier.padding(start = (44 + nestingLevel * 16).dp),
-        color = colorResource(R.color.transparent),
+        color = color,
         thickness = 1.dp
     )
 }
 
 @Composable
-private fun MenuSectionDivider() {
+internal fun MenuSectionDivider() {
     HorizontalDivider(
         color = Color(0xFFBDBDBD),
         thickness = 1.dp
@@ -354,6 +356,15 @@ private fun MenuLeadingView(
                 painter = painterResource(id = leading.resId),
                 contentDescription = null,
                 modifier = Modifier.size(16.dp),
+                tint = tint
+            )
+        }
+
+        is MenuLeading.VectorIcon -> {
+            Icon(
+                imageVector = leading.icon,
+                contentDescription = null,
+                modifier = Modifier.size(18.dp),
                 tint = tint
             )
         }
@@ -410,7 +421,7 @@ private fun MenuLeadingView(
 }
 
 @Composable
-private fun SubmenuArrow(
+internal fun SubmenuArrow(
     expanded: Boolean,
     enabled: Boolean
 ) {
@@ -441,21 +452,18 @@ private fun SubmenuArrow(
 
 
 @Composable
-private fun ContextMenuRow(
+internal fun ContextMenuRow(
     title: String,
     leading: MenuLeading,
     enabled: Boolean,
     nestingLevel: Int = 0,
     modifier: Modifier = Modifier,
+    textStyle: TextStyle = MaterialTheme.typography.bodyLarge,
+    textColor: Color = Color.Black.copy(alpha = if (enabled) 0.95f else 0.45f),
+    leadingContent: (@Composable () -> Unit)? = null,
     trailing: (@Composable () -> Unit)? = null,
     onClick: (() -> Unit)? = null
 ) {
-    val textColor = if (enabled) {
-        Color.Black.copy(alpha = 0.95f)
-    } else {
-        Color.Black.copy(alpha = 0.45f)
-    }
-
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -478,17 +486,14 @@ private fun ContextMenuRow(
             modifier = Modifier.width(20.dp),
             contentAlignment = Alignment.Center
         ) {
-            MenuLeadingView(
-                leading = leading,
-                tint = textColor
-            )
+            if (leadingContent != null) leadingContent() else MenuLeadingView(leading, textColor)
         }
 
         Spacer(Modifier.width(12.dp))
 
         Text(
             text = title,
-            style = MaterialTheme.typography.bodyLarge,
+            style = textStyle,
             color = textColor,
             modifier = Modifier.weight(1f)
         )
@@ -593,34 +598,19 @@ private fun ContextMenuEntriesContent(
                         }
                     )
 
-                    AnimatedVisibility(
-                        visible = entry.presentation == SubmenuPresentation.INLINE_EXPAND && expanded,
-                        enter = fadeIn(animationSpec = tween(140)) +
-                                expandVertically(
-                                    expandFrom = Alignment.Top,
-                                    animationSpec = tween(180)
-                                ),
-                        exit = fadeOut(animationSpec = tween(90)) +
-                                shrinkVertically(
-                                    shrinkTowards = Alignment.Top,
-                                    animationSpec = tween(140)
-                                )
+                    InlineSubmenu(
+                        expanded = entry.presentation == SubmenuPresentation.INLINE_EXPAND && expanded
                     ) {
-                        Column(
-                            modifier = Modifier.fillMaxWidth()
-                        ) {
-                            MenuRowDivider(nestingLevel = nestingLevel + 1)
-
-                            ContextMenuEntriesContent(
-                                entries = entry.items,
-                                payload = payload,
-                                currentHeader = entry.headerOverride ?: currentHeader,
-                                nestingLevel = nestingLevel + 1,
-                                onActionClick = onActionClick,
-                                onOpenOverlay = onOpenOverlay,
-                                onPushPage = onPushPage
-                            )
-                        }
+                        MenuRowDivider(nestingLevel = nestingLevel + 1)
+                        ContextMenuEntriesContent(
+                            entries = entry.items,
+                            payload = payload,
+                            currentHeader = entry.headerOverride ?: currentHeader,
+                            nestingLevel = nestingLevel + 1,
+                            onActionClick = onActionClick,
+                            onOpenOverlay = onOpenOverlay,
+                            onPushPage = onPushPage
+                        )
                     }
                 }
             }
@@ -634,6 +624,21 @@ private fun ContextMenuEntriesContent(
                 MenuRowDivider(nestingLevel = nestingLevel)
             }
         }
+}
+
+@Composable
+internal fun InlineSubmenu(
+    expanded: Boolean,
+    modifier: Modifier = Modifier,
+    content: @Composable ColumnScope.() -> Unit
+) {
+    AnimatedVisibility(
+        visible = expanded,
+        enter = fadeIn(tween(140)) + expandVertically(tween(180), expandFrom = Alignment.Top),
+        exit = fadeOut(tween(90)) + shrinkVertically(tween(140), shrinkTowards = Alignment.Top)
+    ) {
+        Column(modifier.fillMaxWidth(), content = content)
+    }
 }
 
 @Composable
@@ -808,7 +813,7 @@ fun UniversalContextMenuDialog(
 
 
 @Composable
-private fun ContextMenuFrame(
+internal fun ContextMenuFrame(
     onClose: () -> Unit,
     onHelp: (() -> Unit)?,
     content: @Composable BoxScope.() -> Unit
@@ -827,20 +832,25 @@ private fun ContextMenuFrame(
                     onClick = onHelp
                 )
             }
-            val close = stringResource(R.string.close)
-            ImageButton(
-                modifier = Modifier.semantics { contentDescription = close },
-                id = R.drawable.ic_letter_x, shape = CircleShape,
-                colorImage = ColorFilter.tint(Color.Gray), sizeButton = 40.dp, sizeImage = 25.dp,
-                onClick = onClose
-            )
+            ContextMenuCloseButton(onClose)
         }
         Box(content = content)
     }
 }
 
 @Composable
-private fun ContextMenuCard(
+internal fun ContextMenuCloseButton(onClose: () -> Unit) {
+    val close = stringResource(R.string.close)
+    ImageButton(
+        modifier = Modifier.semantics { contentDescription = close },
+        id = R.drawable.ic_letter_x, shape = CircleShape,
+        colorImage = ColorFilter.tint(Color.Gray), sizeButton = 40.dp, sizeImage = 25.dp,
+        onClick = onClose
+    )
+}
+
+@Composable
+internal fun ContextMenuCard(
     modifier: Modifier = Modifier,
     header: ContextMenuHeaderUi? = null,
     dimmed: Boolean = false,

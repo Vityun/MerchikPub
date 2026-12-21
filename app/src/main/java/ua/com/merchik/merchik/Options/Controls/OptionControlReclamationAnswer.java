@@ -17,6 +17,7 @@ import androidx.annotation.RequiresApi;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 import ua.com.merchik.merchik.Activities.TaskAndReclamations.TARActivity;
 import ua.com.merchik.merchik.Activities.TaskAndReclamations.TasksActivity.TARCommentPhoto;
@@ -33,9 +34,9 @@ import ua.com.merchik.merchik.data.RealmModels.ReportPrepareDB;
 import ua.com.merchik.merchik.data.RealmModels.TARCommentsDB;
 import ua.com.merchik.merchik.data.RealmModels.ThemeDB;
 import ua.com.merchik.merchik.data.RealmModels.WpDataDB;
+import ua.com.merchik.merchik.data.TarReplyDraft;
 import ua.com.merchik.merchik.database.realm.RealmManager;
 import ua.com.merchik.merchik.database.realm.tables.ReportPrepareRealm;
-import ua.com.merchik.merchik.database.realm.tables.TARCommentsRealm;
 import ua.com.merchik.merchik.database.realm.tables.ThemeRealm;
 
 public class OptionControlReclamationAnswer<T> extends OptionControl {
@@ -76,7 +77,7 @@ public class OptionControlReclamationAnswer<T> extends OptionControl {
         Log.e("OptionControlTask", "here");
         try {
             List<TasksAndReclamationsSDB> result = new ArrayList<>();
-            List<TasksAndReclamationsSDB> tarList = ReclamationAnswerScope.candidates(wpDataDB);
+            List<TasksAndReclamationsSDB> tarList = ReclamationAnswerScope.candidates(wpDataDB, 0);
 
             Globals.writeToMLOG("INFO", "OptionControlReclamationAnswer/executeOption/List<TasksAndReclamationsSDB>", "tarList: " + tarList);
 
@@ -89,19 +90,9 @@ public class OptionControlReclamationAnswer<T> extends OptionControl {
 
                 ThemeDB theme = ThemeRealm.getThemeById(String.valueOf(item.themeId));
 
-                if (theme.getTp().equals("2")) {
-                    if (item.noNeedReply == 1) {
-                        String msg = context.getString(R.string.option_control_135330_no_need_reply);
-                        // todo создать и заполнить данные для сообщения пользователю
-                        // Признак ошибки = 1
-                        // Номер задачи
-
-                        massageToUser = msg;
-                        spannableStringBuilder.append(msg).append(": ").append(createLinkedString(item.id1c, item.id)).append("\n");
-
-                        result.add(item);
-
-                    } else if (item.lastAnswer.length() == 0 || item.author.equals(item.lastAnswerUserId)) {
+                if (theme != null && "2".equals(theme.getTp())) {
+                    int missing = TarReplyDraft.missingCharacters(item.lastAnswer);
+                    if (item.lastAnswer == null || item.lastAnswer.isEmpty() || Objects.equals(item.author, item.lastAnswerUserId)) {
                         String msg = context.getString(R.string.option_control_135330_not_write_tar_comment);
                         // todo создать и заполнить данные для сообщения пользователю
                         // Признак ошибки = 1
@@ -112,63 +103,33 @@ public class OptionControlReclamationAnswer<T> extends OptionControl {
 
                         result.add(item);
 
-                    } else if ((!item.author.equals(item.lastAnswerUserId) && item.lastAnswer.length() < 10)
-                    || (!item.author.equals(item.lastAnswerUserId) && countChar(item.lastAnswer, ' ') < 2)) {
-                        String answer = item.lastAnswer == null ? "" : item.lastAnswer;
-
-                        if (answer.length() < 10) {
-                            String msg = context.getString(R.string.option_control_135330_so_short_tar_comment);
-                            massageToUser = msg;
-                            spannableStringBuilder.append(msg).append(": ").append(createLinkedString(item.id1c, item.id)).append("\n");
-                            result.add(item);
-                        } else if (countChar(answer, ' ') < 2) {
-                            String msg = context.getString(R.string.option_control_135330_two_space_tar_comment);
-                            massageToUser = msg;
-                            spannableStringBuilder.append(msg).append(": ").append(createLinkedString(item.id1c, item.id)).append("\n");
-                            result.add(item);
-                        }
+                    } else if (missing > 0 || countChar(item.lastAnswer, ' ') < 2) {
+                        String msg = missing > 0
+                                ? context.getString(R.string.option_control_135330_so_short_tar_comment, TarReplyDraft.MIN_LENGTH)
+                                : context.getString(R.string.option_control_135330_two_space_tar_comment);
+                        massageToUser = msg;
+                        spannableStringBuilder.append(msg).append(": ").append(createLinkedString(item.id1c, item.id)).append("\n");
+                        result.add(item);
 
                     } else if (theme.need_photo == 1) {
                         String msg = context.getString(R.string.option_control_135330_no_photo);
-                        // todo Это проверка ТЕМЫ ЗАДАЧИ на обязательную фото. Не знаю откуда тему брать и что дальше с ней делать
-                        // Признак ошибки = 1
-                        // Номер задачи
-
-                        String comm = "";
-                        boolean missingPhoto = false;
-
-                        List<TARCommentsDB> commentsRealm = null;
-
-                        if (System.currentTimeMillis() < 1675987200000L) {
-                            commentsRealm = TARCommentsRealm.getTARCommentsToOptionControl(item.id, item.vinovnik, 1);
-                        } else {
-                            commentsRealm = TARCommentsRealm.getTARCommentsToOptionControl(item.id, item.vinovnik, null);
-                            if (commentsRealm != null) {
-                                for (TARCommentsDB tarCommentItem : commentsRealm) {
-                                    if (!checkHavePhoto(tarCommentItem)) {
-                                        missingPhoto = true;
-                                        comm = tarCommentItem.comment == null ? "" : tarCommentItem.comment;
-                                        break;
-                                    }
-                                }
-                            }
-                        }
-
-
+                        TARCommentsDB reply = ReclamationAnswerScope.currentReply(item);
+                        boolean missingPhoto = !checkHavePhoto(reply);
+                        String comm = missingPhoto && reply != null ? reply.getComment() : "";
 
                         if (!comm.equals("")) {
                             spannableStringBuilder.append("Для даної теми ви повинні додати ФотоЗвіт до коментаря: <")
                                     .append(comm).append("> (").append(createLinkedString(item.id1c, item.id)).append(" от ").append(Clock.getHumanTimeSecPattern(item.dtRealPost / 1000, "dd-MM")).append(")").append("\n");
 
                             result.add(item);
-                        } else if (missingPhoto || commentsRealm == null || commentsRealm.isEmpty()) {
+                        } else if (missingPhoto) {
                             massageToUser = msg;
                             spannableStringBuilder.append(msg).append(": ").append(createLinkedString(item.id1c, item.id)).append("\n");
 
                             result.add(item);
                         } else {
                             Globals.writeToMLOG("INFO", "OptionControlReclamationAnswer/executeOption/for/data/need_photo",
-                                    "Photo check passed for comments: tarId=" + item.id + ", userId=" + item.vinovnik);
+                                    "Photo check passed for comment: tarId=" + item.id + ", userId=" + item.lastAnswerUserId);
                         }
 
                     } else if (theme.need_report == 1) {

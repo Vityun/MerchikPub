@@ -32,6 +32,24 @@ import javax.inject.Inject
 
 data class ChatConversation(val chat: ChatGrpSDB, val messages: List<ChatSDB>)
 
+internal fun Filters.withChatReadFilter(unreadOnly: Boolean = false): Filters {
+    val unread = ItemFilterChoice("unread", "Є непрочитані", listOf("1"))
+    val displayFilter = ItemFilter(
+        title = "Стан повідомлень", clazz = ChatListItem::class, modeUI = ModeUI.ONE_SELECT,
+        titleContext = "Стан повідомлень", subTitleContext = "",
+        leftField = "readState", rightField = "readState",
+        rightValuesRaw = emptyList(), rightValuesUI = emptyList(), enabled = true,
+        choices = listOf(
+            ItemFilterChoice("all", "Усі", emptyList()),
+            unread,
+            ItemFilterChoice("read", "Усі прочитані", listOf("0"))
+        ), defaultChoiceKey = "all"
+    )
+    val selected = if (unreadOnly) displayFilter.selectChoice(unread)
+        else items.firstOrNull { it.key == displayFilter.key } ?: displayFilter.clearValues()
+    return copy(items = listOf(selected))
+}
+
 @HiltViewModel
 class ChatSDBViewModel @Inject constructor(
     application: Application,
@@ -93,21 +111,11 @@ class ChatSDBViewModel @Inject constructor(
         rows.map { it.toItemUI(nameUIRepository, null, null) }
 
     override fun updateFilters() {
-        val previous = uiState.value.filters ?: Filters()
-        val displayFilter = ItemFilter(
-            title = "Стан повідомлень", clazz = table, modeUI = ModeUI.ONE_SELECT,
-            titleContext = "Стан повідомлень", subTitleContext = "",
-            leftField = "readState", rightField = "readState",
-            rightValuesRaw = emptyList(), rightValuesUI = emptyList(), enabled = true,
-            choices = listOf(
-                ItemFilterChoice("all", "Усі", emptyList()),
-                ItemFilterChoice("unread", "Є непрочитані", listOf("1")),
-                ItemFilterChoice("read", "Усі прочитані", listOf("0"))
-            ), defaultChoiceKey = "all"
-        )
-        filters = previous.copy(items = listOf(
-            previous.items.firstOrNull { it.key == displayFilter.key } ?: displayFilter.clearValues()
-        ))
+        filters = (uiState.value.filters ?: Filters()).withChatReadFilter()
+    }
+
+    fun showUnreadOnly() {
+        updateFilters(Filters().withChatReadFilter(unreadOnly = true))
     }
 
     override fun onClickItem(itemUI: DataItemUI, context: Context) {

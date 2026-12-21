@@ -55,6 +55,10 @@
     <!-- Toolbar -->
     <string name="go_to_main">Go to Home</string>
     <string name="go_to_wpdata">Work Plan</string>
+    <string name="toolbar_custom_exchange">Selective sync</string>
+    <string name="toolbar_locate">Find current location</string>
+    <string name="toolbar_location_found">Location found</string>
+    <string name="toolbar_location_failed">Could not determine location</string>
     <string name="info">Information</string>
     <string name="settings">Send log</string>
 
@@ -203,6 +207,13 @@ This is an incorrect answer! You MUST NOT do product shelving for this visit!!
 </string>
 
     <!-- SHORT COMMENTS / VALIDATION -->
+    <string name="tar_add_comment">Add a comment</string>
+    <string name="tar_reply_comment_hint">Enter a comment</string>
+    <string name="tar_reply_photo_hint">Tap to take a photo.\nPress and hold to choose a photo from the photo journal.</string>
+    <string name="tar_reply_error">Could not add a comment</string>
+    <string name="tar_reply_photo_required">This topic requires a photo. Add one to save your reply.</string>
+    <string name="tar_reply_rate_first">To add a comment, first rate the objectivity on the Home tab.</string>
+    <string name="tar_reply_remaining">Enter at least %1$d letters or digits. %2$d more needed.</string>
     <plurals name="tar_reply_shorten">
         <item quantity="one">%1$d/%2$d. Shorten the comment by %3$d character.</item>
         <item quantity="other">%1$d/%2$d. Shorten the comment by %3$d characters.</item>
@@ -219,7 +230,7 @@ Perform data synchronization with the server and repeat the action after syncing
     <!-- OPTION CONTROL 135329 -->
     <string name="option_control_135329_no_need_reply">You do NOT need to reply to this task.</string>
     <string name="option_control_135329_not_write_tar_comment">You did not write a reply for the active task.</string>
-    <string name="option_control_135329_so_short_tar_comment">You wrote a reply that is too short for the active task.</string>
+    <string name="option_control_135329_so_short_tar_comment">The task reply must contain at least %1$d letters or digits</string>
     <string name="option_control_135329_two_space_tar_comment">the answer to an active task must contain at least two spaces</string>
     <string name="option_control_135329_no_photo">In addition to the reply, you must upload a Photo Report.</string>
     <string name="option_control_135329_no_detailed_report">In addition to the reply, you must update the Detailed Report.</string>
@@ -230,7 +241,7 @@ You must review the specified tasks, complete them, and provide your responses.
     <!-- OPTION CONTROL 135330 -->
     <string name="option_control_135330_no_need_reply">You do NOT need to reply to this claim.</string>
     <string name="option_control_135330_not_write_tar_comment">You did not write a reply for the active claim.</string>
-    <string name="option_control_135330_so_short_tar_comment">You wrote a reply that is too short for the active claim.</string>
+    <string name="option_control_135330_so_short_tar_comment">The claim reply must contain at least %1$d letters or digits</string>
     <string name="option_control_135330_two_space_tar_comment">there must be at least two spaces in the response to an active complaint.</string>
     <string name="option_control_135330_no_photo">In addition to the reply, you must upload a Photo Report.</string>
     <string name="option_control_135330_no_detailed_report">In addition to the reply, you must update the Detailed Report.</string>

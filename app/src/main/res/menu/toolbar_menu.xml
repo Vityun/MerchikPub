@@ -2,83 +2,45 @@
 <menu xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:app="http://schemas.android.com/apk/res-auto">
 
-    <!--  Bell
-    <item
-        android:id="@+id/menu_toolbar_bell"
-        android:title="Bell"
-        android:icon="@drawable/bell1"
-        app:showAsAction="always"></item>
--->
-
-    <!-- Светофор -->
     <item
         android:id="@+id/menu_toolbar_pause_work"
-        android:icon="@drawable/ic_pause_work_toolbar"
         android:title="Пауза работы"
         android:visible="false"
-        app:actionLayout="@layout/pause_work_toolbar_layout"
         app:showAsAction="always" />
 
     <item
         android:id="@+id/action_check"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:actionLayout="@layout/status_light_menu_item"
-        android:icon="@drawable/ic_3"
-        android:title="Карта"
-        app:showAsAction="always"></item>
+        android:title="@string/toolbar_locate"
+        app:showAsAction="always" />
 
-    <!--  Обмен  -->
     <item
         android:id="@+id/menu_toolbar_exchange"
-        android:title="Обмен"
-        app:actionLayout="@layout/exchange_layout"
+        android:title="@string/ui_synhronize"
+        app:showAsAction="always" />
+
+
+    <item
+        android:id="@+id/menu_toolbar_more"
+        android:title="@string/abc_action_menu_overflow_description"
         app:showAsAction="always">
+        <menu>
+            <group android:id="@+id/toolbar_navigation">
+                <item android:id="@+id/action_to_main" android:title="@string/go_to_main" />
+                <item android:id="@+id/action_to_wpdata" android:title="@string/go_to_wpdata" />
+                <item android:id="@+id/action_photo_log" android:title="@string/t_photo_log" />
+            </group>
+            <group android:id="@+id/toolbar_data">
+                <item android:id="@+id/exchange_serv" android:title="@string/test_ping" />
+                <item android:id="@+id/exchange_photo_action" android:title="@string/export_photo" />
+                <item android:id="@+id/exchange_custom_action" android:title="@string/toolbar_custom_exchange" />
+                <item
+                    android:id="@+id/action_autosend"
+                    android:checkable="true"
+                    android:title="@string/autosend" />
+                <item android:id="@+id/action_settings" android:title="@string/settings" />
+            </group>
+            <item android:id="@+id/action_exit" android:title="@string/logout" />
+        </menu>
     </item>
-
-
-    <!--  ...  -->
-    <item
-        android:id="@+id/action_to_main"
-        android:orderInCategory="1"
-        android:title="@string/go_to_main"
-        app:showAsAction="never" />
-
-    <item
-        android:id="@+id/action_to_wpdata"
-        android:orderInCategory="5"
-        android:title="@string/go_to_wpdata"
-        app:showAsAction="never" />
-
-    <item
-        android:id="@+id/action_photo_log"
-        android:orderInCategory="10"
-        android:title="@string/t_photo_log"
-        app:showAsAction="never" />
-
-    <item
-        android:id="@+id/action_info"
-        android:orderInCategory="90"
-        android:title="@string/info"
-        app:showAsAction="never" />
-
-    <item
-        android:id="@+id/action_autosend"
-        android:checkable="true"
-        android:orderInCategory="95"
-        android:title="@string/autosend"
-        app:showAsAction="never" />
-
-    <item
-        android:id="@+id/action_settings"
-        android:orderInCategory="97"
-        android:title="@string/settings"
-        app:showAsAction="never" />
-
-    <item
-        android:id="@+id/action_exit"
-        android:orderInCategory="100"
-        android:title="@string/logout"
-        app:showAsAction="never" />
 
 </menu>

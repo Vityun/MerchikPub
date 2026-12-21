@@ -110,6 +110,18 @@ public class PremiumBasisFormatterTest {
         assertEquals("", PremiumBasisFormatter.format(response, null, issues::add).title);
     }
 
+    @Test public void omitsOnlyZeroPrefixesAndKeepsTheServerExplanation() {
+        PremiumResponse response = response();
+        PremiumResponse.Result first = response.new Result();
+        first.sumNZPSotrDoc = 0;
+        first.osnovanie = "За работу Вам начислено: 111.80 грн.";
+        PremiumResponse.Result second = response.new Result();
+        second.sumNZPSotrDoc = -10;
+        second.osnovanie = "Зниження";
+        response.result_list = Arrays.asList(first, second);
+        assertEquals("За работу Вам начислено: 111.80 грн.<br><br>-10.0 грн. Зниження<br><br>", format(response).text);
+    }
+
     @Test public void retainsOrderAmountsAndLegacyAngleBracketConversion() {
         PremiumResponse response = response();
         PremiumResponse.Result first = response.new Result();

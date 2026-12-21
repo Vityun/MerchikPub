@@ -137,9 +137,9 @@ fun ChatItemsUI(
 }
 
 @Composable
-fun ChatToolbarTitle(viewModel: ChatSDBViewModel) {
+fun ChatToolbarTitle(viewModel: ChatSDBViewModel, onUnreadClick: () -> Unit) {
     val unreadChatCount by viewModel.unreadChatCount.collectAsState()
-    SectionToolbarTitle(stringResource(R.string.chat_toolbar_title), unreadChatCount)
+    SectionToolbarTitle(stringResource(R.string.chat_toolbar_title), unreadChatCount, onBadgeClick = onUnreadClick)
 }
 
 @Composable

@@ -25,7 +25,7 @@ public class WPDataExchange {
         this.code_dad2 = code_dad2;
     }
 
-    public void downloadWPData(ExchangeInterface.ExchangeResponseInterface exchange) {
+    public JsonObject createRequest() {
         StandartData data = new StandartData();
         data.mod = "plan";
         data.act = "list";
@@ -33,11 +33,11 @@ public class WPDataExchange {
         data.date_to = date_to;
         data.code_dad2 = code_dad2;
 
-        Gson gson = new Gson();
-        String json = gson.toJson(data);
-        JsonObject convertedObject = new Gson().fromJson(json, JsonObject.class);
+        return new Gson().toJsonTree(data).getAsJsonObject();
+    }
 
-        retrofit2.Call<WpDataServer> call = RetrofitBuilder.getRetrofitInterface().WpDataServer_RESPONSE(RetrofitBuilder.contentType, convertedObject);
+    public void downloadWPData(ExchangeInterface.ExchangeResponseInterface exchange) {
+        retrofit2.Call<WpDataServer> call = RetrofitBuilder.getRetrofitInterface().WpDataServer_RESPONSE(RetrofitBuilder.contentType, createRequest());
         call.enqueue(new retrofit2.Callback<WpDataServer>() {
             @Override
             public void onResponse(retrofit2.Call<WpDataServer> call, retrofit2.Response<WpDataServer> response) {

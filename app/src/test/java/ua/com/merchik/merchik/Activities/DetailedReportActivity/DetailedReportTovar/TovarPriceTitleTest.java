@@ -16,7 +16,7 @@ public class TovarPriceTitleTest {
     private final TovarOptions before = new TovarOptions(PRICE_BEFORE_PROMOTION, "@", "Before promotion", "price_before_promotion", "main", 175121);
 
     @Test public void renamesCurrentPriceWhenBothPricesAreRequired() {
-        assertEquals("\u041f\u041e\u0422\u041e\u0427\u041d\u0410 \u0446\u0435\u043d\u0430 \u0442\u043e\u0432\u0430\u0440\u0430",
+        assertEquals("Поточна акційна ціна",
                 TovarRequisites.optionTitle(price, Arrays.asList(price, before)));
     }
 

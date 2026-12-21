@@ -2571,8 +2571,7 @@ public class menu_login extends AppCompatActivity {
     @SuppressLint("ResourceType")
     private void showPopupMenu(View view) {
 
-        PopupMenu popupMenu = new PopupMenu(this, view);
-        popupMenu.inflate(R.menu.popup_language);
+        PopupMenu popupMenu = Translate.createLanguageMenu(this, view);
 
         try {
             LangListDB langUa = RealmManager.getLangList("UA");
@@ -2687,7 +2686,6 @@ public class menu_login extends AppCompatActivity {
 
         });
 
-        popupMenu.setForceShowIcon(true);
         popupMenu.show();
     }
 

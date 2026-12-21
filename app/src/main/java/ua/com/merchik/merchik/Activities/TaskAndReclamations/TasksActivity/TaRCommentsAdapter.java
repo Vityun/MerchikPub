@@ -129,7 +129,7 @@ public class TaRCommentsAdapter extends RecyclerView.Adapter<TaRCommentsAdapter.
 
         private void bindPhoto(TARCommentsDB comment) {
             clearPhotoBinding();
-            photo.setImageResource(R.mipmap.merchik_m);
+            photo.setImageResource(R.drawable.brand_wordmark);
             if (!PhotoEvidencePolicy.hasServerPhotoId(comment.photo)
                     && !PhotoEvidencePolicy.isUsableHash(comment.photo_hash)) {
                 photo.setImageResource(R.drawable.ic_47);

@@ -114,6 +114,7 @@ import ua.com.merchik.merchik.ViewHolders.AkciyaSelectionDataHolder
 import ua.com.merchik.merchik.ViewHolders.ErrorSelectionDataHolder
 import ua.com.merchik.merchik.data.Database.Room.UsersSDB
 import ua.com.merchik.merchik.data.RealmModels.TovarDB
+import ua.com.merchik.merchik.data.TovarFieldLabels
 import ua.com.merchik.merchik.dataLayer.ContextUI
 import ua.com.merchik.merchik.dataLayer.ModeUI
 import ua.com.merchik.merchik.dataLayer.model.ClickTextAction
@@ -981,9 +982,9 @@ fun TextEditorRow(
         TextInput(
             value = value,
             onValueChange = onValueChange,
-            placeholder = "Комментарий к товару",
+            placeholder = "Введіть примітку",
             minMeaningfulChars = MIN_COMMENT_MEANINGFUL_CHARS,
-            tooShortHint = "Слишком короткий комментарий"
+            tooShortHint = "Закоротка примітка"
         )
     }
 }
@@ -1060,7 +1061,7 @@ fun TextInput(
 
         if (isTooShort) {
             Text(
-                text = "$tooShortHint: минимум $minMeaningfulChars символов",
+                text = "$tooShortHint. Мінімальна кількість символів: $minMeaningfulChars",
                 color = Color.Red,
                 modifier = Modifier.padding(top = 4.dp, start = 4.dp)
             )
@@ -1325,7 +1326,7 @@ fun DateEditorRow(
                         ) {
                             if (displayValue.text.isBlank()) {
                                 Text(
-                                    text = "ДД.ММ.ГГГГ",
+                                    text = TovarFieldLabels.DATE_HINT,
                                     textAlign = TextAlign.Center,
                                     maxLines = 1,
                                     color = Color.Gray
@@ -1338,7 +1339,7 @@ fun DateEditorRow(
 
                 Icon(
                     imageVector = Icons.Filled.DateRange,
-                    contentDescription = "Открыть календарь",
+                    contentDescription = "Відкрити календар",
                     tint = Color.Gray,
                     modifier = Modifier
                         .size(28.dp)
@@ -1393,7 +1394,7 @@ fun SelectEditorRow(
 
 @Composable
 fun AkciyaSelectorRow(
-    title: String = "Акції",
+    title: String,
     presence: AkciyaPresence,
     selectedAkciyaId: String?,
     selectedAkciyaName: String,
@@ -1471,7 +1472,7 @@ fun AkciyaSelectorRow(
 
         val displayText = when {
             selectedAkciyaName.isNotBlank() -> selectedAkciyaName
-            else -> "Оберіть тип акції"
+            else -> TovarFieldLabels.CHOOSE_PROMOTION
         }
 
         Text(
@@ -1492,7 +1493,7 @@ fun AkciyaSelectorRow(
                         putString("contextUI", ContextUI.AKCIYA_FROM_TEXT_EDITOR.toString())
                         putString("modeUI", ModeUI.ONE_SELECT.toString())
                         putString("title", "Тип акції")
-                        putString("subTitle", "## Оберіть тип акції")
+                        putString("subTitle", "## ${TovarFieldLabels.CHOOSE_PROMOTION}")
                     }
                     intent.putExtras(bundle)
                     launcher.launch(intent)
@@ -1504,7 +1505,7 @@ fun AkciyaSelectorRow(
 
 @Composable
 fun TextAndSelectEditorRow(
-    title: String = "Ошибка товара",
+    title: String = TovarFieldLabels.ERROR_ID,
     text: String,
     selectedId: String?,
     selectedValue: String,
@@ -1560,8 +1561,8 @@ fun TextAndSelectEditorRow(
                         putString("viewModel", ErrorDBViewModel::class.java.canonicalName)
                         putString("contextUI", ContextUI.ERROR_FROM_TEXT_EDITOR.toString())
                         putString("modeUI", ModeUI.ONE_SELECT.toString())
-                        putString("title", "Ошибка товара")
-                        putString("subTitle", "## описание что делать с *Ошибкой товара*")
+                        putString("title", title)
+                        putString("subTitle", "## $emptySelectionText")
                     }
                     intent.putExtras(bundle)
 
@@ -1573,7 +1574,8 @@ fun TextAndSelectEditorRow(
             value = text,
             onValueChange = onTextChanged,
             minMeaningfulChars = 1,
-            placeholder = "Добавить описание ошибки"
+            placeholder = TovarFieldLabels.ERROR_DESCRIPTION,
+            tooShortHint = "Введіть опис помилки"
         )
     }
 }
@@ -1589,7 +1591,7 @@ fun ChoiceDropDown(
     val selectedTitle = choices
         .firstOrNull { it.id == selectedId }
         ?.title
-        ?: "Оберiть значення"
+        ?: "Оберіть значення"
 
     Box {
         OutlinedButton(
@@ -1623,7 +1625,7 @@ fun ChoiceDropDown(
 
 @Composable
 fun PhotoEditorRow(
-    title: String = "Фото остатков товара",
+    title: String = TovarFieldLabels.STOCK_PHOTO,
     onTakePhoto: () -> Unit
 ) {
     Row(

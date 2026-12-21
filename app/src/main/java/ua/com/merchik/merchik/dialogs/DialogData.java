@@ -80,6 +80,7 @@ import ua.com.merchik.merchik.data.PhotoDescriptionText;
 import ua.com.merchik.merchik.data.RealmModels.LogDB;
 import ua.com.merchik.merchik.data.RealmModels.ReportPrepareDB;
 import ua.com.merchik.merchik.data.RealmModels.TovarDB;
+import ua.com.merchik.merchik.data.TovarFieldLabels;
 import ua.com.merchik.merchik.data.TovarOptions;
 import ua.com.merchik.merchik.database.realm.RealmManager;
 import ua.com.merchik.merchik.database.realm.tables.ErrorRealm;
@@ -841,8 +842,8 @@ public class DialogData {
                 .load(imageFile)
                 .override(size, size)
                 .fitCenter()
-                .placeholder(R.mipmap.merchik_m)
-                .error(R.mipmap.merchik_m)
+                .placeholder(R.drawable.brand_wordmark)
+                .error(R.drawable.brand_wordmark)
                 .into(photo);
     }
 
@@ -1047,7 +1048,7 @@ public class DialogData {
         originalPriceInput = priceInput ? data : null;
         operationLayout.setVisibility(View.VISIBLE);
         ok.setVisibility(View.VISIBLE);
-        ok.setText("Сохранить");
+        ok.setText(tovarOptions != null ? "Зберегти" : "Сохранить");
 
         dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_VISIBLE);
 
@@ -1224,7 +1225,7 @@ public class DialogData {
             case Date:
                 editDate.setVisibility(View.VISIBLE);
                 result = MerchikDatePickerLauncher.toStorageDate(data);
-                editDate.setHint("ДД.ММ.ГГГГ");
+                editDate.setHint(tovarOptions != null ? TovarFieldLabels.DATE_HINT : "ДД.ММ.ГГГГ");
                 editDate.setText(MerchikDatePickerLauncher.formatForDisplay(result));
                 dialog.getWindow().setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_HIDDEN);
                 editDate.setOnClickListener(v -> {
@@ -1481,11 +1482,11 @@ public class DialogData {
     public void setExpandableListView(MySimpleExpandableListAdapter adapter, DialogClickListener listener) {
         operationLayout.setVisibility(View.VISIBLE);
         ok.setVisibility(View.VISIBLE);
-        ok.setText("Сохранить");
+        ok.setText("Зберегти");
 
         expListView.setVisibility(View.VISIBLE);
         editText2.setVisibility(View.VISIBLE);
-        editText2.setHint("Примечание");
+        editText2.setHint(TovarFieldLabels.ERROR_DESCRIPTION);
 
         expListView.setAdapter(adapter);
         expListView.setOnChildClickListener(getErrorExpandableListView());
@@ -1502,14 +1503,14 @@ public class DialogData {
 
             if (res != null && res.length() > 0) {
                 if (res.equals("9") && res2.length() >= 15) {
-                    Toast.makeText(context, "Внесите корректно Примечание!\nОно должено быть не короче 15 символов", Toast.LENGTH_SHORT).show();
+                    Toast.makeText(context, "Перевірте опис помилки. Він має містити щонайменше 15 символів.", Toast.LENGTH_SHORT).show();
                 } else {
                     result2 = res2;
                     listener.clicked();
                     dialog.dismiss();
                 }
             } else {
-                Toast.makeText(context, "Вы не выбрали Ошибку!\nВыберите ошибку из списка выше", Toast.LENGTH_SHORT).show();
+                Toast.makeText(context, TovarFieldLabels.CHOOSE_ERROR, Toast.LENGTH_SHORT).show();
             }
         });
     }
@@ -1522,7 +1523,7 @@ public class DialogData {
             String str = map.get("itemName");
             String res = str.replace("* ", "");
 
-            Toast.makeText(context, "Выбрали ошибку: " + res, Toast.LENGTH_SHORT).show();
+            Toast.makeText(context, "Вибрана помилка: " + res, Toast.LENGTH_SHORT).show();
 
             result = ErrorRealm.getErrorDbByNm(res).getID();
             return false;

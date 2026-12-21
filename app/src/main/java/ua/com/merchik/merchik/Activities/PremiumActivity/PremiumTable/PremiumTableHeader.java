@@ -1,5 +1,7 @@
 package ua.com.merchik.merchik.Activities.PremiumActivity.PremiumTable;
 
+import androidx.lifecycle.LiveData;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -26,8 +28,13 @@ public class PremiumTableHeader {
     }
 
     public static class DetailedSubHeader {
+        final LiveData<PremiumAdjustments> adjustments;
         public boolean isExpanded = false;
         public DetailedHeader header;
         public List<Detailed> items = new ArrayList<>();
+
+        public DetailedSubHeader(LiveData<PremiumAdjustments> adjustments) {
+            this.adjustments = adjustments;
+        }
     }
 }

@@ -1556,7 +1556,7 @@ object WPDataBDOverride {
 
                 "1" -> {
                     MerchModifier(
-                        textColor = Color(android.graphics.Color.parseColor("#00FF00"))
+                        textColor = Color(android.graphics.Color.parseColor("#66BB6A"))
                     )
                 }
 

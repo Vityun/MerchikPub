@@ -68,8 +68,11 @@ internal fun List<ChatNotice>.addPreview(row: ChatNoticeRow, arrival: Long): Lis
 
 // Only live events are candidates. Room decides when each one is ready and still unread.
 internal class ChatNoticeQueue {
+    private class Pending(val chatId: Int, var announced: Boolean = false)
+
     private val seen = linkedSetOf<Int>()
-    private val pending = linkedMapOf<Int, Int>()
+    private val pending = linkedMapOf<Int, Pending>()
+    private val announcedPreviewIds = mutableSetOf<Int>()
     val ids get() = pending.keys.toList()
     val isEmpty get() = pending.isEmpty()
 
@@ -80,7 +83,7 @@ internal class ChatNoticeQueue {
             (recipient > 0 && recipient != userId) || !seen.add(id)) return false
         if (seen.size > 1024) seen.remove(seen.first())
         if (open || readAt > 0) return false
-        pending[id] = chatId
+        pending[id] = Pending(chatId)
         // Keep the Room IN clause bounded even if some groups never sync.
         if (pending.size > 500) pending.remove(pending.keys.first())
         return true
@@ -88,11 +91,33 @@ internal class ChatNoticeQueue {
 
     fun cards(rows: List<ChatNoticeRow>): List<ChatNotice> {
         val ready = rows.filter { row ->
-            if (pending[row.id] != row.chatId) return@filter false
+            if (pending[row.id]?.chatId != row.chatId) return@filter false
             if (row.readAt > 0) pending.remove(row.id)
             row.readAt <= 0
         }
         return groupNotices(ready, preview = false)
+    }
+
+    // Test runs reuse real message IDs, but must never consume their live feedback.
+    fun resetPreviewFeedback() = announcedPreviewIds.clear()
+
+    // A visible deck announces its whole batch once, not each card revealed by a swipe.
+    fun takeFeedback(visible: List<ChatNotice>): Boolean {
+        var fresh = false
+        for (notice in visible) {
+            for (row in notice.messages) {
+                if (row.readAt > 0) continue
+                if (notice.preview) {
+                    if (announcedPreviewIds.add(row.id)) fresh = true
+                    continue
+                }
+                val entry = pending[row.id] ?: continue
+                if (entry.chatId != row.chatId || entry.announced) continue
+                entry.announced = true
+                fresh = true
+            }
+        }
+        return fresh
     }
 
     // A later WebSocket event can still be waiting for its transaction when the old card expires.
@@ -102,7 +127,7 @@ internal class ChatNoticeQueue {
     }
 
     fun dismissChat(chatId: Int) {
-        pending.values.removeAll { it == chatId }
+        pending.values.removeAll { it.chatId == chatId }
     }
 
     fun dismissAll() = pending.clear()

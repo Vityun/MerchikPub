@@ -279,7 +279,7 @@ public class AdapterUtil extends RecyclerView.Adapter<RecyclerView.ViewHolder> i
             text5.setText("" + data.authorId);
 
             clearEmployeePhoto();
-            image.setImageResource(R.mipmap.merchik);
+            image.setImageResource(R.drawable.brand_logo);
             boolean linked = data.img_personal_photo_stackId != null && data.img_personal_photo_stackId != 0;
             if (linked || !TextUtils.isEmpty(data.img_personal_photo_thumb)) {
                 employeePhoto = new PhotoFileDownloads().employee(data, new PhotoDownload.downloadPhotoInterface() {
@@ -290,8 +290,8 @@ public class AdapterUtil extends RecyclerView.Adapter<RecyclerView.ViewHolder> i
                                 .load(new File(photo.getPhoto_num()))
                                 .diskCacheStrategy(DiskCacheStrategy.NONE)
                                 .override(200, 200)
-                                .placeholder(R.mipmap.merchik)
-                                .error(R.mipmap.merchik)
+                                .placeholder(R.drawable.brand_logo)
+                                .error(R.drawable.brand_logo)
                                 .into(image);
                     }
 

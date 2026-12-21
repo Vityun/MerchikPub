@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Reserve the full version number even with all five actions on a narrow screen. -->
+    <dimen name="toolbar_brand_size">0dp</dimen>
+
+    <style name="MerchikToolbarOverlay" parent="ThemeOverlay.AppCompat.Light">
+        <item name="toolbarNavigationButtonStyle">@style/MerchikToolbarNavigation</item>
+        <item name="actionOverflowButtonStyle">@style/MerchikToolbarOverflow</item>
+        <item name="colorControlNormal">@color/option_title_text</item>
+    </style>
+
+    <style name="MerchikToolbarNavigation" parent="Widget.AppCompat.Toolbar.Button.Navigation">
+        <item name="android:background">@drawable/toolbar_action_surface</item>
+        <item name="android:minWidth">48dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:padding">0dp</item>
+        <item name="android:scaleType">center</item>
+    </style>
+
+    <style name="MerchikToolbarOverflow" parent="Widget.AppCompat.ActionButton.Overflow">
+        <item name="android:background">@drawable/toolbar_action_surface</item>
+        <item name="android:minWidth">48dp</item>
+        <item name="android:minHeight">48dp</item>
+        <item name="android:padding">0dp</item>
+        <item name="android:scaleType">center</item>
+    </style>
+</resources>

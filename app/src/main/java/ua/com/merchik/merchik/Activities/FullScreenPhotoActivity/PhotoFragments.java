@@ -30,7 +30,8 @@ public class PhotoFragments {
 
     public void setPhotoFragment(FragmentSDB fragment, String text, ImageView image, PhotoFragmentsSize size) {
         // Получаем Bitmap из ImageView
-        Bitmap bitmap = ((BitmapDrawable) image.getDrawable()).getBitmap();
+        if (!(image.getDrawable() instanceof BitmapDrawable drawable)) return;
+        Bitmap bitmap = drawable.getBitmap();
 
         // Создаем новый Bitmap с такими же размерами, как и исходное изображение
         Bitmap newBitmap = bitmap.copy(Bitmap.Config.ARGB_8888, true);
@@ -120,7 +121,8 @@ public class PhotoFragments {
     }
 
     private void setFragmentClick(FragmentSDB fragmentSDB, ImageView photo, float x, float y, Context context, StackPhotoDB stackPhotoDB){
-        Bitmap bitmap = ((BitmapDrawable) photo.getDrawable()).getBitmap();
+        if (!(photo.getDrawable() instanceof BitmapDrawable drawable)) return;
+        Bitmap bitmap = drawable.getBitmap();
         int bitmapHeight = bitmap.getHeight();
 
         int newY1 = bitmapHeight - fragmentSDB.y1;

@@ -87,7 +87,13 @@ fun filterAndSortDataItems(
 
         // 1) Фильтр по диапазону дат (если задан ключ)
         activeDateRange?.let { rangeKey ->
-            val tsOk = dataItemUI.fields.all { fv ->
+            // Hiding the date on a card must not disable its active range filter.
+            val dateFields = if (dataItemUI.fields.any { it.key.equals(rangeKey.key, ignoreCase = true) }) {
+                dataItemUI.fields
+            } else {
+                dataItemUI.rawFields
+            }
+            val tsOk = dateFields.all { fv ->
                 if (!fv.key.equals(rangeKey.key, ignoreCase = true)) return@all true
 
                 val raw = fv.value.rawValue

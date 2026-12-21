@@ -1,5 +1,6 @@
 package ua.com.merchik.merchik.data.RetrofitResponse.models;
 
+import com.google.gson.JsonElement;
 import com.google.gson.annotations.Expose;
 import com.google.gson.annotations.SerializedName;
 
@@ -8,6 +9,9 @@ import java.util.List;
 import ua.com.merchik.merchik.data.RealmModels.TARCommentsDB;
 
 public class TARCommentsResponse {
+    @SerializedName("error")
+    public JsonElement error;
+
     @SerializedName("state")
     @Expose
     private Boolean state;

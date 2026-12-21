@@ -9,6 +9,7 @@ import android.os.Build
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
+import ua.com.merchik.merchik.branding.SeasonalBranding
 
 private const val INTERNET_CHANNEL_ID = "internet_state_channel"
 private const val INTERNET_NOTIFICATION_ID = 1001
@@ -43,7 +44,7 @@ fun showInternetStateNotification(context: Context, isConnected: Boolean) {
     }
 
     val notification = NotificationCompat.Builder(context, INTERNET_CHANNEL_ID)
-        .setSmallIcon(android.R.drawable.stat_notify_sync)
+        .setSmallIcon(SeasonalBranding.notificationIcon())
         .setContentTitle(title)
         .setContentText(text)
         .setPriority(NotificationCompat.PRIORITY_DEFAULT)

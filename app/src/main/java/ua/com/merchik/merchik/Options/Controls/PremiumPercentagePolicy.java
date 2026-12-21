@@ -59,7 +59,7 @@ public final class PremiumPercentagePolicy {
         return percent > 0 ? "green" : percent < 0 ? negativeColor : "gray";
     }
 
-    private static int readPercent(String storedPercent) {
+    public static int readPercent(String storedPercent) {
         if (storedPercent == null || storedPercent.trim().isEmpty()) return 0;
         try {
             return new BigDecimal(storedPercent.trim().replace(',', '.')).intValueExact();

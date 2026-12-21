@@ -318,11 +318,11 @@ public class UniversalAdapter extends RecyclerView.Adapter<UniversalAdapter.View
                             photo.setImageURI(Uri.parse(stackPhotoDB.getPhoto_num()));
                         }
                     } else {
-                        photo.setImageResource(R.mipmap.merchik);
+                        photo.setImageResource(R.drawable.brand_logo);
                     }
                 } catch (Exception e) {
                     Log.e("UniversalAdapter", "Exception e: " + e);
-                    photo.setImageResource(R.mipmap.merchik);
+                    photo.setImageResource(R.drawable.brand_logo);
                 }
 
 

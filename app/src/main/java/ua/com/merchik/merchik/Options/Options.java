@@ -194,6 +194,7 @@ import ua.com.merchik.merchik.data.RealmModels.TovarDB;
 import ua.com.merchik.merchik.data.RealmModels.TradeMarkDB;
 import ua.com.merchik.merchik.data.RealmModels.WpDataDB;
 import ua.com.merchik.merchik.data.RetrofitResponse.models.ReportHintList;
+import ua.com.merchik.merchik.data.TovarFieldLabels;
 import ua.com.merchik.merchik.data.TovarOptions;
 import ua.com.merchik.merchik.dataLayer.ContextUI;
 import ua.com.merchik.merchik.database.realm.RealmManager;
@@ -4809,18 +4810,18 @@ public class Options {
     public static List<TovarOptions> getTovarOptins() {
         if (list == null || list.isEmpty()) {
             list = new ArrayList<>();
-            list.add(new TovarOptions(PRICE, "Ц", "Цена товара", "price", "main", 579, 174974));
-            list.add(new TovarOptions(PRICE_BEFORE_PROMOTION, "@", "Цена товара ДО НАЧАЛА АКЦИИ (См. ЗАЧЁРКНУТУЮ цену на АКЦИОННОМ ценнике)", "price_before_promotion", "main", 175121));
-            list.add(new TovarOptions(FACE, "Ф", "Кол. фейсов", "face", "main", 576, 76815));
-            list.add(new TovarOptions(EXPIRE_LEFT, "В", "Возврат", "expire_left", "main", 135591, 165275));
-            list.add(new TovarOptions(AMOUNT, "К", "Кол. на витрине", "amount", "main", 578, 587, 1465, 158244));
-            list.add(new TovarOptions(UP, "П", "Поднято товара", "up", "main", 138644));
-            list.add(new TovarOptions(DT_EXPIRE, "Д", "Дата ок. ср. год", "dt_expire", "main", 84005, 84967, 164985, 165276, 174877));
-            list.add(new TovarOptions(OBOROTVED_NUM, "О", "Остаток по учёту", "oborotved_num", "main", 2243, 135448));
-            list.add(new TovarOptions(ERROR_ID, "Ш", "Ошибка товара", "error_id", "main", 135592, 157242));
-            list.add(new TovarOptions(AKCIYA_ID, "А", "Акция", "akciya_id", "main", 80977));
-            list.add(new TovarOptions(AKCIYA, "Н", "Наличие акции", "akciya", "main", 80977));
-            list.add(new TovarOptions(NOTES, "П", "Примечание", "notes", "main", 135590));
+            list.add(new TovarOptions(PRICE, "Ц", TovarFieldLabels.PRICE, "price", "main", 579, 174974));
+            list.add(new TovarOptions(PRICE_BEFORE_PROMOTION, "@", TovarFieldLabels.PRICE_BEFORE_PROMOTION, "price_before_promotion", "main", 175121));
+            list.add(new TovarOptions(FACE, "Ф", TovarFieldLabels.FACE, "face", "main", 576, 76815));
+            list.add(new TovarOptions(EXPIRE_LEFT, "В", TovarFieldLabels.EXPIRE_LEFT, "expire_left", "main", 135591, 165275));
+            list.add(new TovarOptions(AMOUNT, "К", TovarFieldLabels.AMOUNT, "amount", "main", 578, 587, 1465, 158244));
+            list.add(new TovarOptions(UP, "П", TovarFieldLabels.UP, "up", "main", 138644));
+            list.add(new TovarOptions(DT_EXPIRE, "Д", TovarFieldLabels.DT_EXPIRE, "dt_expire", "main", 84005, 84967, 164985, 165276, 174877));
+            list.add(new TovarOptions(OBOROTVED_NUM, "О", TovarFieldLabels.OBOROTVED_NUM, "oborotved_num", "main", 2243, 135448));
+            list.add(new TovarOptions(ERROR_ID, "Ш", TovarFieldLabels.ERROR_ID, "error_id", "main", 135592, 157242));
+            list.add(new TovarOptions(AKCIYA_ID, "А", TovarFieldLabels.AKCIYA_ID, "akciya_id", "main", 80977));
+            list.add(new TovarOptions(AKCIYA, "Н", TovarFieldLabels.AKCIYA, "akciya", "main", 80977));
+            list.add(new TovarOptions(NOTES, "П", TovarFieldLabels.NOTES, "notes", "main", 135590));
 
 //            list.add(new TovarOptions(NOTES, "П", "Примечание", "notes", "main", 135590));
 //            list.add(new TovarOptions(AKCIYA, "Н", "Наличие акции", "akciya", "main", 80977));

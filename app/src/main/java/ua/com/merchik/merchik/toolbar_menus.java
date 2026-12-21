@@ -8,11 +8,7 @@ import android.app.Activity;
 import android.content.Context;
 import android.content.DialogInterface;
 import android.content.Intent;
-import android.content.SharedPreferences;
-import android.graphics.drawable.ColorDrawable;
-import android.graphics.drawable.Drawable;
-import android.graphics.drawable.GradientDrawable;
-import android.graphics.drawable.ShapeDrawable;
+import android.graphics.Paint;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -23,32 +19,25 @@ import android.view.Menu;
 import android.view.MenuInflater;
 import android.view.MenuItem;
 import android.view.View;
-import android.widget.FrameLayout;
-import android.widget.ImageButton;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import androidx.annotation.NonNull;
 import androidx.appcompat.app.ActionBarDrawerToggle;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
-import androidx.appcompat.widget.PopupMenu;
+import androidx.appcompat.graphics.drawable.DrawerArrowDrawable;
 import androidx.appcompat.widget.Toolbar;
+import androidx.compose.ui.platform.ComposeView;
 import androidx.core.app.ActivityCompat;
 import androidx.core.content.ContextCompat;
-import androidx.core.graphics.drawable.DrawableCompat;
 import androidx.core.view.GravityCompat;
-import androidx.core.view.MenuItemCompat;
 import androidx.drawerlayout.widget.DrawerLayout;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.preference.PreferenceManager;
-import androidx.recyclerview.widget.LinearLayoutManager;
-import androidx.recyclerview.widget.RecyclerView;
 import androidx.work.Data;
 import androidx.work.WorkInfo;
 
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
-import com.google.android.material.navigation.NavigationView;
 import com.google.gson.Gson;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonObject;
@@ -63,7 +52,6 @@ import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Arrays;
 import java.util.Date;
-import java.util.HashMap;
 import java.util.List;
 
 import dagger.hilt.android.AndroidEntryPoint;
@@ -89,8 +77,10 @@ import ua.com.merchik.merchik.Activities.ReferencesActivity.ReferencesActivity;
 import ua.com.merchik.merchik.Activities.TaskAndReclamations.TARActivity;
 import ua.com.merchik.merchik.Activities.TaskAndReclamations.TARViewModel;
 import ua.com.merchik.merchik.Activities.WorkPlanActivity.WPDataActivity;
+import ua.com.merchik.merchik.Activities.WorkPlanActivity.feature.WorkPlanNavigation;
+import ua.com.merchik.merchik.Activities.WorkPlanActivity.feature.WorkPlanTarget;
 import ua.com.merchik.merchik.Activities.navigationMenu.MenuHeader;
-import ua.com.merchik.merchik.Activities.navigationMenu.MenuHeaderAdapter;
+import ua.com.merchik.merchik.Activities.navigationMenu.NavigationDrawer;
 import ua.com.merchik.merchik.ServerExchange.CustomExchange.CustomExchange;
 import ua.com.merchik.merchik.ServerExchange.Exchange;
 import ua.com.merchik.merchik.ServerExchange.ExchangeInterface;
@@ -128,7 +118,9 @@ import ua.com.merchik.merchik.dialogs.DialogFilter.Click;
 import ua.com.merchik.merchik.dialogs.DialogMap;
 import ua.com.merchik.merchik.dialogs.features.AlertDialogMessage;
 import ua.com.merchik.merchik.dialogs.features.LoadingDialogWithPercent;
-import ua.com.merchik.merchik.dialogs.features.LoadingIndicator;
+import ua.com.merchik.merchik.Activities.ToolbarActivity.ToolbarAction;
+import ua.com.merchik.merchik.Activities.ToolbarActivity.ToolbarLocationRequest;
+import ua.com.merchik.merchik.Activities.ToolbarActivity.ToolbarOverflow;
 import ua.com.merchik.merchik.dialogs.features.MessageDialogBuilder;
 import ua.com.merchik.merchik.dialogs.MockLocationWarning;
 import ua.com.merchik.merchik.dialogs.features.masterCode.MasterCodeDialogLauncher;
@@ -136,6 +128,7 @@ import ua.com.merchik.merchik.dialogs.features.dialogLoading.ProgressViewModel;
 import ua.com.merchik.merchik.dialogs.features.dialogMessage.DialogStatus;
 import ua.com.merchik.merchik.features.main.DBViewModels.SamplePhotoSDBViewModel;
 import ua.com.merchik.merchik.features.main.DBViewModels.VideoLessonsDBViewModel;
+import ua.com.merchik.merchik.features.main.DBViewModels.WPDataAdditionalViewModel;
 import ua.com.merchik.merchik.features.main.DBViewModels.WpDataDBViewModel;
 import ua.com.merchik.merchik.features.main.DBViewModels.WpDataPauseSDBViewModel;
 import ua.com.merchik.merchik.features.rno.RnoRequestCoordinator;
@@ -146,7 +139,8 @@ import ua.com.merchik.merchik.retrofit.RetrofitBuilder;
 
 
 @AndroidEntryPoint
-public class toolbar_menus extends AppCompatActivity implements NavigationView.OnNavigationItemSelectedListener {
+public class toolbar_menus extends AppCompatActivity {
+    public static final String EXTRA_OPEN_WORK_PLAN = "openWorkPlanTab";
     protected CronchikViewModel cronchikViewModel;
 
     public Globals globals = new Globals();
@@ -161,16 +155,17 @@ public class toolbar_menus extends AppCompatActivity implements NavigationView.O
 //    public FloatingActionButton fab;
 
     Menu menu;
-    MenuItem light;
 
 //    // Pika
 //    MenuItem bell1;
 //    List<TasksAndReclamationsSDB> tarActListTask;
 //    List<TasksAndReclamationsSDB> tarActListRecl;
 
-    private Drawable drawable;
-    private ImageButton ib;
-    private FrameLayout composeContainer;
+    private final ToolbarAction gpsAction = new ToolbarAction(R.drawable.ic_3);
+    private ToolbarLocationRequest locationRequest;
+    private long toolbarFixNanos;
+    private final ToolbarAction exchangeAction = new ToolbarAction(R.drawable.ic_refresh);
+    private final ToolbarAction pauseAction = new ToolbarAction(R.drawable.ic_pause_work_toolbar);
 
     boolean logFromOffline; // Залогинились ли мы или нет
     long count = 0;
@@ -182,9 +177,6 @@ public class toolbar_menus extends AppCompatActivity implements NavigationView.O
     String user_id, login, password; // Переменные между активностями
     private String toolbarMwnuItemServer;
 
-    TextView textCartItemCount; // Текст иконки кол-ва фоток в toolbar
-    TextView pauseWorkBadgeTextView;
-    View pauseWorkActionView;
     TextView serverStat;
     public static int internetStatus;
 
@@ -193,14 +185,9 @@ public class toolbar_menus extends AppCompatActivity implements NavigationView.O
 
     public static Globals.InternetStatus internetStatusG;
 
-    private LoadingIndicator loadingIndicator;
     //---------------------------
 
     //----------------------------
-    private SharedPreferences prefs;
-    private final String PREFS_NAME = "AppPrefs";
-    private final String KEY_IS_FIRST_LOADING = "isFirstLoading";
-
     private TARViewModel tarViewModel;
     private VotesExchange votesExchange;
     private PhotoReports photoReports;
@@ -210,6 +197,8 @@ public class toolbar_menus extends AppCompatActivity implements NavigationView.O
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         cronchikViewModel = new ViewModelProvider(this).get(CronchikViewModel.class);
+        cronchikViewModel.getLoadingState().observe(this, loading ->
+                exchangeAction.setLoading(Boolean.TRUE.equals(loading)));
         tarViewModel = new ViewModelProvider(this).get(TARViewModel.class);
 
         this.exchange = new Exchange(cronchikViewModel);
@@ -334,47 +323,43 @@ public class toolbar_menus extends AppCompatActivity implements NavigationView.O
         }
     }
 
-    private List<MenuHeader> headerList_2 = new ArrayList<>();
-
-    private HashMap<MenuModel, List<MenuModel>> childList = new HashMap<>();
-
-    public void initDrawerStuff(DrawerLayout drawerLayout, Toolbar toolbar, NavigationView navigationView) {
-        prepareMenuData();
-
-        View headerView = navigationView.getHeaderView(0);
-        TextView navUsername = headerView.findViewById(R.id.nav_header_subtext);
-//        navUsername.setText("Версия: " + BuildConfig.VERSION_NAME);
-        navUsername.setText("Версия: " + getResources().getString(R.string.ver));
-
-        RecyclerView recyclerView = navigationView.findViewById(R.id.navigationRecycler);
-        recyclerView.setLayoutManager(new LinearLayoutManager(this));
-        MenuHeaderAdapter menuAdapter = new MenuHeaderAdapter(headerList_2, (View view, MenuItemFromWebDB item) -> {
-            itemClick(view, item.getID());
-        });
-        recyclerView.setAdapter(menuAdapter);
-        SQL_DB.chatGrpDao().observeUnreadCount().observe(this, unreadCount ->
-                menuAdapter.setUnreadChatCount(unreadCount == null ? 0L : unreadCount));
+    public void initDrawerStuff(DrawerLayout drawerLayout, Toolbar toolbar, ComposeView navigationView) {
+        NavigationDrawer menu = new NavigationDrawer(this, navigationView, drawerLayout, prepareMenuData(),
+                this::itemClick, this::openPlanFromDrawer, () -> {
+                    closeDrawerIfVisible();
+                    openUnreadChats();
+                });
+        SQL_DB.chatGrpDao().observeUnreadChatCount().observe(this, unreadCount ->
+                menu.setUnreadChatCount(unreadCount == null ? 0L : unreadCount));
         long tarPeriodStart = Clock.getDateLong(-30).getTime() / 1000;
         SQL_DB.tarDao().observeActiveCount(Globals.userId, 1, tarPeriodStart).observe(this, count ->
-                menuAdapter.setActiveTarCount(1, count == null ? 0L : count));
+                menu.setActiveTaskCount(count == null ? 0L : count));
         SQL_DB.tarDao().observeActiveCount(Globals.userId, 0, tarPeriodStart).observe(this, count ->
-                menuAdapter.setActiveTarCount(0, count == null ? 0L : count));
-        recyclerView.setOnFlingListener(new RecyclerView.OnFlingListener() {
-            @Override
-            public boolean onFling(int velocityX, int velocityY) {
-                Log.e("setOnFlingListener", "0velocityX: " + velocityX + "    0velocityY: " + velocityY);
-                recyclerView.fling(velocityX / 2, velocityY / 2);
-                return false;
-            }
-        });
+                menu.setActiveReclamationCount(count == null ? 0L : count));
 
         ActionBarDrawerToggle toggle = new ActionBarDrawerToggle(
                 this, drawerLayout, toolbar, R.string.navigation_drawer_open, R.string.navigation_drawer_close);
+        DrawerArrowDrawable hamburger = toggle.getDrawerArrowDrawable();
+        float density = toolbar.getResources().getDisplayMetrics().density;
+        hamburger.setColor(ContextCompat.getColor(this, R.color.option_title_text));
+        hamburger.setBarLength(20f * density);
+        hamburger.setGapSize(4f * density);
+        hamburger.getPaint().setStrokeCap(Paint.Cap.ROUND);
+        hamburger.getPaint().setStrokeJoin(Paint.Join.ROUND);
         drawerLayout.addDrawerListener(toggle);
         toggle.syncState();
+    }
 
-        navigationView.setNavigationItemSelectedListener(this);
-        navigationView.setItemBackground(this.getResources().getDrawable(R.drawable.hamburger_menu_selector));
+    protected void openUnreadChats() {
+        startActivity(new Intent(this, ReferencesActivity.class)
+                .putExtra("ReferencesEnum", Globals.ReferencesEnum.CHAT)
+                .putExtra(ReferencesActivity.EXTRA_UNREAD_CHATS, true));
+    }
+
+    private void openPlanFromDrawer(WorkPlanTarget target) {
+        DrawerLayout drawer = findViewById(R.id.drawer_layout);
+        drawer.closeDrawer(GravityCompat.START);
+        WorkPlanNavigation.open(this, target);
     }
 
 
@@ -555,11 +540,16 @@ public class toolbar_menus extends AppCompatActivity implements NavigationView.O
 
 
         if (id == 135) {
-            Log.e("NVitemClick", "WPid: " + 135);
-            Intent intent = new Intent(this, WPDataActivity.class);
-            startActivity(intent);
+            openPlanFromDrawer(WorkPlanTarget.PLAN);
+        } else if (id == 141) {
+            openPlanFromDrawer(WorkPlanTarget.ADDITIONAL);
         } else if (id == 134) {
-            Toast.makeText(this, "План работ/Список заявок", Toast.LENGTH_LONG).show();
+            DrawerLayout drawer = findViewById(R.id.drawer_layout);
+            drawer.closeDrawer(GravityCompat.START);
+            startActivity(new Intent(this, FeaturesActivity.class)
+                    .putExtra("viewModel", WPDataAdditionalViewModel.class.getCanonicalName())
+                    .putExtra("typeWindow", "full")
+                    .putExtra("title", getString(R.string.work_request_title)));
         } else if (id == 129) {
             Toast.makeText(this, "План работ", Toast.LENGTH_LONG).show();
         } else if (id == 143) {
@@ -602,7 +592,8 @@ public class toolbar_menus extends AppCompatActivity implements NavigationView.O
         }
     }
 
-    private void prepareMenuData() {
+    private List<MenuHeader> prepareMenuData() {
+        List<MenuHeader> headers = new ArrayList<>();
         List<MenuItemFromWebDB> menuItemFromWebDBList = RealmManager.INSTANCE.copyFromRealm(RealmManager.getSiteMenu());
         for (MenuItemFromWebDB list : menuItemFromWebDBList) {
             if (list.getParent().equals(0)) {
@@ -610,35 +601,26 @@ public class toolbar_menus extends AppCompatActivity implements NavigationView.O
                     Integer[] integers = list.getSubmenu().toArray(new Integer[0]);
                     List<MenuItemFromWebDB> menuItemFromWebDBList1 = RealmManager.INSTANCE.copyFromRealm(RealmManager.getSiteMenuItems(integers));
                     MenuHeader header = new MenuHeader(list, menuItemFromWebDBList1);
-                    headerList_2.add(header);
+                    headers.add(header);
                 } else {
                     MenuHeader header = new MenuHeader(list, new ArrayList<>());
-                    headerList_2.add(header);
+                    headers.add(header);
                 }
             }
         }
-
+        return headers;
     }
 
-
-    // DON`T USE
-    @Override
-    public boolean onNavigationItemSelected(@NonNull MenuItem item) {
-        int id = item.getItemId();
-
-        DrawerLayout drawer = (DrawerLayout) findViewById(R.id.drawer_layout);
+    protected boolean closeDrawerIfVisible() {
+        DrawerLayout drawer = findViewById(R.id.drawer_layout);
+        if (drawer == null || !drawer.isDrawerVisible(GravityCompat.START)) return false;
         drawer.closeDrawer(GravityCompat.START);
         return true;
     }
 
     @Override
     public void onBackPressed() {
-        DrawerLayout drawer = (DrawerLayout) findViewById(R.id.drawer_layout);
-        if (drawer.isDrawerOpen(GravityCompat.START)) {
-            drawer.closeDrawer(GravityCompat.START);
-        } else {
-            super.onBackPressed();
-        }
+        if (!closeDrawerIfVisible()) super.onBackPressed();
     }
 
     private MessageDialogBuilder messageDialogBuilder;
@@ -658,8 +640,15 @@ public class toolbar_menus extends AppCompatActivity implements NavigationView.O
         super.onResume();
         if (NetworkUtil.isNetworkConnected(this)) AdditionalRequirementsExchange.refreshDaily();
         MockLocationWarning.refresh(this);
-        View versionView = findViewById(R.id.textView14);
-        if (versionView != null) {
+        View workPlan = findViewById(R.id.toolbar_work_plan);
+        if (workPlan != null) {
+            // Inside WPDataActivity the tabs handle this click without starting another activity.
+            if (!(this instanceof WPDataActivity)) {
+                workPlan.setOnClickListener(v -> startActivity(new Intent(this, WPDataActivity.class)
+                        .putExtra(EXTRA_OPEN_WORK_PLAN, true)));
+            }
+            View versionView = workPlan.findViewById(R.id.textView14);
+            versionView.setOnClickListener(v -> workPlan.performClick());
             if (masterCodeDialogLauncher == null) {
                 masterCodeDialogLauncher = new MasterCodeDialogLauncher(this);
             }
@@ -677,6 +666,11 @@ public class toolbar_menus extends AppCompatActivity implements NavigationView.O
 
     @Override
     protected void onStop() {
+        if (locationRequest != null) {
+            locationRequest.cancel();
+            locationRequest = null;
+            gpsAction.setLoading(false);
+        }
         super.onStop();
         globals.handlerCount.removeCallbacks(runnableCron10);
     }
@@ -688,9 +682,6 @@ public class toolbar_menus extends AppCompatActivity implements NavigationView.O
             masterCodeDialogLauncher = null;
         }
         super.onDestroy();
-        if (loadingIndicator != null) {
-            loadingIndicator.hide();
-        }
 //        cronchikViewModel.stopTimer(); // Останавливаем при уничтожении Activity
 
         globals.handlerCount.removeCallbacks(runnableCron10);
@@ -755,211 +746,88 @@ public class toolbar_menus extends AppCompatActivity implements NavigationView.O
         inflater.inflate(R.menu.toolbar_menu, menu);
         this.menu = menu;
 
-        light = menu.findItem(R.id.action_check);
-        drawable = light.getIcon();
+        MenuItem location = menu.findItem(R.id.action_check);
+        gpsAction.bind(this, location, v -> onOptionsItemSelected(location));
 
         MenuItem pauseWorkItem = menu.findItem(R.id.menu_toolbar_pause_work);
-        if (pauseWorkItem != null) {
-            setupPauseWorkToolbarItem(pauseWorkItem);
-        }
+        pauseAction.bind(this, pauseWorkItem, v -> openPausedWorkFromToolbar());
+        updatePauseWorkToolbarItem(pauseWorkItem);
 
-        MenuItem item = menu.findItem(R.id.menu_toolbar_exchange);
-        View actionView = MenuItemCompat.getActionView(item);
-        textCartItemCount = actionView.findViewById(R.id.cart_badge1);
-        setupBadge(0);
-
-        ib = actionView.findViewById(R.id.imageViewExchange);
-
-        composeContainer = actionView.findViewById(R.id.composeContainer);
-        loadingIndicator = new LoadingIndicator(composeContainer);
-
-//        pingServer(1);
         synchronizationSignal("SIGNAL", null);
+        MenuItem sync = menu.findItem(R.id.menu_toolbar_exchange);
+        exchangeAction.bind(this, sync, v -> onOptionsItemSelected(sync), v -> showCustomExchange());
 
-        prefs = getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE);
-
-        cronchikViewModel.getLoadingState().observe(this, isLoading -> {
-            if (isLoading) {
-                loadingStart();
-            } else {
-                loadingFinish();
-            }
-        });
-        /**MERCHIK_1
-         * Довгий клік по синхронізації. Запускає модальне віконечко в якому можна обрати що саме я
-         * хочу синхронізовувати(це в мене костиляка, на неї можна не зациклюватись)*/
-        item.getActionView().setOnLongClickListener(v -> {
-            synchronizationSignal("SIGNAL", null);
-
-            new CustomExchange().showDialogExchange(this);
-
-//            Toast.makeText(toolbar_menus.this, "Начинаю Обмен. (Выгрузка фото и Синхронизация таблиц)", Toast.LENGTH_SHORT).show();
-//            photoUpload();  // Выгрузка фото
-//            tablesLoadingUnloading.uploadAllTables(toolbar_menus.this);     // Выгрузка таблиц
-//            tablesLoadingUnloading.downloadAllTables(toolbar_menus.this);   // Скачивание таблиц
-            return false;
-        });
-
-        /**MERCHIK_1
-         * При натисканні - відкривається попап в якому можна обрати: перевірка наявності серверу,
-         * вивантаження фото, повна синхронізація таблиць*/
-        item.getActionView().setOnClickListener(v -> {
-            synchronizationSignal("SIGNAL", null);
-
-            PopupMenu popup = new PopupMenu(toolbar_menus.this, v);
-            MenuInflater inflater1 = popup.getMenuInflater();
-            inflater1.inflate(R.menu.actions, popup.getMenu());
-            popup.getMenu().findItem(R.id.exchange_serv).setTitle(toolbarMwnuItemServer); // Обновляем состояние сервера (пишем ему текст)
-
-            popup.show();
-
-            popup.setOnMenuItemClickListener((MenuItem i) -> {
-                // Сервер
-                if (i.getItemId() == R.id.exchange_serv) {
-                    pingServer(2);
-                }
-
-                // Выгрузка фото
-                if (i.getItemId() == R.id.exchange_photo_action) {
-                    Globals.writeToMLOG("INFO", "toolbar_menus.act/click/exchange_photo_action", "Нажали на кнопку 'Выгрузка фото'");
-                    new PhotoReports(this).uploadPhotoReports(PhotoReports.UploadType.MULTIPLE);
-                }
-
-                // Синхронизовать Таблици
-                if (i.getItemId() == R.id.exchange_db_action) {
-
-                    ProgressViewModel progress = new ProgressViewModel(1);
-                    LoadingDialogWithPercent loadingDialog = new LoadingDialogWithPercent(this, progress);
-
-                    new MessageDialogBuilder(this)
-                            .setTitle("Cинхронізація даних з сервером!")
-                            .setStatus(DialogStatus.LOADING)
-                            .setSubTitle("Імпорт/Експорт фото, довідників, і інших даних з боку серверу на бік додатку і навпаки, з боку додатку на сервер")
-                            .setMessage("1. Обмін даними, в залежності від якості і-нета, може займати декілька хвилин." +
-                                    "<br>" +
-                                    "2. Після вивантаження даних з боку додатку на сервер, останній може перевіряти їх на протязі декількох хвилин. Поки це відбувається, Ви не зможете провести свій звіт. Треба буде почекати." +
-                                    "<br>" +
-                                    "3. Після завершення завантаження Ви вже можете користуватися програмою, але обмін ще повністю не виконаний і частина даних, у тому числі фотографій можуть бути не доступні. Статус обміну показує індикатор завантаження у верхній частині екрана")
-                            .setShowCheckbox(true, "dont_show_warning_again")
-                            .setOnCancelAction(getText(R.string.ui_cancel).toString(), () -> Unit.INSTANCE)
-                            .setOnConfirmAction(getText(R.string.ui_synhronize).toString(), () -> {
-                                try {
-                                    // Новый обмен. Нужно ещё донастроить для нормальной работы.
-                                    if (exchange == null) {
-                                        exchange = new Exchange();
-                                    }
-                                    exchange.setContext(this);
-                                    if (exchange.getViewModel() == null)
-                                        exchange.setViewModel(cronchikViewModel);
-                                    boolean started = exchange.startManualExchange(() ->
-                                            new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
-                                                if (!ua.com.merchik.merchik.ServerExchange.ExchangeWork.TRACKER.isRunning()) loadingFinish();
-                                                progress.onCompleted();
-                                            }));
-                                    if (!started) {
-                                        Toast.makeText(this, "Обмін вже виконується. Дочекайтеся його завершення.", Toast.LENGTH_SHORT).show();
-                                        return Unit.INSTANCE;
-                                    }
-                                    loadingStart();
-                                    loadingDialog.show();
-                                    progress.onNextEvent("Виконую Синхронізацію з сервером", 18_700);
-//                        exchange.uploadTARComments(null);
-                                } catch (Exception e) {
-                                    loadingFinish();
-                                    progress.onCanceledNoAnim();
-                                    Log.d("test", "test" + e);
-                                    Globals.writeToMLOG("ERROR", "TOOBAR/CLICK_EXCHANGE/Exchange", "Exception e: " + e);
-                                    Globals.writeToMLOG("ERROR", "TOOBAR/CLICK_EXCHANGE/Exchange", "Exception e: " + Arrays.toString(e.getStackTrace()));
-                                }
-
-                                /**MERCHIK_1
-                                 * Походу сюди комтилями треба прикрутити ЗАВАНТАЖЕННЯ фоток образцов*/
-
-                                // 08.11.23. Загрузка принудительная ФОТОГРАФИЙ Витрин. (Идентификаторов Витрин)
-                                try {
-                                    /**MERCHIK_1
-                                     * Зверни увагу на примусове завантаження цих типів фото
-                                     * А може сюди*/
-                                    // #### TODO
-                                    SamplePhotoExchange samplePhotoExchange = new SamplePhotoExchange();
-                                    List<Integer> listPhotosToDownload = samplePhotoExchange.getSamplePhotosToDownload();
-                                    if (listPhotosToDownload != null && !listPhotosToDownload.isEmpty()) {
-                                        Globals.writeToMLOG("INFO", "TOOBAR/CLICK_EXCHANGE/SamplePhotoExchange", "listPhotosToDownload: " + listPhotosToDownload.size());
-//                            BlockingProgressDialog progress = new BlockingProgressDialog(this, "Ідентифікатори фото", "Починаю завантажувати " + listPhotosToDownload.size() + " ідентифікаторів фото. Це може зайняти деякий час.");
-//                            progress.show();
-                                        samplePhotoExchange.downloadSamplePhotosByPhotoIds(listPhotosToDownload, new Clicks.clickStatusMsg() {
-                                            @Override
-                                            public void onSuccess(String data) {
-                                                Globals.writeToMLOG("INFO", "TOOBAR/CLICK_EXCHANGE/SamplePhotoExchange", "data: " + data);
-//                                    progress.dismiss();
-                                                Toast.makeText(getApplicationContext(), "Завантаження ідентифікаторів фото - завершено.", Toast.LENGTH_SHORT).show();
-                                            }
-
-                                            @Override
-                                            public void onFailure(String error) {
-                                                Globals.writeToMLOG("INFO", "TOOBAR/CLICK_EXCHANGE/SamplePhotoExchange", "error: " + error);
-                                            }
-                                        });
-                                    } else {
-                                        Toast.makeText(this, "Всі ідентифікатори вітрин вже завантажені!", Toast.LENGTH_SHORT).show();
-                                    }
-                                } catch (Exception e) {
-                                    Globals.writeToMLOG("ERROR", "TOOBAR/CLICK_EXCHANGE/SamplePhotoExchange", "Exception e: " + e);
-                                    Globals.writeToMLOG("ERROR", "TOOBAR/CLICK_EXCHANGE/SamplePhotoExchange", "Exception e: " + Arrays.toString(e.getStackTrace()));
-                                }
-
-                                // 08.11.23. Загрузка принудительная Образцов фото.
-                                try {
-                                    /**MERCHIK_1
-                                     * Зверни увагу на примусове завантаження і цих типів фото
-                                     * Мені прям дуже кажется що сюди треба дивитись в першу чергу*/
-                                    ShowcaseExchange showcaseExchange = new ShowcaseExchange();
-                                    List<ShowcaseSDB> list = showcaseExchange.getSamplePhotosToDownload();
-                                    if (list != null && list.size() > 0) {
-                                        Globals.writeToMLOG("INFO", "TOOBAR/CLICK_EXCHANGE/ShowcaseExchange", "list: " + list.size());
-                                        showcaseExchange.downloadShowcasePhoto(list);
-                                    } else {
-                                        Toast.makeText(this, "Всі вітрини вже завантажені!", Toast.LENGTH_SHORT).show();
-                                    }
-                                } catch (Exception e) {
-                                    Globals.writeToMLOG("ERROR", "TOOBAR/CLICK_EXCHANGE/ShowcaseExchange", "Exception e: " + e);
-                                    Globals.writeToMLOG("ERROR", "TOOBAR/CLICK_EXCHANGE/ShowcaseExchange", "Exception e: " + Arrays.toString(e.getStackTrace()));
-                                }
-
-                                try {
-                                    /**MERCHIK_1
-                                     * А це наче завантажуються фото за минулі роботи які виконував мерчандайзер,
-                                     * але перевстановив додаток та загубив ці фото*/
-//                        PhotoMerchikExchange photoMerchikExchange = new PhotoMerchikExchange();
-//                        photoMerchikExchange.getPhotoFromSite();
-                                } catch (Exception e) {
-                                    Globals.writeToMLOG("ERROR", "TOOBAR/CLICK_EXCHANGE/ShowcaseExchange", "Exception e: " + e);
-                                    Globals.writeToMLOG("ERROR", "TOOBAR/CLICK_EXCHANGE/ShowcaseExchange", "Exception e: " + Arrays.toString(e.getStackTrace()));
-                                }
-                                return Unit.INSTANCE;
-                            })
-                            .show();
-//                    if (!TablesLoadingUnloading.sync) {
-//                        Exchange.sendWpData2();
-//                        Exchange.chatExchange();
-//                        Exchange.chatGroupExchange();
-//                        tablesLoadingUnloading.uploadAllTables(toolbar_menus.this);     // Выгрузка таблиц
-//                        tablesLoadingUnloading.downloadAllTables(toolbar_menus.this);   // Скачивание таблиц
-//                    } else {
-//                        globals.alertDialogMsg(toolbar_menus.this, "Синхронизация уже запущена! Подождите сообщения об окончании.");
-//                    }
-
-
-                }
-                return true;
-            });
-
-        });
-
-        MenuItem autoSendCheck = menu.findItem(R.id.action_autosend);
-        autoSendCheck.setChecked(Globals.autoSend);
+        ToolbarOverflow.bind(this, menu.findItem(R.id.menu_toolbar_more), this::onOptionsItemSelected);
 
         return true;
+    }
+
+    private void showCustomExchange() {
+        synchronizationSignal("SIGNAL", null);
+        new CustomExchange().showDialogExchange(this);
+    }
+
+    private void startToolbarExchange() {
+        synchronizationSignal("SIGNAL", null);
+        ProgressViewModel progress = new ProgressViewModel(1);
+        try {
+            exchange.setContext(this);
+            if (exchange.getViewModel() == null) exchange.setViewModel(cronchikViewModel);
+            boolean started = exchange.startManualExchange(() ->
+                    new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
+                        if (!ua.com.merchik.merchik.ServerExchange.ExchangeWork.TRACKER.isRunning()) loadingFinish();
+                        progress.onCompleted();
+                    }));
+            if (!started) {
+                Toast.makeText(this, "Обмін вже виконується. Дочекайтеся його завершення.", Toast.LENGTH_SHORT).show();
+                return;
+            }
+            loadingStart();
+            new LoadingDialogWithPercent(this, progress).show();
+            progress.onNextEvent("Виконую Синхронізацію з сервером", 18_700);
+        } catch (Exception e) {
+            loadingFinish();
+            progress.onCanceledNoAnim();
+            Globals.writeToMLOG("ERROR", "TOOBAR/CLICK_EXCHANGE/Exchange", Log.getStackTraceString(e));
+            return;
+        }
+
+        try {
+            SamplePhotoExchange samples = new SamplePhotoExchange();
+            List<Integer> ids = samples.getSamplePhotosToDownload();
+            if (ids != null && !ids.isEmpty()) {
+                Globals.writeToMLOG("INFO", "TOOBAR/CLICK_EXCHANGE/SamplePhotoExchange", "listPhotosToDownload: " + ids.size());
+                samples.downloadSamplePhotosByPhotoIds(ids, new Clicks.clickStatusMsg() {
+                    @Override
+                    public void onSuccess(String data) {
+                        Globals.writeToMLOG("INFO", "TOOBAR/CLICK_EXCHANGE/SamplePhotoExchange", "data: " + data);
+                        Toast.makeText(getApplicationContext(), "Завантаження ідентифікаторів фото - завершено.", Toast.LENGTH_SHORT).show();
+                    }
+
+                    @Override
+                    public void onFailure(String error) {
+                        Globals.writeToMLOG("INFO", "TOOBAR/CLICK_EXCHANGE/SamplePhotoExchange", "error: " + error);
+                    }
+                });
+            } else {
+                Toast.makeText(this, "Всі ідентифікатори вітрин вже завантажені!", Toast.LENGTH_SHORT).show();
+            }
+        } catch (Exception e) {
+            Globals.writeToMLOG("ERROR", "TOOBAR/CLICK_EXCHANGE/SamplePhotoExchange", Log.getStackTraceString(e));
+        }
+
+        try {
+            ShowcaseExchange showcases = new ShowcaseExchange();
+            List<ShowcaseSDB> list = showcases.getSamplePhotosToDownload();
+            if (list != null && !list.isEmpty()) {
+                Globals.writeToMLOG("INFO", "TOOBAR/CLICK_EXCHANGE/ShowcaseExchange", "list: " + list.size());
+                showcases.downloadShowcasePhoto(list);
+            } else {
+                Toast.makeText(this, "Всі вітрини вже завантажені!", Toast.LENGTH_SHORT).show();
+            }
+        } catch (Exception e) {
+            Globals.writeToMLOG("ERROR", "TOOBAR/CLICK_EXCHANGE/ShowcaseExchange", Log.getStackTraceString(e));
+        }
     }
 
     /**
@@ -975,58 +843,15 @@ public class toolbar_menus extends AppCompatActivity implements NavigationView.O
         return result;
     }
 
-    /**
-     * Устанавливается в счётчик число фоток
-     */
-    private void setupPauseWorkToolbarItem(MenuItem pauseWorkItem) {
-        pauseWorkActionView = MenuItemCompat.getActionView(pauseWorkItem);
-        if (pauseWorkActionView != null) {
-            pauseWorkBadgeTextView = pauseWorkActionView.findViewById(R.id.pause_work_badge);
-            pauseWorkActionView.setOnClickListener(v -> openPausedWorkFromToolbar());
-        }
-        updatePauseWorkToolbarItem(pauseWorkItem);
-    }
-
     private void updatePauseWorkToolbarItem(MenuItem pauseWorkItem) {
         int activePauseCount = PauseWorkStateHolder.activePauseCount();
         pauseWorkItem.setVisible(activePauseCount > 0);
-        setupPauseWorkBadge(activePauseCount);
-    }
-
-    private void setupPauseWorkBadge(int countPause) {
-        if (pauseWorkBadgeTextView == null) {
-            return;
-        }
-
-        if (countPause <= 0) {
-            if (pauseWorkBadgeTextView.getVisibility() != View.GONE) {
-                pauseWorkBadgeTextView.setVisibility(View.GONE);
-            }
-            return;
-        }
-
-        pauseWorkBadgeTextView.setText(String.valueOf(Math.min(countPause, 99)));
-        if (pauseWorkBadgeTextView.getVisibility() != View.VISIBLE) {
-            pauseWorkBadgeTextView.setVisibility(View.VISIBLE);
-        }
+        pauseAction.setCount(activePauseCount);
     }
 
     void setupBadge(int countPhoto) {
-        Log.e("setupBadge", "countPhoto: " + countPhoto);
-        if (textCartItemCount != null) {
-            if (countPhoto == 0) {
-                if (textCartItemCount.getVisibility() != View.GONE) {
-                    textCartItemCount.setVisibility(View.GONE);
-                }
-            } else {
-                textCartItemCount.setText(String.valueOf(Math.min(countPhoto, 99)));
-                if (textCartItemCount.getVisibility() != View.VISIBLE) {
-                    textCartItemCount.setVisibility(View.VISIBLE);
-                }
-            }
-        }
+        exchangeAction.setCount(countPhoto);
     }
-
 
     /**
      * Обработка функцтонала в ToolBox-е
@@ -1042,6 +867,24 @@ public class toolbar_menus extends AppCompatActivity implements NavigationView.O
             return openPausedWorkFromToolbar();
         }
 
+        if (id == R.id.menu_toolbar_exchange) {
+            startToolbarExchange();
+            return true;
+        }
+        if (id == R.id.exchange_serv) {
+            pingServer(2);
+            return true;
+        }
+        if (id == R.id.exchange_photo_action) {
+            Globals.writeToMLOG("INFO", "toolbar_menus.act/click/exchange_photo_action", "Нажали на кнопку 'Выгрузка фото'");
+            new PhotoReports(this).uploadPhotoReports(PhotoReports.UploadType.MULTIPLE);
+            return true;
+        }
+        if (id == R.id.exchange_custom_action) {
+            showCustomExchange();
+            return true;
+        }
+
         // ... "На главную"
         if (id == R.id.action_to_main) {
             Intent intent = new Intent(this, MenuMainActivity.class);
@@ -1051,13 +894,11 @@ public class toolbar_menus extends AppCompatActivity implements NavigationView.O
 
         // ... "План работ"
         if (id == R.id.action_to_wpdata) {
-            Intent intent = new Intent(this, WPDataActivity.class);
-            startActivity(intent);
-        }
-
-        // ... Отобразить подсказку
-        if (id == R.id.action_info) {
-            Toast.makeText(this, "Підказка недоступна у цьому меню. Спробуйте викликати її з активності Фотозвітів.", Toast.LENGTH_LONG).show();
+            View workPlan = findViewById(R.id.toolbar_work_plan);
+            if (workPlan == null || !workPlan.performClick()) {
+                startActivity(new Intent(this, WPDataActivity.class));
+            }
+            return true;
         }
 
         // ... Журнал фото
@@ -1081,8 +922,6 @@ public class toolbar_menus extends AppCompatActivity implements NavigationView.O
         if (id == R.id.action_settings) {
             internetStatus = server.internetStatus();
 
-//            ib.setVisibility(View.GONE);
-//            loadingIndicator.show();
 
             try {
                 AppUsersDB appUsersDB = AppUserRealm.getAppUser();
@@ -1198,13 +1037,30 @@ public class toolbar_menus extends AppCompatActivity implements NavigationView.O
         }
 
 
-        // Светофор
         if (id == R.id.action_check) {
-//            dialogMap();
+            requestToolbarLocation();
             return true;
         }
 
         return super.onOptionsItemSelected(item);
+    }
+
+    private void requestToolbarLocation() {
+        if (locationRequest != null) return;
+        gpsAction.setLoading(true);
+        locationRequest = new ToolbarLocationRequest(this, fix -> {
+            locationRequest = null;
+            gpsAction.setLoading(false);
+            if (isFinishing() || isDestroyed()) return;
+            if (fix != null) {
+                toolbarFixNanos = fix.getElapsedRealtimeNanos();
+                trecker.onLocationChanged(fix);
+                lightsStatusGPS();
+            }
+            Toast.makeText(this, fix != null ? R.string.toolbar_location_found
+                    : R.string.toolbar_location_failed, Toast.LENGTH_SHORT).show();
+        });
+        locationRequest.start();
     }
 
     private boolean openPausedWorkFromToolbar() {
@@ -2272,60 +2128,8 @@ public class toolbar_menus extends AppCompatActivity implements NavigationView.O
 
         }
 
-        // Новая реализация.
-        // Определение местоположения
-        //  К - нет определения (выкл/нули возвращает)
-        //  Ж - определил, не на месте/срок определения истёк
-        //  З - Определился не более пол часа назад
-
-//        Log.e("КООРДИНАТЫ", "lightsStatusGPS():" + lightsStatusGPS());
-
-        switch (lightsStatusGPS()) {
-            case (1):
-                if (menu != null)
-//                    light.setIcon(ContextCompat.getDrawable(this, R.mipmap.light_green));
-                    if (drawable != null) {
-                        drawable = DrawableCompat.wrap(drawable);
-                        DrawableCompat.setTint(drawable, ContextCompat.getColor(toolbar_menus.this, R.color.greenCol));
-                        light.setIcon(drawable);
-                    }
-                break;
-
-            case (2):
-                if (menu != null)
-//                    light.setIcon(ContextCompat.getDrawable(this, R.mipmap.light_yellow));
-                    if (drawable != null) {
-                        drawable = DrawableCompat.wrap(drawable);
-                        DrawableCompat.setTint(drawable, ContextCompat.getColor(toolbar_menus.this, R.color.colorInetYellow));
-                        light.setIcon(drawable);
-                    }
-                break;
-
-            case (3):
-
-            case (4):
-                if (menu != null)
-//                    light.setIcon(ContextCompat.getDrawable(this, R.mipmap.light_red));
-                    if (drawable != null) {
-                        drawable = DrawableCompat.wrap(drawable);
-                        DrawableCompat.setTint(drawable, ContextCompat.getColor(toolbar_menus.this, R.color.red_error));
-                        light.setIcon(drawable);
-                    }
-                break;
-
-            default:
-                if (menu != null)
-//                    light.setIcon(ContextCompat.getDrawable(this, R.mipmap.light_gray));
-                    if (drawable != null) {
-                        drawable = DrawableCompat.wrap(drawable);
-                        DrawableCompat.setTint(drawable, ContextCompat.getColor(toolbar_menus.this, R.color.colotSelectedTab));
-                        light.setIcon(drawable);
-                    }
-        }
-
-
+        lightsStatusGPS();
     }
-
 
     /**
      * Отвечает за обновление статуса Геоданных в меню светофора
@@ -2334,8 +2138,7 @@ public class toolbar_menus extends AppCompatActivity implements NavigationView.O
     @SuppressLint("SimpleDateFormat")
     public int lightsStatusGPS() {
         if (menu != null) {
-            MenuItem item = menu.findItem(R.id.action_check);
-            Globals.provider = ua.com.merchik.merchik.trecker.Coordinates();
+            Globals.provider = ua.com.merchik.merchik.trecker.coordinatesSince(toolbarFixNanos);
 
             if (Globals.locationGPS != null || Globals.locationNET != null) {
                 long dv = Globals.CoordTime;// its need to be in milisecond
@@ -2348,38 +2151,18 @@ public class toolbar_menus extends AppCompatActivity implements NavigationView.O
 
                 // нет определения (выкл/нули возвращает)
                 if (Globals.CoordX == 0 || Globals.CoordY == 0) {
-//                    item.setIcon(ContextCompat.getDrawable(this, R.mipmap.light_red));
-                    if (drawable != null) {
-                        drawable = DrawableCompat.wrap(drawable);
-                        DrawableCompat.setTint(drawable, ContextCompat.getColor(toolbar_menus.this, R.color.red_error));
-                        item.setIcon(drawable);
-                    }
+                    gpsAction.setSignalColor(R.color.red_error);
                     return 3; // Не на месте/Данные устарели
                 } else if (!onTT() || Globals.delayGPS > Globals.dalayMaxTimeGPS) {
-//                    item.setIcon(ContextCompat.getDrawable(this, R.mipmap.light_yellow));
-                    if (drawable != null) {
-                        drawable = DrawableCompat.wrap(drawable);
-                        DrawableCompat.setTint(drawable, ContextCompat.getColor(toolbar_menus.this, R.color.colorInetYellow));
-                        item.setIcon(drawable);
-                    }
+                    gpsAction.setSignalColor(R.color.colorInetYellow);
                     return 2; // Опознан не на месте/срок определения истёк
                 } else {
-//                    item.setIcon(ContextCompat.getDrawable(this, R.mipmap.light_green));
-                    if (drawable != null) {
-                        drawable = DrawableCompat.wrap(drawable);
-                        DrawableCompat.setTint(drawable, ContextCompat.getColor(toolbar_menus.this, R.color.greenCol));
-                        item.setIcon(drawable);
-                    }
+                    gpsAction.setSignalColor(R.color.greenCol);
                     return 1; // Всё окей
                 }
 
             } else {
-//                item.setIcon(ContextCompat.getDrawable(this, R.mipmap.light_red));
-                if (drawable != null) {
-                    drawable = DrawableCompat.wrap(drawable);
-                    DrawableCompat.setTint(drawable, ContextCompat.getColor(toolbar_menus.this, R.color.red_error));
-                    item.setIcon(drawable);
-                }
+                gpsAction.setSignalColor(R.color.red_error);
                 return 4; // Данные GPS не доступны в принципе
             }
         }
@@ -2510,8 +2293,7 @@ public class toolbar_menus extends AppCompatActivity implements NavigationView.O
 
     public void pingServer(int mode) {
         // Если Меню создано и нашло нужный Элемент
-        if (ib != null) {
-            Drawable background = ib.getBackground();
+        if (menu != null) {
             RequestBody mod = RequestBody.create(MediaType.parse("text/plain"), "ping");
             RequestBody time = RequestBody.create(MediaType.parse("text/plain"), String.valueOf(System.currentTimeMillis()));
 
@@ -2593,25 +2375,13 @@ public class toolbar_menus extends AppCompatActivity implements NavigationView.O
                                             .show();
                                 }
 
-                                if (background instanceof ShapeDrawable) {
-                                    ((ShapeDrawable) background).getPaint().setColor(ContextCompat.getColor(toolbar_menus.this, R.color.greenCol));
-                                } else if (background instanceof GradientDrawable) {
-                                    ((GradientDrawable) background).setColor(ContextCompat.getColor(toolbar_menus.this, R.color.greenCol));
-                                } else if (background instanceof ColorDrawable) {
-                                    ((ColorDrawable) background).setColor(ContextCompat.getColor(toolbar_menus.this, R.color.greenCol));
-                                }
+                                exchangeAction.setSignalColor(R.color.colorInetGreenDark);
                             }
                         }
                     } catch (Exception e) {
                         Globals.writeToMLOG("ERROR", "pingServer/onResponse", "Exception e: " + e);
                         Globals.writeToMLOG("ERROR", "pingServer/onResponse", "response: " + response);
-                        if (background instanceof ShapeDrawable) {
-                            ((ShapeDrawable) background).getPaint().setColor(ContextCompat.getColor(toolbar_menus.this, R.color.red_error));
-                        } else if (background instanceof GradientDrawable) {
-                            ((GradientDrawable) background).setColor(ContextCompat.getColor(toolbar_menus.this, R.color.red_error));
-                        } else if (background instanceof ColorDrawable) {
-                            ((ColorDrawable) background).setColor(ContextCompat.getColor(toolbar_menus.this, R.color.red_error));
-                        }
+                        exchangeAction.setSignalColor(R.color.red_error);
                     }
                 }
 
@@ -2620,13 +2390,7 @@ public class toolbar_menus extends AppCompatActivity implements NavigationView.O
                     Log.e("PING_SERVER", "err");
                     Globals.writeToMLOG("ERROR", "pingServer/onFailure", "Throwable t: " + t);
 
-                    if (background instanceof ShapeDrawable) {
-                        ((ShapeDrawable) background).getPaint().setColor(ContextCompat.getColor(toolbar_menus.this, R.color.red_error));
-                    } else if (background instanceof GradientDrawable) {
-                        ((GradientDrawable) background).setColor(ContextCompat.getColor(toolbar_menus.this, R.color.red_error));
-                    } else if (background instanceof ColorDrawable) {
-                        ((ColorDrawable) background).setColor(ContextCompat.getColor(toolbar_menus.this, R.color.red_error));
-                    }
+                    exchangeAction.setSignalColor(R.color.red_error);
                 }
             });
         }
@@ -2644,8 +2408,7 @@ public class toolbar_menus extends AppCompatActivity implements NavigationView.O
 
     public void synchronizationSignal(String extra, Integer mode) {
         try {
-            if (ib != null) {
-                Drawable background = ib.getBackground();
+            if (menu != null) {
                 if (NetworkUtil.isNetworkConnected(this)) {
                     CheckServer.isServerConnected(this, CheckServer.ServerConnect.DEFAULT, mode, new Clicks.clickStatusMsg() {
                         @Override
@@ -2656,13 +2419,7 @@ public class toolbar_menus extends AppCompatActivity implements NavigationView.O
 //                                Globals.showInternetStatusMassage(toolbar_menus.this, internetStatusG);
                                 Toast.makeText(toolbar_menus.this, "Все нормально, сервер merchik онлайн", Toast.LENGTH_LONG).show();
                             } else if (extra != null && extra.equals("SIGNAL")) {
-                                if (background instanceof ShapeDrawable) {
-                                    ((ShapeDrawable) background).getPaint().setColor(ContextCompat.getColor(toolbar_menus.this, R.color.greenCol));
-                                } else if (background instanceof GradientDrawable) {
-                                    ((GradientDrawable) background).setColor(ContextCompat.getColor(toolbar_menus.this, R.color.greenCol));
-                                } else if (background instanceof ColorDrawable) {
-                                    ((ColorDrawable) background).setColor(ContextCompat.getColor(toolbar_menus.this, R.color.greenCol));
-                                }
+                                exchangeAction.setSignalColor(R.color.colorInetGreenDark);
                             }
                         }
 
@@ -2672,13 +2429,7 @@ public class toolbar_menus extends AppCompatActivity implements NavigationView.O
                             if (extra != null && extra.equals("SHOW_MASSAGE")) {
                                 Globals.showInternetStatusMassage(toolbar_menus.this, internetStatusG);
                             } else if (extra != null && extra.equals("SIGNAL")) {
-                                if (background instanceof ShapeDrawable) {
-                                    ((ShapeDrawable) background).getPaint().setColor(ContextCompat.getColor(toolbar_menus.this, R.color.colorInetYellow));
-                                } else if (background instanceof GradientDrawable) {
-                                    ((GradientDrawable) background).setColor(ContextCompat.getColor(toolbar_menus.this, R.color.colorInetYellow));
-                                } else if (background instanceof ColorDrawable) {
-                                    ((ColorDrawable) background).setColor(ContextCompat.getColor(toolbar_menus.this, R.color.colorInetYellow));
-                                }
+                                exchangeAction.setSignalColor(R.color.colorInetYellow);
                             }
                         }
                     });
@@ -2687,13 +2438,7 @@ public class toolbar_menus extends AppCompatActivity implements NavigationView.O
                     if (extra != null && extra.equals("SHOW_MASSAGE")) {
                         Globals.showInternetStatusMassage(toolbar_menus.this, internetStatusG);
                     } else if (extra != null && extra.equals("SIGNAL")) {
-                        if (background instanceof ShapeDrawable) {
-                            ((ShapeDrawable) background).getPaint().setColor(ContextCompat.getColor(toolbar_menus.this, R.color.red_error));
-                        } else if (background instanceof GradientDrawable) {
-                            ((GradientDrawable) background).setColor(ContextCompat.getColor(toolbar_menus.this, R.color.red_error));
-                        } else if (background instanceof ColorDrawable) {
-                            ((ColorDrawable) background).setColor(ContextCompat.getColor(toolbar_menus.this, R.color.red_error));
-                        }
+                        exchangeAction.setSignalColor(R.color.red_error);
                     }
                 }
             }
@@ -2707,57 +2452,11 @@ public class toolbar_menus extends AppCompatActivity implements NavigationView.O
 
 
     private void loadingFinish() {
-        if (loadingIndicator != null && ib != null) {
-            loadingIndicator.hide();
-            ib.setVisibility(View.VISIBLE);
-        }
+        exchangeAction.setLoading(false);
     }
-
 
     private void loadingStart() {
-        if (loadingIndicator != null && ib != null && !loadingIndicator.isLoadingIndicatorShow()) {
-            ib.setVisibility(View.GONE);
-            loadingIndicator.show();
-        }
-//        boolean isFirstLoading = prefs.getBoolean(KEY_IS_FIRST_LOADING, true);
-//
-//        if (isFirstLoading) {
-//            new MessageDialogBuilder(this)
-//                    .setStatus(DialogStatus.NORMAL)
-//                    .setTitle("Завантаження фотографій")
-//                    .setSubTitle("Відбувається обмін із сервером")
-//                    .setMessage("Ви вже можете користуватися програмою, але обмін ще повністю не виконаний і частина даних, у тому числі фотографій можуть бути не доступні. Статус обміну показує індикатор завантаження у верхній частині екрана")
-//                    .setOnConfirmAction(() -> Unit.INSTANCE)
-//                    .show();
-//            // Записываем в SharedPreferences, что первый показ уже был
-//            prefs.edit().putBoolean(KEY_IS_FIRST_LOADING, false).apply();
-//        }
-
-    }
-
-
-    private void handleSuccess() {
-        if (loadingIndicator != null && ib != null) {
-            loadingIndicator.hide();
-            ib.setVisibility(View.VISIBLE);
-        }
-        // Дополнительные действия при успехе
-    }
-
-    private void handleFailure() {
-        if (loadingIndicator != null && ib != null) {
-            loadingIndicator.hide();
-            ib.setVisibility(View.VISIBLE);
-        }
-        // Дополнительные действия при ошибке
-    }
-
-    private void handleCancellation() {
-        if (loadingIndicator != null && ib != null) {
-            loadingIndicator.hide();
-            ib.setVisibility(View.VISIBLE);
-        }
-        // Дополнительные действия при отмене
+        exchangeAction.setLoading(true);
     }
 
 }//END OF CLASS..

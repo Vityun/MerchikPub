@@ -4,12 +4,14 @@ import static ua.com.merchik.merchik.database.room.RoomManager.SQL_DB;
 
 import android.app.Activity;
 import android.content.Intent;
+import android.content.res.ColorStateList;
 import android.graphics.Paint;
 import android.graphics.Typeface;
 import android.text.Html;
 import android.text.Spannable;
 import android.text.SpannableStringBuilder;
 import android.text.style.StyleSpan;
+import android.text.style.TabStopSpan;
 import android.util.Log;
 import android.view.LayoutInflater;
 import android.view.View;
@@ -22,6 +24,8 @@ import androidx.constraintlayout.widget.ConstraintLayout;
 import androidx.lifecycle.Lifecycle;
 import androidx.lifecycle.LifecycleEventObserver;
 import androidx.lifecycle.LifecycleOwner;
+import androidx.lifecycle.LiveData;
+import androidx.lifecycle.Observer;
 import androidx.recyclerview.widget.RecyclerView;
 
 import com.google.gson.Gson;
@@ -49,6 +53,7 @@ import ua.com.merchik.merchik.data.RealmModels.OptionsDB;
 import ua.com.merchik.merchik.data.RealmModels.ReportPrepareDB;
 import ua.com.merchik.merchik.data.RealmModels.WpDataDB;
 import ua.com.merchik.merchik.data.RetrofitResponse.models.PremiumResponse;
+import ua.com.merchik.merchik.data.RetrofitResponse.models.WpDataServer;
 import ua.com.merchik.merchik.data.RetrofitResponse.tables.Premial.PremiumPremium.Detailed;
 import ua.com.merchik.merchik.data.TestJsonUpload.StandartData;
 import ua.com.merchik.merchik.database.realm.RealmManager;
@@ -68,13 +73,13 @@ import static ua.com.merchik.merchik.Globals.userId;
 
 public class PremiumTableDataAdapter extends RecyclerView.Adapter<PremiumTableDataAdapter.PremiumTableHeaderViewHolder> {
 
-    private List<Detailed> data;
-    private PremiumTableHeaderAdapter.PremiumListener listener;
+    private final List<Detailed> data;
+    private final LiveData<PremiumAdjustments> adjustments;
     private PremiumBasisLoading basisLoading;
 
-    public PremiumTableDataAdapter(List<Detailed> data) {
+    PremiumTableDataAdapter(List<Detailed> data, LiveData<PremiumAdjustments> adjustments) {
         this.data = data;
-        this.listener = listener;
+        this.adjustments = adjustments;
     }
 
     @NonNull
@@ -86,6 +91,17 @@ public class PremiumTableDataAdapter extends RecyclerView.Adapter<PremiumTableDa
     @Override
     public void onBindViewHolder(@NonNull PremiumTableDataAdapter.PremiumTableHeaderViewHolder holder, int position) {
         holder.bind(data.get(position));
+    }
+
+    @Override
+    public void onViewAttachedToWindow(@NonNull PremiumTableHeaderViewHolder holder) {
+        Activity activity = Globals.unwrap(holder.itemView.getContext());
+        if (activity instanceof LifecycleOwner owner) adjustments.observe(owner, holder.updateFact);
+    }
+
+    @Override
+    public void onViewDetachedFromWindow(@NonNull PremiumTableHeaderViewHolder holder) {
+        adjustments.removeObserver(holder.updateFact);
     }
 
     @Override
@@ -147,6 +163,9 @@ public class PremiumTableDataAdapter extends RecyclerView.Adapter<PremiumTableDa
         private ConstraintLayout layout;
         private TextView name;
         private TextView column1, column5, column2, column3, column4;
+        private final ColorStateList factColors;
+        private final Observer<PremiumAdjustments> updateFact = this::bindFact;
+        private Detailed boundRow;
         private String dataDownloadError, dataDownloadWait;
 
         public PremiumTableHeaderViewHolder(@NonNull View itemView) {
@@ -157,6 +176,7 @@ public class PremiumTableDataAdapter extends RecyclerView.Adapter<PremiumTableDa
             column1 = itemView.findViewById(R.id.col1);
             column5 = itemView.findViewById(R.id.col5);
             column2 = itemView.findViewById(R.id.col2);
+            factColors = column2.getTextColors();
             column3 = itemView.findViewById(R.id.col3);
             column4 = itemView.findViewById(R.id.col4);
 
@@ -164,18 +184,27 @@ public class PremiumTableDataAdapter extends RecyclerView.Adapter<PremiumTableDa
             dataDownloadWait = itemView.getContext().getString(R.string.data_download_wait);
         }
 
+        private void bindFact(PremiumAdjustments values) {
+            PremiumAdjustments.Adjustment adjustment = values == null ? null : values.find(boundRow);
+            int fact = (int) boundRow.prihod;
+            column2.setVisibility(fact == 0 && adjustment == null ? View.INVISIBLE : View.VISIBLE);
+            column2.setText(String.valueOf(fact));
+            if (adjustment != null || fact < 0) {
+                int color = adjustment != null && adjustment.percent > 0 ? R.color.green_default : R.color.red_error;
+                column2.setTextColor(itemView.getContext().getColor(color));
+            } else {
+                column2.setTextColor(factColors);
+            }
+        }
+
         public void bind(Detailed detailed) {
+            boundRow = detailed;
+            bindFact(adjustments.getValue());
             WpDataDB wpDataDB = findDocument(detailed.codeDad2);
             if (wpDataDB != null) {
                 name.setTextColor(-10987432);
             } else {
                 name.setTextColor(itemView.getContext().getResources().getColor(R.color.colorToolbar));
-            }
-
-            if ((int) detailed.prihod == 0) {
-                column2.setVisibility(View.INVISIBLE);
-            } else {
-                column2.setVisibility(View.VISIBLE);
             }
 
             if ((int) detailed.rashod == 0) {
@@ -185,7 +214,6 @@ public class PremiumTableDataAdapter extends RecyclerView.Adapter<PremiumTableDa
             }
 
 
-            CharSequence prihodChar = (int) detailed.prihod < 0 ? Html.fromHtml("<font color='" + CustomString.errorColorHtml(itemView.getContext()) + "'>" + (int) detailed.prihod + "</font>") : "" + (int) detailed.prihod;
             CharSequence rashodChar = (int) detailed.rashod < 0 ? Html.fromHtml("<font color='" + CustomString.errorColorHtml(itemView.getContext()) + "'>" + (int) detailed.rashod + "</font>") : "" + (int) detailed.rashod;
 
             name.setText(detailed.docNom + " (" + Clock.getDatePremium(detailed.docDat) + ")");
@@ -193,7 +221,6 @@ public class PremiumTableDataAdapter extends RecyclerView.Adapter<PremiumTableDa
             column1.setVisibility(View.GONE);
             column5.setText("" + (int) detailed.sumPlan);
             column5.setTextColor(-10987432);
-            column2.setText(prihodChar);
             column3.setText(rashodChar);
             column4.setText("");
 
@@ -220,10 +247,97 @@ public class PremiumTableDataAdapter extends RecyclerView.Adapter<PremiumTableDa
                 String newData = Globals.PrepareLinkedTextForMVS(data.getText(), premiumContext(detailed)
                         + ", responseTitle=" + MvsLinkedTextFormatter.logValue(data.getTitlle()));
                 dialogData.setTextScroll();
-                dialogData.setText(Html.fromHtml(newData));
+                CharSequence basis = Html.fromHtml(newData);
+                if (PremiumAdjustments.isReport(detailed)
+                        && Globals.unwrap(itemView.getContext()) instanceof LifecycleOwner owner) {
+                    new ReportDetails(dialogData, detailed, basis).bind(owner);
+                } else {
+                    dialogData.setText(basis);
+                }
                 dialogData.setClose(dialogData::dismiss);
                 dialogData.show();
             });
+        }
+
+        private final class ReportDetails implements Observer<PremiumAdjustments>, Callback<WpDataServer> {
+            private final DialogData dialog;
+            private final Detailed row;
+            private final CharSequence basis;
+            private final int employee = Globals.getCurrentUserId();
+            private WpDataDB visit;
+            private Call<WpDataServer> request;
+
+            ReportDetails(DialogData dialog, Detailed row, CharSequence basis) {
+                this.dialog = dialog;
+                this.row = row;
+                this.basis = basis;
+            }
+
+            void bind(LifecycleOwner owner) {
+                WpDataDB local = findDocument(row.codeDad2);
+                if (matches(local)) visit = local;
+                onChanged(adjustments.getValue());
+                if (adjustments.getValue() == null) adjustments.observe(owner, this);
+                dialog.setOnDismissAction(() -> {
+                    adjustments.removeObserver(this);
+                    if (request != null) request.cancel();
+                });
+
+                // Older reports can outlive the local plan. Read only this visit without importing it.
+                if (visit != null || row.docDat == null || !row.docDat.matches("[0-9]{8}")) return;
+                String date = Clock.getDatePremiumDownloadFormat(row.docDat);
+                if (date.isEmpty()) return;
+                WPDataExchange plan = new WPDataExchange(date, date, row.codeDad2.toString());
+                request = RetrofitBuilder.getSilentRetrofitInterface()
+                        .WpDataServer_RESPONSE(RetrofitBuilder.contentType, plan.createRequest());
+                request.enqueue(this);
+            }
+
+            private boolean matches(WpDataDB candidate) {
+                return candidate != null && employee > 0 && candidate.getUser_id() == employee
+                        && row.codeDad2.equals(candidate.getCode_dad2());
+            }
+
+            @Override
+            public void onChanged(PremiumAdjustments values) {
+                PremiumBasisFormatter.Breakdown breakdown = PremiumBasisFormatter.breakdown(
+                        row, values == null ? null : values.find(row),
+                        visit == null ? 0 : visit.getCash_zakaz(), visit == null ? null : visit.cash_penalty);
+                SpannableStringBuilder text = new SpannableStringBuilder(breakdown.table);
+                int total = breakdown.table.lastIndexOf('\n') + 1;
+                text.setSpan(new StyleSpan(Typeface.BOLD), total, text.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+                Paint paint = dialog.getMessageView().getPaint();
+                float labelWidth = 0;
+                for (String line : breakdown.table.split("\n")) {
+                    labelWidth = Math.max(labelWidth, paint.measureText(line, 0, line.indexOf('\t')));
+                }
+                int stop = (int) Math.ceil(labelWidth + paint.getTextSize());
+                text.setSpan(new TabStopSpan.Standard(stop), 0, text.length(), Spannable.SPAN_EXCLUSIVE_EXCLUSIVE);
+                if (!breakdown.note.isEmpty()) text.append("\n\n").append(breakdown.note);
+                if (basis.length() > 0) text.append("\n\n").append(basis);
+                dialog.setText(text);
+            }
+
+            @Override
+            public void onResponse(Call<WpDataServer> call, Response<WpDataServer> response) {
+                if (call.isCanceled() || !dialog.isDialogShow() || employee != Globals.getCurrentUserId()) return;
+                WpDataServer body = response.body();
+                if (!response.isSuccessful() || body == null || !Boolean.TRUE.equals(body.getState())) return;
+                List<WpDataDB> rows = body.getList();
+                if (rows == null) return;
+                for (WpDataDB candidate : rows) {
+                    if (!matches(candidate)) continue;
+                    visit = candidate;
+                    onChanged(adjustments.getValue());
+                    break;
+                }
+            }
+
+            @Override
+            public void onFailure(Call<WpDataServer> call, Throwable error) {
+                if (!call.isCanceled()) Globals.writeToMLOG("WARNING", "PremiumBasis/visit",
+                        "dad2=" + row.codeDad2 + ", error=" + error.getClass().getSimpleName());
+            }
         }
 
         private WpDataDB findDocument(Long codeDad2) {

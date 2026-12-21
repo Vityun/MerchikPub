@@ -58,7 +58,6 @@ import androidx.lifecycle.ViewModelProvider;
 import androidx.viewpager2.widget.ViewPager2;
 
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
-import com.google.android.material.navigation.NavigationView;
 import com.google.android.material.snackbar.Snackbar;
 import com.google.android.material.tabs.TabLayout;
 import com.google.gson.Gson;
@@ -370,9 +369,6 @@ public class DetailedReportActivity extends toolbar_menus {
                 });
 
                 initDrawerStuff(findViewById(R.id.drawer_layout), findViewById(R.id.my_toolbar), findViewById(R.id.nav_view));
-                NavigationView navigationView;
-                navigationView = findViewById(R.id.nav_view);
-                navigationView.setCheckedItem(R.id.nav_dr);
             } catch (Exception e) {
                 globals.writeToMLOG("DetailedReportActivity.onCreate.fab.e: " + e + "\n");
                 e.printStackTrace();

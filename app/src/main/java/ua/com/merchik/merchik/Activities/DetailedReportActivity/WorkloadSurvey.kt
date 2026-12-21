@@ -19,20 +19,25 @@ import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 class WorkloadSurvey {
-    internal enum class Level(val code: Long, val title: String, val hasFreeTime: Boolean = false) {
-        LOTS(1, "У меня много свободного времени", true),
-        SOME(2, "У меня есть немного свободного времени", true),
-        BUSY(3, "Свободного времени почти нет"),
-        BALANCED(4, "Меня устраивает текущая нагрузка");
+    internal enum class Level(
+        val code: Long,
+        val uiTitle: String,
+        val logTitle: String,
+        val hasFreeTime: Boolean = false
+    ) {
+        LOTS(1, "Маю багато вільного часу", "У меня много свободного времени", true),
+        SOME(2, "Маю трохи вільного часу", "У меня есть немного свободного времени", true),
+        BUSY(3, "Вільного часу майже немає", "Свободного времени почти нет"),
+        BALANCED(4, "Мене влаштовує поточне навантаження", "Меня устраивает текущая нагрузка");
 
         fun applyAnswer(row: LogDB, wantsVisits: Boolean) {
             row.tp = LogRealm.WORKLOAD_SURVEY_THEME
             row.obj_id = code
             row.obj_id2 = if (hasFreeTime && wantsVisits) "1" else "0"
             row.comments = when {
-                !hasFreeTime -> "$title."
-                wantsVisits -> "$title, хочу больше работать и зарабатывать."
-                else -> "$title, не хочу больше работать и зарабатывать."
+                !hasFreeTime -> "$logTitle."
+                wantsVisits -> "$logTitle, хочу больше работать и зарабатывать."
+                else -> "$logTitle, не хочу больше работать и зарабатывать."
             }
         }
     }
@@ -80,7 +85,7 @@ class WorkloadSurvey {
                 submit(wantsVisits) { level, request -> saveAnswer(visit, level, request) }
             } catch (e: Exception) {
                 Globals.writeToMLOG("ERROR", "WorkloadSurvey", "dad2=${visit.code_dad2}, $e")
-                Toast.makeText(activity, "Не удалось сохранить ответ. Попробуйте ещё раз.", Toast.LENGTH_LONG).show()
+                Toast.makeText(activity, "Не вдалося зберегти відповідь. Спробуйте ще раз.", Toast.LENGTH_LONG).show()
             }
         }
         val dialog = buildDialog(activity, ::answer) ?: return skip("no_dialog")
@@ -102,25 +107,25 @@ class WorkloadSurvey {
     private fun buildDialog(activity: Activity, answer: (Boolean?) -> Unit): MessageDialogBuilder? {
         val dialog = MessageDialogBuilder(activity)
             .setStatus(DialogStatus.NORMAL)
-            .setTitle("Рабочая нагрузка")
+            .setTitle("Робоче навантаження")
             .setCancelable(false)
             .setShowCloseButton(false)
         return when (step) {
             Step.QUESTION -> dialog
-                .setMessage("Насколько загружен ваш рабочий день?")
+                .setMessage("Наскільки завантажений ваш робочий день?")
                 .setSingleChoice(
-                    Level.values().map { MessageDialogChoice(it.name, it.title) },
+                    Level.values().map { MessageDialogChoice(it.name, it.uiTitle) },
                     selected?.name,
-                    selectionHint = "Сначала выберите один из вариантов ответа"
+                    selectionHint = "Спочатку виберіть один із варіантів відповіді"
                 ) { selected = Level.valueOf(it) }
-                .setOnConfirmAction("Далее") { answer(null) }
+                .setOnConfirmAction("Далі") { answer(null) }
             Step.OFFER -> dialog
-                .setMessage("Хотите получать дополнительные визиты и больше зарабатывать?")
-                .setOnConfirmAction("Да") { answer(true) }
-                .setOnCancelAction("Нет") { answer(false) }
+                .setMessage("Хочете отримувати додаткові візити й більше заробляти?")
+                .setOnConfirmAction("Так") { answer(true) }
+                .setOnCancelAction("Ні") { answer(false) }
             Step.THANKS -> dialog
-                .setMessage("Спасибо! Мы передадим вашу заявку руководству и постараемся подобрать для вас дополнительные визиты.")
-                .setOnConfirmAction("OK") { step = Step.DONE }
+                .setMessage("Дякуємо! Ми передамо вашу заявку керівництву та спробуємо підібрати для вас додаткові візити.")
+                .setOnConfirmAction("Гаразд") { step = Step.DONE }
             Step.DONE -> null
         }
     }
@@ -205,8 +210,8 @@ class WorkloadSurvey {
 
         fun draftLevel(comment: String?): Level? = when {
             comment == null -> null
-            Level.LOTS.title in comment || "Маю багато вільного часу" in comment -> Level.LOTS
-            Level.SOME.title in comment || "Маю трохи вільного часу" in comment -> Level.SOME
+            Level.LOTS.logTitle in comment || "Маю багато вільного часу" in comment -> Level.LOTS
+            Level.SOME.logTitle in comment || "Маю трохи вільного часу" in comment -> Level.SOME
             else -> null
         }
     }

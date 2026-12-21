@@ -1,5 +1,6 @@
 package ua.com.merchik.merchik.features.main.componentsUI
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
@@ -15,7 +16,12 @@ import androidx.compose.ui.unit.sp
 import ua.com.merchik.merchik.R
 
 @Composable
-fun SectionToolbarTitle(title: String, count: Long, modifier: Modifier = Modifier) {
+fun SectionToolbarTitle(
+    title: String,
+    count: Long,
+    modifier: Modifier = Modifier,
+    onBadgeClick: (() -> Unit)? = null
+) {
     val headerHeight = dimensionResource(R.dimen.section_header_height)
     val badgeRaise = dimensionResource(R.dimen.counter_badge_text_raise)
     Row(
@@ -26,7 +32,8 @@ fun SectionToolbarTitle(title: String, count: Long, modifier: Modifier = Modifie
             Text(title, Modifier.weight(1f, fill = false).padding(top = badgeRaise),
                 fontSize = 18.sp, color = Color.Black)
             if (count > 0) {
-                CounterBadge(count, Modifier.padding(start = 3.dp), maxCount = null,
+                val badgeModifier = if (onBadgeClick == null) Modifier else Modifier.clickable(onClick = onBadgeClick)
+                CounterBadge(count, badgeModifier.padding(start = 3.dp), maxCount = null,
                     background = Color.LightGray, borderAndTextColor = Color.DarkGray)
             }
         }

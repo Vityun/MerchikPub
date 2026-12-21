@@ -18,7 +18,7 @@
         android:layout_width="157dp"
         android:layout_height="74dp"
         android:paddingTop="@dimen/nav_header_vertical_spacing"
-        app:srcCompat="@mipmap/merchik" />
+        app:srcCompat="@drawable/brand_logo" />
 
     <TextView
         android:layout_width="match_parent"

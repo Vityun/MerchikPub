@@ -44,11 +44,13 @@ public interface ChatGrpDao {
     @Query(CHAT_LIST_QUERY)
     Flowable<List<ChatListItem>> observeChatList();
 
-    // Match the chat list: only messages belonging to an available chat group.
-    @Query("SELECT COUNT(*) FROM chat AS msg " +
+    // Count each visible conversation once, even when it has multiple unread messages.
+    String UNREAD_CHAT_COUNT_QUERY = "SELECT COUNT(DISTINCT chg.id) FROM chat AS msg " +
             "INNER JOIN chat_grp AS chg ON chg.id = msg.chat_id " +
-            "WHERE msg.dt_read IS NULL OR msg.dt_read <= 0")
-    LiveData<Long> observeUnreadCount();
+            "WHERE msg.dt_read IS NULL OR msg.dt_read <= 0";
+
+    @Query(UNREAD_CHAT_COUNT_QUERY)
+    LiveData<Long> observeUnreadChatCount();
 
     /**
      * Записываю данные о кол-ве чатов во временную таблицу

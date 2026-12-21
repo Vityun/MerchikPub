@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:width="24dp" android:height="24dp" android:gravity="fill">
+        <!-- Center the off-axis silhouette and match the standard mark's ink width. -->
+        <inset
+            android:drawable="@drawable/merchik_small_new_year"
+            android:insetLeft="10%"
+            android:insetRight="1%"
+            android:insetTop="10.5%"
+            android:insetBottom="0.5%" />
+    </item>
+</layer-list>

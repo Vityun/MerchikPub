@@ -117,7 +117,7 @@
             app:layout_constraintEnd_toStartOf="@+id/photoAfter"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@+id/title"
-            app:srcCompat="@mipmap/merchik" />
+            app:srcCompat="@drawable/brand_logo" />
 
         <ImageView
             android:id="@+id/photoAfter"
@@ -128,7 +128,7 @@
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toEndOf="@+id/photoTo"
             app:layout_constraintTop_toTopOf="@+id/photoTo"
-            app:srcCompat="@mipmap/merchik" />
+            app:srcCompat="@drawable/brand_logo" />
 
         <Button
             android:id="@+id/ok"

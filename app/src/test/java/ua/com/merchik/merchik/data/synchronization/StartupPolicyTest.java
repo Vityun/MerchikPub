@@ -5,6 +5,8 @@ import org.junit.Test;
 import java.util.Arrays;
 import java.util.EnumSet;
 
+import ua.com.merchik.merchik.data.synchronization.StartupPolicy.PlanReadiness;
+
 import static org.junit.Assert.*;
 
 public class StartupPolicyTest {
@@ -72,6 +74,30 @@ public class StartupPolicyTest {
     @Test public void reportPrepareAndProductsAreBothRequired() {
         assertFalse(StartupPolicy.areRequiredTablesReady(true, true, true, true, true, true, false, true));
         assertFalse(StartupPolicy.areRequiredTablesReady(true, true, true, true, true, true, true, false));
+    }
+
+    @Test public void cachedPlanIsVisibleWhileVisitDataKeepsDownloading() {
+        for (int mask = 0; mask < 4; mask++) {
+            PlanReadiness result = StartupPolicy.planReadiness(true, true, true, true, true,
+                    true, true, (mask & 1) != 0, (mask & 2) != 0);
+            assertEquals(mask == 3 ? PlanReadiness.READY : PlanReadiness.CACHED, result);
+            assertFalse(StartupPolicy.shouldShowLoading(result != PlanReadiness.WAITING, false));
+        }
+    }
+
+    @Test public void initialDownloadCannotUseAnEmptyOrJustArrivedPlanAsCache() {
+        assertEquals(PlanReadiness.WAITING, StartupPolicy.planReadiness(
+                false, true, true, true, true, true, true, false, false));
+        assertEquals(PlanReadiness.WAITING, StartupPolicy.planReadiness(
+                false, true, true, true, true, true, true, true, false));
+    }
+
+    @Test public void cachedPlanStillNeedsOptionsAndDictionaries() {
+        for (int mask = 0; mask < 63; mask++) {
+            assertEquals(PlanReadiness.WAITING, StartupPolicy.planReadiness(true,
+                    (mask & 1) != 0, (mask & 2) != 0, (mask & 4) != 0, (mask & 8) != 0,
+                    (mask & 16) != 0, (mask & 32) != 0, false, false));
+        }
     }
 
     @Test public void temporaryHttpFailuresAllowOfflineFallback() {

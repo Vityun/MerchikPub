@@ -28,7 +28,6 @@ import org.json.JSONObject
 import retrofit2.Call
 import retrofit2.Callback
 import retrofit2.Response
-import ua.com.merchik.merchik.Activities.DetailedReportActivity.DetailedReportActivity
 import ua.com.merchik.merchik.Activities.DetailedReportActivity.DetailedReportTovar.TovarRequisites
 import ua.com.merchik.merchik.MakePhoto.ProductPhotoCapture
 import ua.com.merchik.merchik.Activities.DetailedReportActivity.RecycleViewDRAdapterTovar.ViewHolder.getArticle
@@ -59,6 +58,7 @@ import ua.com.merchik.merchik.data.RealmModels.ThemeDB
 import ua.com.merchik.merchik.data.RealmModels.TovarDB
 import ua.com.merchik.merchik.data.RealmModels.WpDataDB
 import ua.com.merchik.merchik.data.RetrofitResponse.models.ReportHint
+import ua.com.merchik.merchik.data.TovarFieldLabels
 import ua.com.merchik.merchik.data.TovarOptions
 import ua.com.merchik.merchik.dataLayer.ContextUI
 import ua.com.merchik.merchik.dataLayer.DataObjectUI
@@ -1208,44 +1208,44 @@ class TovarDBViewModel @Inject constructor(
                 RoomManager.SQL_DB.customerDao().getById(clientId)?.nm
             }.getOrNull().orEmpty()
 
-            appendHtml(stringBuilder, "<b>Адрес: </b>$addressName<br>")
-            appendHtml(stringBuilder, "<b>Клиент: </b>$clientName<br>")
+            appendHtml(stringBuilder, "<b>Адреса: </b>$addressName<br>")
+            appendHtml(stringBuilder, "<b>Клієнт: </b>$clientName<br>")
 
-            appendHtml(stringBuilder, "<b>Код товара: </b>${tovar.getiD()}<br>")
+            appendHtml(stringBuilder, "<b>Код товару: </b>${tovar.getiD()}<br>")
             appendHtml(stringBuilder, "<b>Товар: </b>${tovar.getNm()}<br>")
             appendHtml(stringBuilder, "<b>Штрихкод: </b>${tovar.getBarcode()}<br>")
 
             val article = getArticle(tovar, 0)
                 ?.takeIf { it.isNotBlank() }
-                ?: "(нет данных)"
+                ?: "(немає даних)"
 
             appendHtml(stringBuilder, "<b>Артикул: </b>$article<br>")
 
             if (isOldBalance) {
                 appendHtml(
                     stringBuilder,
-                    "<strong>Дата остатков: </strong><font color='#e6e6e6'>$finalBalanceDate</font><br>"
+                    "<strong>Дата залишків: </strong><font color='#e6e6e6'>$finalBalanceDate</font><br>"
                 )
                 appendHtml(
                     stringBuilder,
-                    "<b>Остаток: </b><font color='#e6e6e6'>Устарел</font><br><br>"
+                    "<b>${TovarFieldLabels.STOCK} </b><font color='#e6e6e6'>Застарілий</font><br><br>"
                 )
                 appendHtml(
                     stringBuilder,
-                    "Данные об остатке <font color='#e6e6e6'>устарели</font>"
+                    "Дані про залишок <font color='#e6e6e6'>застаріли</font>"
                 )
             } else {
                 appendHtml(
                     stringBuilder,
-                    "<strong>Дата остатков: </strong><font color='#00A800'>$finalBalanceDate</font><br>"
+                    "<strong>Дата залишків: </strong><font color='#00A800'>$finalBalanceDate</font><br>"
                 )
                 appendHtml(
                     stringBuilder,
-                    "<b>Остаток: </b><font color='#00A800'>$finalBalanceData</font> <b>шт</b><br><br>"
+                    "<b>${TovarFieldLabels.STOCK} </b><font color='#00A800'>$finalBalanceData</font> <b>шт</b><br><br>"
                 )
                 appendHtml(
                     stringBuilder,
-                    "Данные об остатке <b><font color='#00A800'>актуальны</font></b>"
+                    "Дані про залишок <b><font color='#00A800'>актуальні</font></b>"
                 )
             }
 
@@ -1253,7 +1253,7 @@ class TovarDBViewModel @Inject constructor(
             stringBuilder.append(oborotVed)
 
             val dialog = DialogData(context)
-            dialog.setTitle("Остатки товара в ТТ")
+            dialog.setTitle(TovarFieldLabels.STOCK_DIALOG)
             dialog.setText(stringBuilder)
             dialog.setBarcodeCopy(tovar.barcode)
             dialog.show()
@@ -1614,7 +1614,7 @@ class TovarDBViewModel @Inject constructor(
             add(
                 ContextMenuEntry.Submenu(
                     id = "submenu_selection",
-                    title = "Позначення элементiв",
+                    title = "Позначення товарів",
                     leading = MenuLeading.DrawableIcon(R.drawable.ic_multiple_select),
                     items = selectionEntries,
                     presentation = hiddenPresentation(),
@@ -1711,31 +1711,22 @@ class TovarDBViewModel @Inject constructor(
             .distinctBy { it.getOptionControlName() }
     }
 
-//    private fun buildServiceEntries(): List<ContextMenuEntry> {
-//        val tovarOptions = Options.getTovarOptins()
-//
-//        return tovarEditorSpecs.mapNotNull { spec ->
-//            val tpl = tovarOptions.getOrNull(spec.optionIndex) ?: return@mapNotNull null
-//
-//            ContextMenuEntry.Action(
-//                id = spec.menuId,
-//                actionId = spec.actionId,
-//                title = spec.title,
-//                leading = MenuLeading.BadgeText(spec.badge)
-//            )
-//        }
-//    }
-
-    private fun currentPriceTitle(): String {
-        val requiredOptions = Options().getRequiredOptionsTPL(
-            getOrCreateProductCodeSessionCache().optionsList2.orEmpty(), false
-        )
-        val bothPricesRequired = requiredOptions.any {
-            it.getOptionControlName() == OptionControlName.PRICE
-        } && requiredOptions.any {
-            it.getOptionControlName() == OptionControlName.PRICE_BEFORE_PROMOTION
+    private fun ProductCodeSessionCache.fieldTitle(tpl: TovarOptions): String {
+        val control = tpl.getOptionControlName()
+        if (displayPolicy.measurementOnly && control == OptionControlName.AMOUNT) {
+            val option = optionsList2?.firstOrNull {
+                it.optionId == "1465" && (it.deleted.isNullOrEmpty() || it.deleted == "0")
+            }
+            return displayPolicy.amountTitle(option?.optionTxt)
         }
-        return if (bothPricesRequired) "поточна АКЦIЙНА цiна товара" else "Цiна товара"
+        val title = when (control) {
+            OptionControlName.PRICE -> TovarRequisites.optionTitle(
+                tpl, Options().getRequiredOptionsTPL(optionsList2.orEmpty(), false)
+            )
+            OptionControlName.FACE -> displayPolicy.faceTitle(tpl.getOptionLong())
+            else -> tpl.getOptionLong().orEmpty()
+        }
+        return TovarFieldLabels.forTheme(tpl, displayPolicy.themeId, title)
     }
 
     private fun buildServiceEntries(payload: ContextMenuPayload): List<ContextMenuEntry> {
@@ -1745,87 +1736,24 @@ class TovarDBViewModel @Inject constructor(
         val hasSelectedInClickedCard = selectedCount > 0
 
         return when (contextUI) {
-            ContextUI.TOVAR_FROM_OPTION_175121, ContextUI.TOVAR_FROM_TOVAR_TABS -> listOf(
-                ContextMenuEntry.Action(
-                    id = "tovar_price",
-                    actionId = ContextMenuActionIds.TOVAR_PRICE,
-                    title = currentPriceTitle(),
-                    leading = MenuLeading.BadgeText("Ц")
-                ),
-                ContextMenuEntry.Action(
-                    id = "tovar_price_before_promotion",
-                    actionId = ContextMenuActionIds.TOVAR_PRICE_BEFORE_PROMOTION,
-                    title = "Ціна товару ДО ПОЧАТКУ АКЦІЇ (Див. ЗАКРЕСЛЕНУ ціну на АКЦІЙНОМУ ціннику)",
-                    leading = MenuLeading.BadgeText("@")
-                ),
-                ContextMenuEntry.Action(
-                    id = "tovar_face",
-                    actionId = ContextMenuActionIds.TOVAR_FACE,
-                    title = "Кол. фейсов",
-                    leading = MenuLeading.BadgeText("Ф")
-                ),
-                ContextMenuEntry.Action(
-                    id = "tovar_expire_left",
-                    actionId = ContextMenuActionIds.TOVAR_EXPIRE_LEFT,
-                    title = "Возврат",
-                    leading = MenuLeading.BadgeText("В")
-                ),
-                ContextMenuEntry.Action(
-                    id = "tovar_amount",
-                    actionId = ContextMenuActionIds.TOVAR_AMOUNT,
-                    title = "Кол. на витрине",
-                    leading = MenuLeading.BadgeText("К")
-                ),
-                ContextMenuEntry.Action(
-                    id = "tovar_up",
-                    actionId = ContextMenuActionIds.TOVAR_UP,
-                    title = "Поднято товара",
-                    leading = MenuLeading.BadgeText("П")
-                ),
-                ContextMenuEntry.Action(
-                    id = "tovar_dt_expire",
-                    actionId = ContextMenuActionIds.TOVAR_DT_EXPIRE,
-                    title = "Дата ок. ср. год",
-                    leading = MenuLeading.BadgeText("Д")
-                ),
-                ContextMenuEntry.Action(
-                    id = "tovar_oborotved_num",
-                    actionId = ContextMenuActionIds.TOVAR_OBOROTVED_NUM,
-                    title = "Остаток по учёту",
-                    leading = MenuLeading.BadgeText("О")
-                ),
-                ContextMenuEntry.Action(
-                    id = "tovar_error_id",
-                    actionId = ContextMenuActionIds.TOVAR_ERROR_ID,
-                    title = "Ошибка товара",
-                    leading = MenuLeading.BadgeText("Ш")
-                ),
-                ContextMenuEntry.Action(
-                    id = "tovar_akciya_id",
-                    actionId = ContextMenuActionIds.TOVAR_AKCIYA_ID,
-                    title = "Акция",
-                    leading = MenuLeading.BadgeText("А")
-                ),
-                ContextMenuEntry.Action(
-                    id = "tovar_akciya",
-                    actionId = ContextMenuActionIds.TOVAR_AKCIYA,
-                    title = "Наличие акции",
-                    leading = MenuLeading.BadgeText("Н")
-                ),
-                ContextMenuEntry.Action(
-                    id = "tovar_notes",
-                    actionId = ContextMenuActionIds.TOVAR_NOTES,
-                    title = "Примечание к товару",
-                    leading = MenuLeading.BadgeText("П")
-                )
-            ) + payload.productServiceFooter(contextUI)
-
+            ContextUI.TOVAR_FROM_OPTION_175121, ContextUI.TOVAR_FROM_TOVAR_TABS -> {
+                val cache = getOrCreateProductCodeSessionCache()
+                tovarEditorSpecs.mapNotNull { spec ->
+                    val tpl = cache.allTovarOptions.getOrNull(spec.optionIndex) ?: return@mapNotNull null
+                    ContextMenuEntry.Action(
+                        id = spec.menuId,
+                        actionId = spec.actionId,
+                        title = cache.fieldTitle(tpl),
+                        leading = MenuLeading.BadgeText(tpl.getOptionShort())
+                    )
+                } + payload.productServiceFooter(contextUI)
+            }
 
             ContextUI.TOVAR_FROM_TOVAR_TABS_ADD_ALL,
             ContextUI.TOVAR_FROM_TOVAR_TABS_ADD_NEW -> listOf(
                 ContextMenuPresets.AdditionalWorkAdd.toEntry(
                     id = "service_apply_request",
-                    title = "Добавить ($selectedCount)",
+                    title = "Додати ($selectedCount)",
                     enabled = hasSelectedInClickedCard
                 )
             )
@@ -2460,96 +2388,22 @@ class TovarDBViewModel @Inject constructor(
     private data class TovarEditorSpec(
         val actionId: String,
         val menuId: String,
-        val title: String,
-        val badge: String,
         val optionIndex: Int
     )
 
     private val tovarEditorSpecs = listOf(
-        TovarEditorSpec(
-            actionId = ContextMenuActionIds.TOVAR_PRICE,
-            menuId = "tovar_price",
-            title = "Цена товара",
-            badge = "Ц",
-            optionIndex = 0
-        ),
-        TovarEditorSpec(
-            actionId = ContextMenuActionIds.TOVAR_PRICE_BEFORE_PROMOTION,
-            menuId = "tovar_price_before_promotion",
-            title = "Цена товара ДО НАЧАЛА АКЦИИ (См. ЗАЧЁРКНУТУЮ цену на АКЦИОННОМ ценнике)",
-            badge = "@",
-            optionIndex = 1
-        ),
-        TovarEditorSpec(
-            actionId = ContextMenuActionIds.TOVAR_FACE,
-            menuId = "tovar_face",
-            title = "Кол. фейсов",
-            badge = "Ф",
-            optionIndex = 2
-        ),
-        TovarEditorSpec(
-            actionId = ContextMenuActionIds.TOVAR_EXPIRE_LEFT,
-            menuId = "tovar_expire_left",
-            title = "Возврат",
-            badge = "В",
-            optionIndex = 3
-        ),
-        TovarEditorSpec(
-            actionId = ContextMenuActionIds.TOVAR_AMOUNT,
-            menuId = "tovar_amount",
-            title = "Кол. на витрине",
-            badge = "К",
-            optionIndex = 4
-        ),
-        TovarEditorSpec(
-            actionId = ContextMenuActionIds.TOVAR_UP,
-            menuId = "tovar_up",
-            title = "Поднято товара",
-            badge = "П",
-            optionIndex = 5
-        ),
-        TovarEditorSpec(
-            actionId = ContextMenuActionIds.TOVAR_DT_EXPIRE,
-            menuId = "tovar_dt_expire",
-            title = "Дата ок. ср. год",
-            badge = "Д",
-            optionIndex = 6
-        ),
-        TovarEditorSpec(
-            actionId = ContextMenuActionIds.TOVAR_OBOROTVED_NUM,
-            menuId = "tovar_oborotved_num",
-            title = "Остаток по учёту",
-            badge = "О",
-            optionIndex = 7
-        ),
-        TovarEditorSpec(
-            actionId = ContextMenuActionIds.TOVAR_ERROR_ID,
-            menuId = "tovar_error_id",
-            title = "Ошибка товара",
-            badge = "Ш",
-            optionIndex = 8
-        ),
-        TovarEditorSpec(
-            actionId = ContextMenuActionIds.TOVAR_AKCIYA_ID,
-            menuId = "tovar_akciya_id",
-            title = "Акция",
-            badge = "А",
-            optionIndex = 9
-        ),
-        TovarEditorSpec(
-            actionId = ContextMenuActionIds.TOVAR_AKCIYA,
-            menuId = "tovar_akciya",
-            title = "Наличие акции",
-            badge = "Н",
-            optionIndex = 10
-        ),
-        TovarEditorSpec(
-            actionId = ContextMenuActionIds.TOVAR_NOTES,
-            menuId = "tovar_notes",
-            title = "Примечание к товару",
-            badge = "П",
-            optionIndex = 11
-        )
+        TovarEditorSpec(ContextMenuActionIds.TOVAR_PRICE, "tovar_price", 0),
+        TovarEditorSpec(ContextMenuActionIds.TOVAR_PRICE_BEFORE_PROMOTION, "tovar_price_before_promotion", 1),
+        TovarEditorSpec(ContextMenuActionIds.TOVAR_FACE, "tovar_face", 2),
+        TovarEditorSpec(ContextMenuActionIds.TOVAR_EXPIRE_LEFT, "tovar_expire_left", 3),
+        TovarEditorSpec(ContextMenuActionIds.TOVAR_AMOUNT, "tovar_amount", 4),
+        TovarEditorSpec(ContextMenuActionIds.TOVAR_UP, "tovar_up", 5),
+        TovarEditorSpec(ContextMenuActionIds.TOVAR_DT_EXPIRE, "tovar_dt_expire", 6),
+        TovarEditorSpec(ContextMenuActionIds.TOVAR_OBOROTVED_NUM, "tovar_oborotved_num", 7),
+        TovarEditorSpec(ContextMenuActionIds.TOVAR_ERROR_ID, "tovar_error_id", 8),
+        TovarEditorSpec(ContextMenuActionIds.TOVAR_AKCIYA_ID, "tovar_akciya_id", 9),
+        TovarEditorSpec(ContextMenuActionIds.TOVAR_AKCIYA, "tovar_akciya", 10),
+        TovarEditorSpec(ContextMenuActionIds.TOVAR_NOTES, "tovar_notes", 11)
     )
 
     private fun getAllSupportedInlineOptions(
@@ -2704,7 +2558,7 @@ class TovarDBViewModel @Inject constructor(
                         } else {
                             Toast.makeText(
                                 dialog.context,
-                                "Внесите корректно данные",
+                                "Введіть коректні дані",
                                 Toast.LENGTH_LONG
                             ).show()
                         }
@@ -2712,7 +2566,7 @@ class TovarDBViewModel @Inject constructor(
                 )
             }
 
-            dialog.setCancel("Пропустить", DialogClickListener {
+            dialog.setCancel(TovarFieldLabels.SKIP, DialogClickListener {
                 closeDialogRule(dialog, clickVoid {
                     dialog.dismiss()
                     onSkipped?.invoke()
@@ -3092,29 +2946,7 @@ class TovarDBViewModel @Inject constructor(
             ) // составление строк веса и штрихкода для того что б выводить в одно поле
             Log.e("КОСТЫЛИ", "tpl.getOptionLong(): " + tpl.getOptionLong())
 
-            var title = if (tpl.getOptionControlName() == OptionControlName.PRICE) {
-                currentPriceTitle()
-            } else {
-                tpl.getOptionLong()
-            }
-
-            if (DetailedReportActivity.rpThemeId == 1178) {
-                if (tpl.getOptionId().contains(578) || tpl.getOptionId().contains(1465)) {
-                    title = "Кол-во выкуп. товара"
-                }
-
-                if (tpl.getOptionId().contains(579)) {
-                    title = "Цена выкуп. товара"
-                }
-            }
-
-            if (DetailedReportActivity.rpThemeId == 33) {
-                if (tpl.getOptionId().contains(587)) {
-                    title = "Кол-во заказанного товара"
-                }
-            }
-
-            res.row1Text = title
+            res.row1Text = getOrCreateProductCodeSessionCache().fieldTitle(tpl)
             res.row1TextValue = ""
             res.row2TextValue = tovar.getNm()
             res.row3TextValue = weightString
@@ -3130,11 +2962,11 @@ class TovarDBViewModel @Inject constructor(
                     tovar.getManufacturerId()
                 ).getNm() else ""
 
-            res.row5Text = "Ост.:"
+            res.row5Text = TovarFieldLabels.STOCK
             res.row5TextValue = finalBalanceData1 + " шт на " + finalBalanceDate1
 
             if (reportPrepareDB.facesPlan != null && reportPrepareDB.facesPlan > 0) {
-                res.row6Text = "План фейс.:"
+                res.row6Text = TovarFieldLabels.PLANNED_FACES
                 res.row6TextValue = "" + reportPrepareDB.facesPlan
             }
         } catch (e: java.lang.Exception) {
@@ -3161,7 +2993,7 @@ class TovarDBViewModel @Inject constructor(
                     }
                     i++
                 }
-                map.put(0, "Выберите ошибку товара")
+                map.put(0, TovarFieldLabels.CHOOSE_ERROR)
                 return map
             }
 
@@ -3509,11 +3341,6 @@ class TovarDBViewModel @Inject constructor(
             allOptions = getAllSupportedInlineOptions(cache.allTovarOptions),
             showAll = mode == ProductCodeEditorMode.ALL
         )
-        val amountTitle = if (cache.displayPolicy.measurementOnly) {
-            cache.displayPolicy.amountTitle(optionsList2?.firstOrNull {
-                it.optionId == "1465" && (it.deleted.isNullOrEmpty() || it.deleted == "0")
-            }?.optionTxt)
-        } else null
 
         val rp = getCachedReportPrepare(codeDad2, tovarId)
 
@@ -3563,12 +3390,10 @@ class TovarDBViewModel @Inject constructor(
                     else -> ""
                 }
 
-                val rowTitle = when (tpl.getOptionControlName()) {
-                    OptionControlName.AMOUNT -> amountTitle ?: tpl.getOptionLong().orEmpty()
-                    OptionControlName.FACE -> cache.displayPolicy.faceTitle(tpl.getOptionLong())
-                    OptionControlName.ERROR_ID -> resolveErrorTitle(tpl, rp)
-                    OptionControlName.PRICE -> currentPriceTitle()
-                    else -> tpl.getOptionLong().orEmpty()
+                val rowTitle = if (tpl.getOptionControlName() == OptionControlName.ERROR_ID) {
+                    resolveErrorTitle(tpl, rp)
+                } else {
+                    cache.fieldTitle(tpl)
                 }
 
                 ProductCodeEditorRowUi(
@@ -4011,7 +3836,7 @@ class TovarDBViewModel @Inject constructor(
             return null
         }
 
-        return "Ост: ${balanceData.ifBlank { "-" }} / ${balanceDate.ifBlank { "-" }}"
+        return "${TovarFieldLabels.STOCK_SHORT} ${balanceData.ifBlank { "-" }} / ${balanceDate.ifBlank { "-" }}"
     }
 
     private fun DataItemUI.addOrReplaceImageCommentField(

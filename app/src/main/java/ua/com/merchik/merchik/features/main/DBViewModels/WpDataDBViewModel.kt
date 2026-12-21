@@ -19,6 +19,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
+import ua.com.merchik.merchik.Activities.WorkPlanActivity.feature.WorkPlanTarget
 import ua.com.merchik.merchik.Globals
 import ua.com.merchik.merchik.R
 import ua.com.merchik.merchik.data.Database.Room.AddressSDB
@@ -197,6 +198,14 @@ class WpDataDBViewModel @Inject constructor(
 
     private var automaticPlanDates = true
     private var planPeriod: WorkPlanPeriod? = null
+    private var pendingDrawerFilter: WorkPlanTarget? = null
+
+    internal fun requestDrawerFilter(target: WorkPlanTarget) {
+        if (target == WorkPlanTarget.ADDITIONAL) return
+        automaticPlanDates = target == WorkPlanTarget.PLAN
+        planPeriod = null
+        pendingDrawerFilter = target
+    }
 
     internal fun useManualPlanDates() {
         if (contextUI != ContextUI.WP_DATA_IN_CONTAINER || !automaticPlanDates) return
@@ -208,6 +217,7 @@ class WpDataDBViewModel @Inject constructor(
 
     internal fun resetPlanDates() {
         if (contextUI != ContextUI.WP_DATA_IN_CONTAINER) return
+        pendingDrawerFilter = null
         automaticPlanDates = true
         updateContent()
     }
@@ -221,6 +231,16 @@ class WpDataDBViewModel @Inject constructor(
             ContextUI.WP_DATA_ADDITIONAL_IN_CONTAINER_MULT,
                 -> {
 
+
+                val isPlan = contextUI == ContextUI.WP_DATA_IN_CONTAINER
+                val target = pendingDrawerFilter.takeIf { isPlan }
+                // Don't rebuild an editable day filter when Realm refreshes the plan.
+                if (isPlan && !automaticPlanDates && target == null && prev.items.isNotEmpty()) {
+                    updateFilters(prev.copy(rangeDataByKey = RangeDate(
+                        "dt", rangeDataStart.value, rangeDataEnd.value, enabled = true
+                    )))
+                    return
+                }
 
                 val data: List<WpDataDB> =
                     if (contextUI == ContextUI.WP_DATA_IN_CONTAINER) {
@@ -312,36 +332,7 @@ class WpDataDBViewModel @Inject constructor(
                     enabled = true
                 )
 
-                data.forEach { wpDataDB ->
-                    // Определяем статус статуса
-                    val statusComment = try {
-                        if (wpDataDB.status == 1) {
-                            "Роботу виконано (звiт проведено)"
-                        } else {
-                            if (wpDataDB.visit_start_dt > 0) {
-                                if (wpDataDB.visit_end_dt > 0) {
-                                    // Меняем статус с 0 на 2 для "Роботу виконано (звiт не проведено)"
-                                    if (wpDataDB.status == 0) {
-                                        wpDataDB.status = 2
-                                    }
-                                    "Роботу виконано (звiт не проведено)"
-                                } else {
-                                    // Меняем статус с 0 на 3 для "Робота виконується (звiт не проведено)"
-                                    if (wpDataDB.status == 0) {
-                                        wpDataDB.status = 3
-                                    }
-                                    "Робота виконується (звiт не проведено)"
-                                }
-                            } else {
-                                "Робота не розпочата (звiт не проведено)"
-                            }
-                        }
-                    } catch (e: Exception) {
-                        "Дані відсутні"
-                    }
-                    // Устанавливаем статус комментарий
-                    wpDataDB.statusComment = statusComment
-                }
+                data.forEach { it.preparePlanStatus() }
 
                 val filterWPDataStatus = ItemFilter(
                     "Статус робiт",
@@ -372,7 +363,7 @@ class WpDataDBViewModel @Inject constructor(
                     enabled = true
                 )
 
-                val newFilters = prev.copy(
+                val newFilters = (if (target != null) Filters() else prev).copy(
                     items =
                         buildList {
                             add(filterUsersSDB)
@@ -390,7 +381,15 @@ class WpDataDBViewModel @Inject constructor(
                         enabled = true
                     )
                 )
-                updateFilters(newFilters)
+                if (target != null && target != WorkPlanTarget.PLAN) {
+                    val today = LocalDate.now()
+                    setStartDate(today)
+                    setEndDate(today)
+                    updateFilters(newFilters.forPlanDay(target, today, Globals.userId))
+                } else {
+                    updateFilters(newFilters)
+                }
+                if (isPlan) pendingDrawerFilter = null
             }
 
             ContextUI.WP_DATA -> {
@@ -685,36 +684,7 @@ class WpDataDBViewModel @Inject constructor(
             }
         }
         raw.forEach { wpDataDB ->
-            // Определяем статус статуса
-            val statusComment = try {
-                if (wpDataDB.status == 1) {
-                    "Роботу виконано (звiт проведено)"
-                } else {
-                    if (wpDataDB.visit_start_dt > 0) {
-                        if (wpDataDB.visit_end_dt > 0) {
-                            // Меняем статус с 0 на 2 для "Роботу виконано (звiт не проведено)"
-                            if (wpDataDB.status == 0) {
-                                wpDataDB.status = 2
-                            }
-                            "Роботу виконано (звiт не проведено)"
-                        } else {
-                            // Меняем статус с 0 на 3 для "Робота виконується (звiт не проведено)"
-                            if (wpDataDB.status == 0) {
-                                wpDataDB.status = 3
-                            }
-                            "Робота виконується (звiт не проведено)"
-                        }
-                    } else {
-                        "Робота не розпочата (звiт не проведено)"
-                    }
-                }
-            } catch (e: Exception) {
-                "Дані відсутні"
-            }
-            // Устанавливаем статус комментарий
-            wpDataDB.statusComment = statusComment
-        }
-        raw.forEach { wpDataDB ->
+            wpDataDB.preparePlanStatus()
             val duration = (wpDataDB.client_end_dt - wpDataDB.client_start_dt) / 60
             wpDataDB.duration_fact = duration
         }

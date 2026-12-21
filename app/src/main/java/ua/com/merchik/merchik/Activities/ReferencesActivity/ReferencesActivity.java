@@ -43,6 +43,7 @@ import ua.com.merchik.merchik.features.main.DBViewModels.ChatSDBViewModel;
 import ua.com.merchik.merchik.toolbar_menus;
 
 public class ReferencesActivity extends toolbar_menus {
+    public static final String EXTRA_UNREAD_CHATS = "showUnreadChats";
     // Set false to compare with the original RecyclerView chat list.
     private static final boolean USE_COMPOSE_CHATS = true;
     private static final String CHAT_FRAGMENT_TAG = "CHAT_MASSAGES";
@@ -98,6 +99,10 @@ public class ReferencesActivity extends toolbar_menus {
         findViewById(R.id.filter).setVisibility(View.GONE);
         chatViewModel = new ViewModelProvider(this).get(ChatSDBViewModel.class);
         chatViewModel.setContext(this);
+        if (getIntent().getBooleanExtra(EXTRA_UNREAD_CHATS, false)) {
+            getIntent().removeExtra(EXTRA_UNREAD_CHATS);
+            chatViewModel.showUnreadOnly();
+        }
         setChatTitle();
         ComposeView composeView = findViewById(R.id.references_chat_compose_container);
         ComposeFunctions.setContentChatsData(composeView, chatViewModel);
@@ -115,7 +120,21 @@ public class ReferencesActivity extends toolbar_menus {
         params.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID;
         activity_title.setVisibility(View.GONE);
         parent.addView(titleView, params);
-        ComposeFunctions.setContentChatTitle(titleView, chatViewModel);
+        ComposeFunctions.setContentChatTitle(titleView, chatViewModel, this::openUnreadChats);
+    }
+
+    @Override
+    protected void openUnreadChats() {
+        if (chatViewModel == null) {
+            super.openUnreadChats();
+            return;
+        }
+        FragmentManager manager = getSupportFragmentManager();
+        if (manager.isStateSaved()) return;
+        if (manager.findFragmentByTag(CHAT_FRAGMENT_TAG) != null) {
+            manager.popBackStack(CHAT_FRAGMENT_TAG, FragmentManager.POP_BACK_STACK_INCLUSIVE);
+        }
+        chatViewModel.showUnreadOnly();
     }
 
     public void openChat(int chatId) {

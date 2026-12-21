@@ -101,7 +101,7 @@
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent"
-            app:srcCompat="@mipmap/merchik_m" />
+            app:srcCompat="@drawable/brand_wordmark" />
 
         <TextView
             android:id="@+id/barcodeError"
@@ -161,7 +161,7 @@
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toBottomOf="@+id/info"
-            app:srcCompat="@mipmap/merchik_m" />
+            app:srcCompat="@drawable/brand_wordmark" />
         <!--        android:scaleType="fitXY"-->
 
     </androidx.constraintlayout.widget.ConstraintLayout>

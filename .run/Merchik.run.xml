@@ -1,0 +1,11 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration name="Merchik" type="AndroidRunConfigurationType" factoryName="Android App">
+    <module name="MerchikPub.app" />
+    <option name="ANDROID_RUN_CONFIGURATION_SCHEMA_VERSION" value="1" />
+    <option name="MODE" value="specific_activity" />
+    <option name="ACTIVITY_CLASS" value="ua.com.merchik.merchik.menu_login" />
+    <method v="2">
+      <option name="Android.Gradle.BeforeRunTask" enabled="true" />
+    </method>
+  </configuration>
+</component>

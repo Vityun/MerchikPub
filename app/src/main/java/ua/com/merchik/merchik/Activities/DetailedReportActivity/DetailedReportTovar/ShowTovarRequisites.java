@@ -53,6 +53,7 @@ import ua.com.merchik.merchik.data.RealmModels.WpDataDB;
 import ua.com.merchik.merchik.data.RetrofitResponse.models.RecentItem;
 import ua.com.merchik.merchik.data.RetrofitResponse.models.ReportHint;
 import ua.com.merchik.merchik.data.RetrofitResponse.models.ReportHintList;
+import ua.com.merchik.merchik.data.TovarFieldLabels;
 import ua.com.merchik.merchik.data.TovarOptions;
 import ua.com.merchik.merchik.database.realm.RealmManager;
 import ua.com.merchik.merchik.database.realm.tables.OptionsRealm;
@@ -244,8 +245,8 @@ public class ShowTovarRequisites {
                     dialog.setOperationTextData(promoDB != null ? promoDB.getNm() : reportPrepareDB.getAkciyaId());
 
                     Map<Integer, String> map = new HashMap<>();
-                    map.put(2, "Акция отсутствует");
-                    map.put(1, "Есть акция");
+                    map.put(2, TovarFieldLabels.PROMOTION_ABSENT);
+                    map.put(1, TovarFieldLabels.PROMOTION_PRESENT);
 
                     String akciya = map.get(Integer.parseInt(reportPrepareDB.getAkciya()));
 
@@ -332,7 +333,7 @@ public class ShowTovarRequisites {
                 });
             }
 
-            dialog.setCancel("Пропустить", () -> closeDialogRule(dialog, () -> {
+            dialog.setCancel(TovarFieldLabels.SKIP, () -> closeDialogRule(dialog, () -> {
                 dialog.dismiss();
                 dialogShowRule(true);
                 dialogShowRuleFix(true);
@@ -606,7 +607,7 @@ public class ShowTovarRequisites {
                                 }
 
                                 if (!existError && tpl.getOptionShort().equals("В")) {
-                                    TovarOptions to = new TovarOptions(ERROR_ID, "Ш", "Ошибка товара", "error_id", "main", 135592, 157242);
+                                    TovarOptions to = new TovarOptions(ERROR_ID, "Ш", TovarFieldLabels.ERROR_ID, "error_id", "main", 135592, 157242);
                                     showDialog(list, to, reportPrepareDB, tovarId, String.valueOf(cd2), clientId, finalBalanceData1, finalBalanceDate1, true);
                                     removeDialogAt(0);
                                     if (!dialogList.isEmpty()) {
@@ -687,15 +688,15 @@ public class ShowTovarRequisites {
                     }
                 }
 
-                map.put(0, "Оберіть тип акції");
+                map.put(0, TovarFieldLabels.CHOOSE_PROMOTION);
 
                 return map;
 
             case AKCIYA:
-                map.put(2, "Акция отсутствует");
-                map.put(1, "Есть акция");
+                map.put(2, TovarFieldLabels.PROMOTION_ABSENT);
+                map.put(1, TovarFieldLabels.PROMOTION_PRESENT);
 
-                map.put(0, "Оберіть наявність акції");
+                map.put(0, TovarFieldLabels.CHOOSE_PRESENCE);
 
                 return map;
 

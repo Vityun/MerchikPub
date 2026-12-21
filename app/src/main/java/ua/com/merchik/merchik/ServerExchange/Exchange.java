@@ -28,7 +28,6 @@ import java.util.HashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
-import java.util.Objects;
 import java.util.Set;
 import java.util.TimeZone;
 import java.util.concurrent.ExecutorService;
@@ -39,7 +38,6 @@ import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
 import io.reactivex.rxjava3.annotations.NonNull;
 import io.reactivex.rxjava3.observers.DisposableCompletableObserver;
 import io.reactivex.rxjava3.schedulers.Schedulers;
-import io.realm.RealmResults;
 import kotlin.Unit;
 import retrofit2.Call;
 import retrofit2.Callback;
@@ -128,7 +126,6 @@ import ua.com.merchik.merchik.data.RetrofitResponse.tables.VoteResponse;
 import ua.com.merchik.merchik.data.RetrofitResponse.tables.update.wpdata.WpDataUpdateResponse;
 import ua.com.merchik.merchik.data.RetrofitResponse.tables.update.wpdata.WpDataUpdateResponseList;
 import ua.com.merchik.merchik.data.ServerData.TARCommentsData.AdditionalRequirementsMarks.AdditionalRequirementsSendMarksServerData;
-import ua.com.merchik.merchik.data.ServerData.TARCommentsData.TARCommentData.TARCommentsServerData;
 import ua.com.merchik.merchik.data.TestJsonUpload.PhotoFromSite.PhotoInformation;
 import ua.com.merchik.merchik.data.TestJsonUpload.PhotoFromSite.PhotoInformationData;
 import ua.com.merchik.merchik.data.TestJsonUpload.PhotoFromSite.PhotoTableRequest;
@@ -138,8 +135,6 @@ import ua.com.merchik.merchik.data.TestJsonUpload.StandartDataClasses.TARUpload;
 import ua.com.merchik.merchik.data.TestJsonUpload.StandartDataClasses.TARUploadData;
 import ua.com.merchik.merchik.data.TestJsonUpload.StratEndWork.StartEndData;
 import ua.com.merchik.merchik.data.TestJsonUpload.StratEndWork.UploadDataSEWork;
-import ua.com.merchik.merchik.data.TestJsonUpload.TARCommentDataListUpload;
-import ua.com.merchik.merchik.data.TestJsonUpload.TARCommentDataUpload;
 import ua.com.merchik.merchik.database.realm.RealmManager;
 import ua.com.merchik.merchik.database.realm.tables.AdditionalRequirementsMarkRealm;
 import ua.com.merchik.merchik.database.realm.tables.StackPhotoRealm;
@@ -1940,178 +1935,25 @@ public class Exchange {
     }
 
     public void uploadTARComments(TARCommentsDB tarCommentsDB) {
-
-        Globals.writeToMLOG("INFO", "uploadTARComments", "Start uploadTARComments");
-
-        List<TARCommentsDB> list = new ArrayList<>();
+        List<VisitUploadBatch.Row> rows = new ArrayList<>();
         if (tarCommentsDB != null) {
-            list.add(RealmManager.INSTANCE.copyFromRealm(tarCommentsDB));
+            rows.add(VisitUploadRows.commentRow(tarCommentsDB));
         } else {
-            list = RealmManager.INSTANCE.copyFromRealm(TARCommentsRealm.getTARCommentToUpload());
-        }
-
-        Globals.writeToMLOG("INFO", "uploadTARComments", "list comments to upload(" + (list != null ? list.size() + "): " : "null"));
-
-        if (list != null && list.size() > 0) {
-
-            Log.e("uploadTARComments", "List not null: " + list.size());
-
-            TARCommentDataUpload data = new TARCommentDataUpload();
-            data.mod = "reclamation";
-            data.act = "set_comment";
-
-            List<TARCommentDataListUpload> dataList = new ArrayList<>();
-            for (TARCommentsDB item : list) {
-
-                Globals.writeToMLOG("INFO", "uploadTARComments/ОбновилФотоУКомментария", "tarCommentsDB: " + new Gson().toJson(item));
-
-                dataList.add(TARCommentDataListUpload.from(item));
+            for (TARCommentsDB comment : TARCommentsRealm.getTARCommentToUpload()) {
+                rows.add(VisitUploadRows.commentRow(comment));
             }
-
-            data.data = dataList;
-
-
-            JsonObject convertedObject = new Gson().fromJson(new Gson().toJson(data), JsonObject.class);
-            Log.e("uploadTARComments", "convertedObject: " + convertedObject);
-
-            Globals.writeToMLOG("INFO", "uploadTARComments", "convertedObject: " + convertedObject);
-
-//            retrofit2.Call<JsonObject> test = RetrofitBuilder.getRetrofitInterface().TEST_JSON_UPLOAD(RetrofitBuilder.contentType, convertedObject);
-//            test.enqueue(new Callback<JsonObject>() {
-//                @Override
-//                public void onResponse(Call<JsonObject> call, Response<JsonObject> response) {
-//                    Log.e("!!!!!!!!","result: " + response.body().toString());
-//                    Log.e("!!!!!!!!","result: " + response.body().toString());
-//                }
-//
-//                @Override
-//                public void onFailure(Call<JsonObject> call, Throwable t) {
-//                    Log.e("!!!!!!!!","result: " + t.getMessage());
-//                    Log.e("!!!!!!!!","result: " + t.getMessage());
-//
-//                }
-//            });
-
-            Call<TARCommentsServerData> call = RetrofitBuilder.getRetrofitInterface().UPLOAD_TAR_COMMENT(RetrofitBuilder.contentType, convertedObject);
-            List<TARCommentsDB> finalList = list;
-            if (!VisitUploadSync.acquireTaskComments()) return;
+        }
+        if (rows.isEmpty()) return;
+        TarCommentUpload.send(rows, receipts -> {
             try {
-            call.enqueue(new Callback<TARCommentsServerData>() {
-                @Override
-                public void onResponse(Call<TARCommentsServerData> call, Response<TARCommentsServerData> response) {
-                    try {
-                        List<TARCommentsDB> saveToDb = new ArrayList<>();
-                        List<TARCommentsDB> deleteFromDb = new ArrayList<>();
-
-                        TARCommentsServerData res = response.body();
-                        if (response.isSuccessful() && res != null) {
-                            Globals.writeToMLOG("INFO", "uploadTARComments/onResponse", "response.body(): " + new Gson().toJson(res));
-                            if (Boolean.TRUE.equals(res.getState()) && !ReclamationPhotoReceipt.hasError(res.getError())) {
-                                if (res.getList() != null && res.getList().size() > 0) {
-                                    Log.d("test", "test");
-                                    int size = res.getList().size();
-                                    if (size != finalList.size()) return;
-                                    for (int i = 0; i < size; i++) {
-                                        Log.d("test", "test0");
-                                        if (Boolean.TRUE.equals(res.getList().get(i).getState())
-                                                && !ReclamationPhotoReceipt.hasError(res.getList().get(i).error)) {
-                                            TARCommentsDB sent = finalList.get(i);
-                                            String expected = sent.commentId == null || sent.commentId <= 0 ? null : sent.commentId.toString();
-                                            if (res.getList().get(i).getInfo() == null || !ReclamationPhotoReceipt.matches(expected,
-                                                    res.getList().get(i).getInfo().getCommentId(), sent.photo,
-                                                    res.getList().get(i).getInfo().photoId, res.getList().get(i).photoId)) continue;
-                                            TARCommentsDB recreateComment = new TARCommentsDB();  // Для того что б "обновлять" по первичному ключу данные/ copy
-                                            recreateComment.confirmedPhotoId = ReclamationPhotoReceipt.confirmed(expected, sent.photo);
-                                            recreateComment.setID(res.getList().get(i).getInfo().getCommentId());
-                                            recreateComment.commentId = Integer.valueOf(res.getList().get(i).getInfo().getCommentId());
-                                            recreateComment.setTp(finalList.get(i).getTp());
-                                            recreateComment.setDt(finalList.get(i).getDt());
-                                            recreateComment.setWho(finalList.get(i).getWho());
-                                            recreateComment.setComment(finalList.get(i).getComment());
-                                            recreateComment.setPhoto(finalList.get(i).getPhoto());
-                                            recreateComment.photo_hash = finalList.get(i).photo_hash;
-                                            recreateComment.setRId(finalList.get(i).getRId());
-                                            recreateComment.setDvi(finalList.get(i).getDvi());
-                                            recreateComment.setFrom1c(finalList.get(i).getFrom1c());
-                                            recreateComment.setReportId(finalList.get(i).getReportId());
-                                            recreateComment.setResponceId(finalList.get(i).getResponceId());
-                                            recreateComment.startUpdate = false;
-
-                                            saveToDb.add(recreateComment);
-                                            deleteFromDb.add(finalList.get(i));
-                                        } else {
-                                            Log.d("test", "test1");
-                                        }
-                                    }
-
-                                    // Удаление Старых ID
-                                    String[] ids = new String[deleteFromDb.size()];
-                                    int i = 0;
-                                    for (TARCommentsDB item : deleteFromDb) {
-                                        ids[i++] = item.getID();
-                                    }
-
-                                    TarCommentPhotoLinks links = new TarCommentPhotoLinks();
-                                    ExchangeRequestTiming.save(response, "Realm_tar_comment_ack",
-                                            () -> RealmManager.INSTANCE.executeTransaction(realm -> {
-                                        for (int n = 0; n < deleteFromDb.size(); n++) {
-                                            TARCommentsDB sent = deleteFromDb.get(n);
-                                            TARCommentsDB current = realm.where(TARCommentsDB.class)
-                                                    .equalTo("id", sent.getID()).findFirst();
-                                            if (current != null && !new Gson().toJsonTree(realm.copyFromRealm(current))
-                                                    .equals(new Gson().toJsonTree(sent))) {
-                                                TARCommentsDB newer = realm.copyFromRealm(current);
-                                                newer.setID(saveToDb.get(n).getID());
-                                                newer.commentId = saveToDb.get(n).commentId;
-                                                newer.confirmedPhotoId = Objects.equals(newer.photo_hash, sent.photo_hash)
-                                                        ? saveToDb.get(n).confirmedPhotoId : null;
-                                                newer.startUpdate = true;
-                                                newer.dtUpdate = System.currentTimeMillis() / 1000;
-                                                saveToDb.set(n, newer);
-                                            }
-                                        }
-                                        Log.e("uploadTARComments", "ids: " + ids);
-                                        RealmResults<TARCommentsDB> dell = realm.where(TARCommentsDB.class)
-                                                .in("id", ids)
-                                                .findAll();
-                                        dell.deleteAllFromRealm();
-
-
-                                        // Сохранение новых
-                                        Log.e("uploadTARComments", "saveToDb: " + saveToDb.size());
-                                        List<TARCommentsDB> result = realm.copyToRealmOrUpdate(saveToDb);
-                                        for (TARCommentsDB saved : result) links.commentAccepted(realm, saved);
-                                        Globals.writeToMLOG("INFO", "uploadTARComments/onResponse", "result list comments to seve(" + (result != null ? result.size() + "): " + result.size() : "null"));
-                                    }));
-                                    links.dispatch();
-                                }
-                            }
-                        }
-                    } catch (Exception e) {
-                        Log.e("uploadTARComments", "Exception e: " + e);
-                        Globals.writeToMLOG("ERROR", "uploadTARComments/onResponse", "Exception e: " + e);
-                    } finally {
-                        VisitUploadSync.releaseTaskComments();
-                    }
-
-                    Globals.writeToMLOG("INFO", "uploadTARComments/onResponse", "End uploadTARComments");
-                }
-
-                @Override
-                public void onFailure(Call<TARCommentsServerData> call, Throwable t) {
-                    VisitUploadSync.releaseTaskComments();
-                    Log.e("uploadTARComments", "t:" + t);
-                    Globals.writeToMLOG("ERROR", "uploadTARComments/onFailure", "Throwable t: " + t);
-                    Globals.writeToMLOG("INFO", "uploadTARComments/onFailure", "End uploadTARComments");
-                }
-            });
+                VisitUploadRows.acknowledgeComments(receipts);
+                Globals.writeToMLOG("INFO", "uploadTARComments", "confirmed=" + receipts.size() + "/" + rows.size());
+                return true;
             } catch (RuntimeException error) {
-                VisitUploadSync.releaseTaskComments();
-                throw error;
+                Globals.writeToMLOG("ERROR", "uploadTARComments", "save failed " + error.getClass().getSimpleName());
+                return false;
             }
-
-
-        }
+        });
     }
 
 

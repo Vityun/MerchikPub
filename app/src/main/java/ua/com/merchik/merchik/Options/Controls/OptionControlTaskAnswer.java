@@ -15,6 +15,7 @@ import androidx.annotation.RequiresApi;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 
 import ua.com.merchik.merchik.Activities.TaskAndReclamations.TARActivity;
 import ua.com.merchik.merchik.Activities.TaskAndReclamations.TasksActivity.TARCommentPhoto;
@@ -23,7 +24,6 @@ import ua.com.merchik.merchik.Globals;
 import ua.com.merchik.merchik.Options.OptionControl;
 import ua.com.merchik.merchik.Options.Options;
 import ua.com.merchik.merchik.R;
-import ua.com.merchik.merchik.data.Database.Room.CustomerSDB;
 import ua.com.merchik.merchik.data.Database.Room.TasksAndReclamationsSDB;
 import ua.com.merchik.merchik.data.Database.Room.UsersSDB;
 import ua.com.merchik.merchik.data.OptionMassageType;
@@ -33,10 +33,10 @@ import ua.com.merchik.merchik.data.RealmModels.ReportPrepareDB;
 import ua.com.merchik.merchik.data.RealmModels.TARCommentsDB;
 import ua.com.merchik.merchik.data.RealmModels.ThemeDB;
 import ua.com.merchik.merchik.data.RealmModels.WpDataDB;
+import ua.com.merchik.merchik.data.TarReplyDraft;
 import ua.com.merchik.merchik.database.realm.RealmManager;
 import ua.com.merchik.merchik.database.realm.tables.AppUserRealm;
 import ua.com.merchik.merchik.database.realm.tables.ReportPrepareRealm;
-import ua.com.merchik.merchik.database.realm.tables.TARCommentsRealm;
 import ua.com.merchik.merchik.database.realm.tables.ThemeRealm;
 
 /**
@@ -48,13 +48,11 @@ public class OptionControlTaskAnswer<T> extends OptionControl {
     public int OPTION_CONTROL_TASK_ANSWER_ID = 135329;
 
     private WpDataDB wpDataDB;
-    private CustomerSDB customerSDB;
     private UsersSDB usersSDB;
 
     private AppUsersDB appUsersDB;
 
-    private String clientId, documentDate;
-    private int userId, addressId, taskCount;
+    private int userId, taskCount;
 
     public boolean signal = false;
 
@@ -81,13 +79,8 @@ public class OptionControlTaskAnswer<T> extends OptionControl {
         if (document instanceof WpDataDB) {
             wpDataDB = (WpDataDB) document;
 
-            documentDate = Clock.getHumanTimeYYYYMMDD(wpDataDB.getDt().getTime() / 1000);     //+TODO CHANGE DATE
-
-            clientId = wpDataDB.getClient_id();
-            addressId = wpDataDB.getAddr_id();
             userId = wpDataDB.getUser_id();
 
-            customerSDB = SQL_DB.customerDao().getById(clientId);
             usersSDB = SQL_DB.usersDao().getById(userId);
             appUsersDB = AppUserRealm.getAppUserById(userId);
         }
@@ -99,120 +92,45 @@ public class OptionControlTaskAnswer<T> extends OptionControl {
         String dad2 = "unknown";
         try {
             dad2 = String.valueOf(wpDataDB.getCode_dad2());
-            // todo использовать дату ДОКУМЕНТ-30 и ДОКУМЕНТ-1 день, а не ТЕКУЩИЙ-30 и ТЕКУЩИЙ-1
-            // todo [Док-30 -- Док-НачалоРабот]
-            long date1 = Clock.getDatePeriodLong(-30) / 1000;
-//            long date2 = Clock.getDatePeriodLong(-1) / 1000;
-            long date2 = System.currentTimeMillis() / 1000;
-            if (wpDataDB.getVisit_start_dt() > 0) {
-                date2 = wpDataDB.getVisit_start_dt();
-            }
             List<TasksAndReclamationsSDB> result = new ArrayList<>();
-
-            List<TasksAndReclamationsSDB> tarList;
-            // костыляки для конторки любимой
-            if (System.currentTimeMillis() > 1664928000000L) {
-                tarList = SQL_DB.tarDao().getTARForOptionControl(1, addressId, userId, 0, date1, date2);
-            } else {
-                tarList = SQL_DB.tarDao().getTARForOptionControl150822(1, addressId, clientId, userId, 0, date1, date2);
-            }
+            List<TasksAndReclamationsSDB> tarList = ReclamationAnswerScope.candidates(wpDataDB, 1);
             if (tarList == null) {
                 Globals.writeToMLOG("ERROR", "OptionControlTaskAnswer/executeOption", "dad2=" + dad2 + ", tarList=null");
                 return;
             }
             tasks = tarList.size();
 
-            // Получаю список клиентов изза изменения за 11.10.22. Новая строчка ниже
-            List<String> customerIds = new ArrayList<>();
-            for (TasksAndReclamationsSDB item : tarList) {
-                customerIds.add(item.client);
-            }
-            List<CustomerSDB> customerSDBList = SQL_DB.customerDao().getByIds(customerIds);
-
-
-            // Убираю мусор с данных
-            for (TasksAndReclamationsSDB item : tarList) {
-                if (item.client == null || item.client.equals("0")) /*tarList.remove(item)*/
-                    continue;
-                if (item.dtRealPost > Clock.dateConvertToLong(documentDate)) /*tarList.remove(item)*/
-                    continue;
-
-                // изменения за 11.10.22
-                // Гемор изза того что я не умею джойнить разные таблички между собой. Или мне впадлу джойнить как я умею.
-                CustomerSDB currentCustomer = null;
-                if (customerSDBList.stream().filter(listItem -> listItem.id.equals(item.client)).findFirst().orElse(null) != null) {
-                    currentCustomer = customerSDBList.stream().filter(listItem -> listItem.id.equals(item.client)).findFirst().get();
-                }
-                if (currentCustomer != null && currentCustomer.reclReplyMode == 1 && !customerSDB.id.equals(currentCustomer.id)) /*tarList.remove(item)*/
-                    continue;    // То самое изменение
-                // конец изменений за 11.10.22
-
+            for (TasksAndReclamationsSDB item : ReclamationAnswerScope.applicable(wpDataDB, tarList)) {
                 ThemeDB theme = ThemeRealm.getThemeById(String.valueOf(item.themeId));
 
-                if (theme.getTp().equals("2")) {
-                    if (item.noNeedReply == 1) {
-                        String msg = context.getString(R.string.option_control_135329_no_need_reply);
-                        // todo создать и заполнить данные для сообщения пользователю
-                        // Признак ошибки = 1
-                        // Номер задачи
-
-                        massageToUser = msg;
-                        spannableStringBuilder.append(msg).append(": ").append(createLinkedString(item.id1c, item.id)).append("\n");
-
-                        result.add(item);
-
-//                    } else if (item.lastAnswer.length() == 0 || item.author.equals(item.lastAnswerUserId)) {
-
-                    } else if (item.lastAnswer.length() == 0 || userId != item.lastAnswerUserId) {
+                if (theme != null && "2".equals(theme.getTp())) {
+                    boolean isAuthor = Objects.equals(item.author, item.lastAnswerUserId);
+                    int missing = TarReplyDraft.missingCharacters(item.lastAnswer);
+                    if (item.lastAnswer == null || item.lastAnswer.isEmpty() || !Objects.equals(userId, item.lastAnswerUserId)) {
                         String msg = context.getString(R.string.option_control_135329_not_write_tar_comment);
                         // todo создать и заполнить данные для сообщения пользователю
                         // Признак ошибки = 1
                         // Номер задачи
-
                         massageToUser = msg;
                         spannableStringBuilder.append(msg).append(": ").append(createLinkedString(item.id1c, item.id)).append("\n");
 
                         result.add(item);
 
-                    } else if ((!item.author.equals(item.lastAnswerUserId) && item.lastAnswer.length() < 10)
-                            || (!item.author.equals(item.lastAnswerUserId) && countChar(item.lastAnswer, ' ') < 2)) {
-                        String answer = item.lastAnswer == null ? "" : item.lastAnswer;
-
-                        if (answer.length() < 10) {
-                            String msg = context.getString(R.string.option_control_135329_so_short_tar_comment);
-                            massageToUser = msg;
-                            spannableStringBuilder.append(msg).append(": ").append(createLinkedString(item.id1c, item.id)).append("\n");
-                            result.add(item);
-                        } else if (countChar(answer, ' ') < 2) {
-                            String msg = context.getString(R.string.option_control_135329_two_space_tar_comment);
-                            massageToUser = msg;
-                            spannableStringBuilder.append(msg).append(": ").append(createLinkedString(item.id1c, item.id)).append("\n");
-                            result.add(item);
-                        }
+                    } else if (!isAuthor && (missing > 0 || countChar(item.lastAnswer, ' ') < 2)) {
+                        String msg = missing > 0
+                                ? context.getString(R.string.option_control_135329_so_short_tar_comment, TarReplyDraft.MIN_LENGTH)
+                                : context.getString(R.string.option_control_135329_two_space_tar_comment);
+                        massageToUser = msg;
+                        spannableStringBuilder.append(msg).append(": ").append(createLinkedString(item.id1c, item.id)).append("\n");
+                        result.add(item);
 
                     } else if (theme.need_photo == 1) {
                         String msg = context.getString(R.string.option_control_135329_no_photo);
-                        String comm = "";
-                        boolean missingPhoto = false;
+                        TARCommentsDB reply = ReclamationAnswerScope.currentReply(item);
+                        if (reply != null) checkedComments++;
+                        boolean missingPhoto = !checkHavePhoto(reply);
+                        String comm = missingPhoto && reply != null ? reply.getComment() : "";
 
-                        List<TARCommentsDB> commentsRealm = null;
-
-                        if (System.currentTimeMillis() < 1675987200000L) {
-//                        if (1675987200000L < System.currentTimeMillis()) {
-                            commentsRealm = TARCommentsRealm.getTARCommentsToOptionControl(item.id, item.vinovnik, 1);
-                        } else {
-                            commentsRealm = TARCommentsRealm.getTARCommentsToOptionControl(item.id, item.vinovnik, null);
-                            if (commentsRealm != null) {
-                                for (TARCommentsDB tarCommentItem : commentsRealm) {
-                                    checkedComments++;
-                                    if (!checkHavePhoto(tarCommentItem)) {
-                                        missingPhoto = true;
-                                        comm = tarCommentItem.comment == null ? "" : tarCommentItem.comment;
-                                        break;
-                                    }
-                                }
-                            }
-                        }
 
                         if (!comm.equals("")) {
                             tasksMissingPhoto++;
@@ -220,7 +138,7 @@ public class OptionControlTaskAnswer<T> extends OptionControl {
                                     .append(comm).append("> (").append(createLinkedString(item.id1c, item.id)).append(" от ").append(Clock.getHumanTimeSecPattern(item.dtRealPost / 1000, "dd-MM")).append(")").append("\n");
 
                             result.add(item);
-                        } else if (missingPhoto || commentsRealm == null || commentsRealm.isEmpty()) {
+                        } else if (missingPhoto) {
                             tasksMissingPhoto++;
                             massageToUser = msg;
                             spannableStringBuilder.append(msg).append(": ").append(createLinkedString(item.id1c, item.id)).append("\n");

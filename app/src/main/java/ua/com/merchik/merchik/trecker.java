@@ -16,6 +16,7 @@ import android.util.Log;
 
 import androidx.core.content.ContextCompat;
 
+import ua.com.merchik.merchik.Utils.LocationFixPolicy;
 import ua.com.merchik.merchik.Utils.LocationUtils;
 import ua.com.merchik.merchik.Utils.MockLocationGuard;
 import ua.com.merchik.merchik.data.Database.Room.UsersSDB;
@@ -200,6 +201,10 @@ public class trecker implements LocationListener {
      * Это дефолтная реализация.
      */
     public static int Coordinates() {
+        return coordinatesSince(0L);
+    }
+
+    static int coordinatesSince(long refreshNanos) {
         Globals globals = new Globals();
         Log.e("КООРДИНАТЫ", "tracker/imHereGPS: " + trecker.imHereGPS);
         Log.e("КООРДИНАТЫ", "tracker/imHereNET: " + trecker.imHereNET);
@@ -218,7 +223,8 @@ public class trecker implements LocationListener {
 
 
         // Сохранение текущего состояния GPS
-        if (trecker.imHereGPS != null /*&& outOfDayCoordinates(System.currentTimeMillis(), trecker.imHereGPS.getTime())*/) {
+        if (imHereGPS != null && (imHereNET == null || !LocationFixPolicy.preferRefreshedNetwork(
+                refreshNanos, imHereGPS.getElapsedRealtimeNanos(), imHereNET.getElapsedRealtimeNanos()))) {
             provider = 1;
             Globals.providerType = 1;
             Globals.locationGPS = imHereGPS;

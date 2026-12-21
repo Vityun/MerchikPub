@@ -12,6 +12,22 @@ public class LocationFixPolicyTest {
         return LocationFixPolicy.rejection(50.519516, 30.785419, measuredAt, NOW, false);
     }
 
+    @Test public void manualLocationRejectsCachedAndFutureFixes() {
+        assertFalse(LocationFixPolicy.measuredDuringRequest(100, 99, 110));
+        assertTrue(LocationFixPolicy.measuredDuringRequest(100, 100, 110));
+        assertTrue(LocationFixPolicy.measuredDuringRequest(100, 110, 110));
+        assertFalse(LocationFixPolicy.measuredDuringRequest(100, 111, 110));
+    }
+
+    @Test public void refreshedNetworkWinsOnlyUntilGpsCatchesUp() {
+        assertFalse(LocationFixPolicy.preferRefreshedNetwork(0, 90, 110));
+        assertFalse(LocationFixPolicy.preferRefreshedNetwork(100, 90, 95));
+        assertTrue(LocationFixPolicy.preferRefreshedNetwork(100, 90, 100));
+        assertTrue(LocationFixPolicy.preferRefreshedNetwork(100, 90, 110));
+        assertFalse(LocationFixPolicy.preferRefreshedNetwork(100, 100, 110));
+        assertFalse(LocationFixPolicy.preferRefreshedNetwork(100, 120, 110));
+    }
+
     @Test public void coldStartDetectsAndroidMockEvenWithoutTrackerCallback() {
         assertTrue(LocationFixPolicy.latestProviderFixMock(100, true, -1, false, 200));
     }

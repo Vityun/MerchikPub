@@ -16,8 +16,8 @@ import androidx.annotation.NonNull;
 import androidx.recyclerview.widget.RecyclerView;
 
 import ua.com.merchik.merchik.R;
-import ua.com.merchik.merchik.data.LimitedTarReply;
 import ua.com.merchik.merchik.data.TEST_DATA;
+import ua.com.merchik.merchik.data.TarReplyDraft;
 import ua.com.merchik.merchik.data.TestViewHolderData;
 
 import static ua.com.merchik.merchik.Globals.NewTARDataType.PREMIYA;
@@ -43,7 +43,7 @@ public class EnterTextViewHolder extends RecyclerView.ViewHolder {
             editText.removeTextChangedListener(replyWatcher);
             replyWatcher = null;
         }
-        LimitedTarReply reply = data.limitedReply;
+        TarReplyDraft reply = data.replyDraft;
         textView.setText(data.title);
         editText.setHint(data.msg);
         if (reply != null) {
@@ -52,6 +52,7 @@ public class EnterTextViewHolder extends RecyclerView.ViewHolder {
                 editText.setText(reply.getText());
                 editText.setSelection(editText.length());
             }
+            showReplyHint(reply);
         } else if (data.type != null && data.type == PREMIYA){
             editText.setText("30.00");
         }else {
@@ -67,7 +68,7 @@ public class EnterTextViewHolder extends RecyclerView.ViewHolder {
             switch (data.type){
                 case COMMENT:
                     if (actionId == EditorInfo.IME_ACTION_DONE) {
-                        if (reply != null && reply.excess() > 0) return true;
+                        if (reply != null && !reply.canSave()) return true;
                         TEST_DATA test = new TEST_DATA();
                         test.comment = editText.getText().toString();
                         click.click(test);
@@ -114,6 +115,10 @@ public class EnterTextViewHolder extends RecyclerView.ViewHolder {
             public void afterTextChanged(Editable s) {
                 TEST_DATA test = new TEST_DATA();
                 test.comment = s.toString();
+                if (reply != null) {
+                    reply.setText(test.comment);
+                    showReplyHint(reply);
+                }
                 click.click(test);
             }
         };
@@ -121,5 +126,11 @@ public class EnterTextViewHolder extends RecyclerView.ViewHolder {
         editText.addTextChangedListener(watcher);
 
 
+    }
+
+    private void showReplyHint(TarReplyDraft reply) {
+        int missing = TarReplyDraft.missingCharacters(reply.getText());
+        textView.setText(missing == 0 ? null
+                : context.getString(R.string.tar_reply_remaining, TarReplyDraft.MIN_LENGTH, missing));
     }
 }

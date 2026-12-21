@@ -70,7 +70,7 @@ class ProductCodeDisplayPolicyTest {
     @Test fun shelfLengthCorrectionUsesTheSameDocumentTitleAndFallback() {
         val policy = ProductCodeDisplayPolicy(998, false, shelfLengthCorrection = true)
         assertEquals("Контроль довжини полиць (м)", policy.amountTitle("Контроль довжини полиць"))
-        assertEquals("Длина полочного пространства (м)", policy.amountTitle(null))
+        assertEquals("Довжина поличного простору (м)", policy.amountTitle(null))
     }
 
     @Test fun collapsedCodeHidesEveryOtherField() {
@@ -125,7 +125,7 @@ class ProductCodeDisplayPolicyTest {
     @Test fun missingOrBlankTitleFallsBackToShelfLength() {
         val policy = ProductCodeDisplayPolicy(1182, false)
         for (title in listOf(null, "", "   ")) {
-            assertEquals("Длина полочного пространства (м)", policy.amountTitle(title))
+            assertEquals("Довжина поличного простору (м)", policy.amountTitle(title))
         }
     }
 

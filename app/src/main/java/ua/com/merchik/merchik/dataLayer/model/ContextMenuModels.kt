@@ -3,6 +3,7 @@ package ua.com.merchik.merchik.dataLayer.model
 import androidx.annotation.DrawableRes
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.Stable
+import androidx.compose.ui.graphics.vector.ImageVector
 import ua.com.merchik.merchik.R
 import ua.com.merchik.merchik.dataLayer.DataObjectUI
 import ua.com.merchik.merchik.dataLayer.LaunchOrigin
@@ -57,6 +58,7 @@ sealed interface MenuLeading {
     data class Checkbox(val checked: Boolean) : MenuLeading
     data class Text(val value: String) : MenuLeading
     data class DrawableIcon(@DrawableRes val resId: Int) : MenuLeading
+    data class VectorIcon(val icon: ImageVector) : MenuLeading
     data class BadgeText(val value: String) : MenuLeading
 }
 

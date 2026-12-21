@@ -440,7 +440,7 @@ public class RecycleViewWPAdapter extends RecyclerView.Adapter<RecycleViewWPAdap
 
             options.removeAllViews();
             options.addView(workPlan.getOptionLinearLayout(mContext, otchetId));
-            wp_image.setImageResource(R.mipmap.merchik);
+            wp_image.setImageResource(R.drawable.brand_logo);
 //            wp_image.setBackgroundColor(Color.BLACK);
 
             // Слушатель для нажатия на элемент (кпс)

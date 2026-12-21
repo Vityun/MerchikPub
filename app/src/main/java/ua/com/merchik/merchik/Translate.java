@@ -4,6 +4,7 @@ import static ua.com.merchik.merchik.database.room.RoomManager.SQL_DB;
 
 import android.content.Context;
 import android.util.Log;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.Toast;
 
@@ -74,6 +75,13 @@ public class Translate {
         return PreferenceManager.getDefaultSharedPreferences(context).getString("lang", "UA");
     }
 
+    static PopupMenu createLanguageMenu(Context context, View anchor) {
+        PopupMenu menu = new PopupMenu(context, anchor, Gravity.NO_GRAVITY, 0, R.style.LanguagePopupMenu);
+        menu.inflate(R.menu.popup_language);
+        menu.setForceShowIcon(true);
+        return menu;
+    }
+
 
     /**
      * 12.02.2021
@@ -82,8 +90,7 @@ public class Translate {
      * Вызов POPUP блока для выбора языка
      */
     public static void showPopupMenu(Context context, View view) {
-        PopupMenu popupMenu = new PopupMenu(context, view);
-        popupMenu.inflate(R.menu.popup_language);
+        PopupMenu popupMenu = createLanguageMenu(context, view);
 
         popupMenu.setOnMenuItemClickListener(item -> {
             switch (item.getOrder()) {
@@ -174,7 +181,6 @@ public class Translate {
             }
         });
 
-        popupMenu.setForceShowIcon(true);
         popupMenu.show();
     }
 

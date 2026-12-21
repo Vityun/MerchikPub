@@ -147,6 +147,63 @@ class ChatNoticeQueueTest {
         assertTrue(queue.receive(5, 10, 7, 8, 0, 0, false))
     }
 
+    @Test fun previewFeedbackPlaysOncePerArrivalAndRestartsIndependentlyOfLiveMessages() {
+        receive(1)
+        val live = queue.cards(listOf(row(1)))
+        val first = emptyList<ChatNotice>().addPreview(row(1), 100L)
+        assertTrue(queue.takeFeedback(first))
+        assertFalse(queue.takeFeedback(first))
+        assertTrue(queue.takeFeedback(live))
+
+        val updated = first.addPreview(row(2), 102L)
+        assertTrue(queue.takeFeedback(updated))
+        assertFalse(queue.takeFeedback(listOf(updated.single().withoutTop()!!)))
+        queue.resetPreviewFeedback()
+        assertTrue(queue.takeFeedback(first))
+        assertFalse(queue.takeFeedback(live))
+    }
+
+    @Test fun feedbackWaitsForAVisibleLiveCardAndDoesNotRepeatOnRefresh() {
+        receive(1)
+        assertFalse(queue.takeFeedback(queue.cards(listOf(row(1).copy(title = " ")))))
+        val cards = queue.cards(listOf(row(1)))
+        assertTrue(queue.takeFeedback(cards))
+        assertFalse(receive(1))
+        assertFalse(queue.takeFeedback(cards))
+        assertFalse(queue.takeFeedback(queue.cards(listOf(row(1).copy(body = "edited")))))
+    }
+
+    @Test fun newMessageInSameDeckTriggersFeedbackButRevealingPreviousCardsDoesNot() {
+        receive(1)
+        receive(2)
+        val rows = listOf(row(2), row(1))
+        assertTrue(queue.takeFeedback(queue.cards(rows)))
+        receive(3)
+        val updated = queue.cards(listOf(row(3)) + rows)
+        assertTrue(queue.takeFeedback(updated))
+        queue.dismiss(updated.single(), onlyTop = true)
+        assertFalse(queue.takeFeedback(queue.cards(rows)))
+        queue.dismiss(queue.cards(rows).single(), onlyTop = true)
+        assertFalse(queue.takeFeedback(queue.cards(rows)))
+    }
+
+    @Test fun onlyVisibleChatsAreAnnouncedAndStaleCardsAreSilent() {
+        val rows = (4 downTo 1).map { row(it, it * 10) }
+        rows.forEach { receive(it.id, it.chatId) }
+        val cards = queue.cards(rows)
+        assertTrue(queue.takeFeedback(cards.take(3)))
+        assertFalse(queue.takeFeedback(cards.take(3)))
+        assertTrue(queue.takeFeedback(cards.drop(1)))
+        assertFalse(queue.takeFeedback(cards))
+
+        receive(5, 50)
+        receive(6, 60)
+        val stale = queue.cards(listOf(row(6, 60), row(5, 50)))
+        queue.dismissChat(50)
+        queue.cards(listOf(row(6, 60).copy(readAt = 100L)))
+        assertFalse(queue.takeFeedback(stale))
+    }
+
     @Test fun swipeOnlyPopsTheFrontAndRoomDoesNotResurrectIt() {
         receive(1)
         receive(2, 20)

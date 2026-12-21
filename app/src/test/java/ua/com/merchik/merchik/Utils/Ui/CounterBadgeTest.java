@@ -48,7 +48,7 @@ public class CounterBadgeTest {
     @Test public void legacyCountersUseSharedViewAndCanExpand() throws Exception {
         String[] layouts = {"activity_menu_login", "activity_workplan", "counter", "exchange_layout",
                 "fragment_dr_home", "fragment_dr_tar", "fragment_dr_tovar", "fragment_tab_item_first",
-                "fragment_tab_item_third", "item_menu_sub", "item_rv_sync_button", "menu_item",
+                "fragment_tab_item_third", "item_rv_sync_button",
                 "pause_work_toolbar_layout", "button_lighter", "feed_update_count"};
         int count = 0;
         for (String layout : layouts) {
@@ -64,17 +64,20 @@ public class CounterBadgeTest {
                 count++;
             }
         }
-        assertEquals(21, count);
+        assertEquals(13, count);
     }
 
-    @Test public void drawerCountersAreRaisedRelativeToTheTitle() throws Exception {
-        for (String layout : new String[] {"menu_item", "item_menu_sub"}) {
-            NodeList badges = resource("layout/" + layout + ".xml").getElementsByTagName(VIEW);
-            for (int i = 0; i < badges.getLength(); i++) {
-                Element badge = (Element) badges.item(i);
-                assertEquals("@id/menuText", badge.getAttribute("app:layout_constraintTop_toTopOf"));
-                assertEquals("@dimen/counter_badge_raised_offset", badge.getAttribute("android:translationY"));
-            }
+    @Test public void drawerScreensShareOneComposeHost() throws Exception {
+        Element host = resource("layout/app_navigation_drawer.xml").getDocumentElement();
+        assertEquals("androidx.compose.ui.platform.ComposeView", host.getTagName());
+        assertEquals("@+id/nav_view", host.getAttribute("android:id"));
+        assertEquals("start", host.getAttribute("android:layout_gravity"));
+        for (String layout : new String[] {"drawler_dr", "drawler_photo", "drawler_photo_log",
+                "drawler_premium", "drawler_reclamations", "drawler_references", "drawler_tasks",
+                "drawler_wp", "toolbar_new"}) {
+            Document doc = resource("layout/" + layout + ".xml");
+            assertEquals(layout, "1", XPathFactory.newInstance().newXPath().evaluate(
+                    "count(/androidx.drawerlayout.widget.DrawerLayout/include[@layout='@layout/app_navigation_drawer'])", doc));
         }
     }
 

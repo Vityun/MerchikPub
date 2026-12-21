@@ -232,10 +232,10 @@ public class Tab3Fragment extends Fragment {
         if (!isAdded() || tarData == null) return;
         if (tarData.vinovnikScore != null && tarData.vinovnikScore > 0) {
             dialog = new DialogCreateTAR(requireContext());
-            dialog.setTitle("Внесение комментария");
-            dialog.addPhoto("Короткий клик - открывает фотоаппарат для выполнения фото\nДолгий клик - открывает Журнал фото для выбора.");
+            dialog.setTitle(getString(R.string.tar_add_comment));
+            dialog.addPhoto(getString(R.string.tar_reply_photo_hint));
             dialog.setPhotoActions(false, true);
-            dialog.addReplyCommentField("Добавьте комментарий", Globals.userId);
+            dialog.addReplyCommentField(getString(R.string.tar_reply_comment_hint), Globals.userId);
 
             TarPhotoDataHolder.Companion.instance();
             dialog.serCustomRecyclerView(new Clicks.click() {
@@ -269,26 +269,13 @@ public class Tab3Fragment extends Fragment {
                     boolean photoRequired = isPhotoRequiredForTheme();
                     if (photoRequired && !hasValidPhoto(dialog.photo)) {
                         DialogData dialogNoPhoto = new DialogData(requireContext());
-                        dialogNoPhoto.setTitle("Ошибка комментария");
-                        dialogNoPhoto.setText("По данной темы у коментария должна быть фотография, выполните фото прежде чем сохранить коментарий.");
+                        dialogNoPhoto.setTitle(getString(R.string.tar_reply_error));
+                        dialogNoPhoto.setText(getString(R.string.tar_reply_photo_required));
                         dialogNoPhoto.setDialogIco();
                         dialogNoPhoto.setClose(dialogNoPhoto::dismiss);
                         dialogNoPhoto.show();
 
                         Globals.writeToMLOG("INFO", "Tab3Fragment.dialog.clickSave", "У комментария должна быть фотография. Задача: " + this.tarData.id);
-                        dialog.dismiss();
-                        return;
-                    }
-
-                    if(res.length() < 20){
-                        DialogData dialogShortComment = new DialogData(requireContext());
-                        dialogShortComment.setTitle("Ошибка комментария");
-                        dialogShortComment.setText("Коментарий должен быть больше 20 символов");
-                        dialogShortComment.setDialogIco();
-                        dialogShortComment.setClose(dialogShortComment::dismiss);
-                        dialogShortComment.show();
-
-                        Globals.writeToMLOG("INFO", "Tab3Fragment.dialog.clickSave", "Коментарий должен быть больше 20 символов");
                         dialog.dismiss();
                         return;
                     }
@@ -303,7 +290,8 @@ public class Tab3Fragment extends Fragment {
                     row.setRId(String.valueOf(tarData.id));
                     row.startUpdate = true;
                     row.setTp(String.valueOf(tarData.tp));
-                    row.setWho(String.valueOf(tarData.vinovnik));
+                    int author = Globals.getCurrentUserId();
+                    row.setWho(String.valueOf(author));
 
                     StackPhotoDB selected = dialog.photo;
                     RealmManager.INSTANCE.executeTransaction(realm -> {
@@ -314,7 +302,7 @@ public class Tab3Fragment extends Fragment {
                             "Saved reply " + row.getID() + ", photo=" + row.getPhoto());
 
                     tarData.lastAnswer = res;
-                    tarData.lastAnswerUserId = Globals.userId;
+                    tarData.lastAnswerUserId = author;
                     SQL_DB.tarDao().insertData(Collections.singletonList(tarData))
                             .subscribeOn(Schedulers.io())
                             .subscribe(new DisposableCompletableObserver() {
@@ -347,8 +335,8 @@ public class Tab3Fragment extends Fragment {
         } else {
             DialogData dialogData = new DialogData(requireContext());
             dialogData.setDialogIco();
-            dialogData.setTitle("Ошибка");
-            dialogData.setText("Прежде чем добавлять комментарий - поставьте 'Оценку объективности' данной задачи. Оценку объективности можно установить с закладки 'Главная'");
+            dialogData.setTitle(getString(R.string.tar_reply_error));
+            dialogData.setText(getString(R.string.tar_reply_rate_first));
             dialogData.setClose(dialogData::dismiss);
             dialogData.show();
         }

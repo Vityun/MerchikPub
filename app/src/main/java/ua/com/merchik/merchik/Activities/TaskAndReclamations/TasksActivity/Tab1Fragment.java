@@ -622,7 +622,7 @@ public class Tab1Fragment extends Fragment {
     }
 
     private boolean bindPhoto(ImageView target, StackPhotoDB row) {
-        target.setImageResource(R.mipmap.merchik_m);
+        target.setImageResource(R.drawable.brand_wordmark);
         if (row == null || row.getPhoto_num() == null || row.getPhoto_num().isEmpty()) return false;
         String path = Uri.parse(row.getPhoto_num()).getPath();
         if (path == null) return false;

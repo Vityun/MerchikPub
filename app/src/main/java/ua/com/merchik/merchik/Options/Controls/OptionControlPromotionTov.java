@@ -36,6 +36,7 @@ import ua.com.merchik.merchik.data.RealmModels.ReportPrepareDB;
 import ua.com.merchik.merchik.data.RealmModels.StackPhotoDB;
 import ua.com.merchik.merchik.data.RealmModels.TovarDB;
 import ua.com.merchik.merchik.data.RealmModels.WpDataDB;
+import ua.com.merchik.merchik.data.TovarFieldLabels;
 import ua.com.merchik.merchik.data.TovarOptions;
 import ua.com.merchik.merchik.database.realm.RealmManager;
 import ua.com.merchik.merchik.database.realm.tables.ReportPrepareRealm;
@@ -276,7 +277,7 @@ public class OptionControlPromotionTov<T> extends OptionControl {
 
 
     // TODO Это нужно перенести куда-то где можно нормально вызывать по всей приле
-    TovarOptions TPL = new TovarOptions(AKCIYA_ID, "А", "Акция", "akciya_id", "main", 80977);
+    TovarOptions TPL = new TovarOptions(AKCIYA_ID, "А", TovarFieldLabels.AKCIYA_ID, "akciya_id", "main", 80977);
 
     // Нужно для заполенния ТПЛ-ов
     private Map<Integer, String> setMapData(Globals.OptionControlName optionControlName) {
@@ -301,8 +302,8 @@ public class OptionControlPromotionTov<T> extends OptionControl {
                 return map;
 
             case AKCIYA:
-                map.put(2, "Акция отсутствует");
-                map.put(1, "Есть акция");
+                map.put(2, TovarFieldLabels.PROMOTION_ABSENT);
+                map.put(1, TovarFieldLabels.PROMOTION_PRESENT);
 
                 return map;
 
@@ -333,30 +334,14 @@ public class OptionControlPromotionTov<T> extends OptionControl {
 
             String title = tpl.getOptionLong();
 
-            if (DetailedReportActivity.rpThemeId == 1178) {
-                if (tpl.getOptionId().contains(578) || tpl.getOptionId().contains(1465)) {
-                    title = "Кол-во выкуп. товара";
-                }
-
-                if (tpl.getOptionId().contains(579)) {
-                    title = "Цена выкуп. товара";
-                }
-            }
-
-            if (DetailedReportActivity.rpThemeId == 33) {
-                if (tpl.getOptionId().contains(587)) {
-                    title = "Кол-во заказанного товара";
-                }
-            }
-
-            res.row1Text = title;
+            res.row1Text = TovarFieldLabels.forTheme(tpl, DetailedReportActivity.rpThemeId, title);
             res.row1TextValue = "";
             res.row2TextValue = tovar.getNm();
             res.row3TextValue = weightString;
 
             res.row4TextValue = RealmManager.getNmById(tovar.getManufacturerId()) != null ? RealmManager.getNmById(tovar.getManufacturerId()).getNm() : "";
 
-            res.row5Text = "Ост.:";
+            res.row5Text = TovarFieldLabels.STOCK;
             res.row5TextValue = finalBalanceData1 + " шт на " + finalBalanceDate1;
         } catch (Exception e) {
             Globals.writeToMLOG("ERROR", "RecycleViewDRAdapterTovar.setPhotoInfo", "Exception e: " + e);

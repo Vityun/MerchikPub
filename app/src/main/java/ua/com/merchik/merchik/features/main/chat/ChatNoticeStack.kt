@@ -26,6 +26,7 @@ import androidx.compose.material3.SwipeToDismissBoxValue
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberSwipeToDismissBoxState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
@@ -43,6 +44,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.clearAndSetSemantics
 import androidx.compose.ui.semantics.contentDescription
@@ -84,12 +86,22 @@ internal fun ChatNoticeStack(
     open: (ChatNotice) -> Unit,
     dismiss: (ChatNotice, Boolean) -> Unit,
     dismissAll: () -> Unit,
+    takeFeedback: (List<ChatNotice>) -> Boolean,
     onAllGone: () -> Unit
 ) {
+    val view = LocalView.current
+    val feedback = remember(view) { ChatNoticeFeedback(view) }
+    DisposableEffect(feedback) { onDispose { feedback.release() } }
+
     BoxWithConstraints(Modifier.fillMaxWidth().statusBarsPadding().padding(top = 6.dp)) {
         val rowHeight = 134f * LocalDensity.current.fontScale.coerceAtLeast(1f)
         val limit = ((maxHeight.value - 68f) / rowHeight).toInt().coerceIn(1, 3)
         val visible = notices.take(limit)
+        LaunchedEffect(visible, clearing) {
+            if (!clearing && view.isShown && view.hasWindowFocus() && takeFeedback(visible)) {
+                feedback.play()
+            }
+        }
         val oldest = visible.minWithOrNull(noticeOrder)
         Column(Modifier.fillMaxWidth()) {
             Box(Modifier.align(Alignment.End).padding(end = 12.dp)) { ChatCloseButton(dismissAll) }

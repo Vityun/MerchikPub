@@ -20,6 +20,16 @@ public class LogListResponseTest {
             .registerTypeAdapter(Long.class, new FlexibleLongTypeAdapter(null))
             .create();
 
+    @Test public void importsSurveyAuthorFromServerOrLegacyField() {
+        LogDB survey = gson.fromJson("{\"state\":true,\"list\":[{\"ID\":\"42\",\"tp\":\"777\","
+                + "\"user_id\":\"229169\",\"dt_action\":\"1797623619\"}]}", LogListResponse.class).list.get(0);
+        assertEquals(Integer.valueOf(777), survey.getTp());
+        assertEquals(Integer.valueOf(229169), survey.getAuthor());
+        assertEquals(Integer.valueOf(229169), parseRow(",\"author\":229169").getAuthor());
+        assertNull(parseRow(",\"user_id\":null").getAuthor());
+        assertNull(parseRow("").getAuthor());
+    }
+
     @Test public void importsCodeDad2AndNullAdditionalData() {
         LogDB row = parseRow(",\"code_dad2\":\"0\",\"additional_data\":null");
         assertEquals(Integer.valueOf(1285), row.getTp());

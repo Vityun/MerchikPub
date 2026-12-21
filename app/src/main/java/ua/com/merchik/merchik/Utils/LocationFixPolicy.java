@@ -38,6 +38,14 @@ public final class LocationFixPolicy {
         return netRejection == null ? 2 : 0;
     }
 
+    public static boolean measuredDuringRequest(long startedNanos, long measuredNanos, long nowNanos) {
+        return measuredNanos >= startedNanos && measuredNanos <= nowNanos;
+    }
+
+    public static boolean preferRefreshedNetwork(long refreshNanos, long gpsNanos, long networkNanos) {
+        return refreshNanos > 0 && gpsNanos < refreshNanos && networkNanos >= refreshNanos;
+    }
+
     public static boolean usableHistory(LogMPDB row, long now) {
         // The caller supplies the visit's history interval, not the fresh-fix interval.
         return !row.mocking && validCoordinates(row.CoordX, row.CoordY)

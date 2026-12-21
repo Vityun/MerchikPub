@@ -9,7 +9,6 @@ import android.widget.Toast;
 import androidx.appcompat.widget.Toolbar;
 import androidx.lifecycle.ViewModelProvider;
 
-import com.google.android.material.navigation.NavigationView;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
@@ -19,8 +18,14 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDate;
+import java.time.ZoneId;
 import java.util.Objects;
 
+import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
+import io.reactivex.rxjava3.core.Observable;
+import io.reactivex.rxjava3.disposables.Disposable;
+import io.reactivex.rxjava3.schedulers.Schedulers;
 import okhttp3.ResponseBody;
 import retrofit2.Call;
 import retrofit2.Callback;
@@ -34,6 +39,7 @@ import ua.com.merchik.merchik.database.realm.tables.AppUserRealm;
 import ua.com.merchik.merchik.dialogs.features.MessageDialogBuilder;
 import ua.com.merchik.merchik.dialogs.features.dialogMessage.DialogStatus;
 import ua.com.merchik.merchik.features.main.chat.ChatNotifications;
+import ua.com.merchik.merchik.retrofit.LogExchangeProbe;
 import ua.com.merchik.merchik.retrofit.RetrofitBuilder;
 import ua.com.merchik.merchik.toolbar_menus;
 
@@ -41,6 +47,7 @@ public class MenuMainActivity extends toolbar_menus {
     private static final String PROBE_TAG = "LOG_LIST_TEST";
     private static final String PROBE_RAW_FILE = "log_list_test.raw.json";
     private Call<ResponseBody> activeRequest;
+    private Disposable optionsProbe;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -54,16 +61,14 @@ public class MenuMainActivity extends toolbar_menus {
         try {
             View test = findViewById(R.id.fab);
             test.setOnClickListener(button -> {
-//                if (BuildConfig.DEBUG)
-                    ChatNotifications.showPreview(this);
+                if (BuildConfig.DEBUG) requestPremiumOptions();
+                else ChatNotifications.showPreview(this);
             });
             test.setOnLongClickListener(button -> {
                 testLong();
                 return true;
             });
-            NavigationView navigation = findViewById(R.id.nav_view);
-            initDrawerStuff(findViewById(R.id.drawer_layout), findViewById(R.id.my_toolbar), navigation);
-            navigation.setCheckedItem(R.id.nav_home);
+            initDrawerStuff(findViewById(R.id.drawer_layout), findViewById(R.id.my_toolbar), findViewById(R.id.nav_view));
         } catch (Exception e) {
             globals.alertDialogMsg(this, "ОшибкаMain: " + e);
         }
@@ -77,6 +82,52 @@ public class MenuMainActivity extends toolbar_menus {
         }
     }
 
+    private void requestPremiumOptions() {
+        if (optionsProbe != null && !optionsProbe.isDisposed()) return;
+        int user = Globals.getCurrentUserId();
+        String session = Globals.getCurrentSessionId();
+        if (user <= 0) {
+            showProbeResult("plan / options_list · 135061", false, "Спочатку увійдіть у застосунок.");
+            return;
+        }
+        LocalDate today = LocalDate.now(ZoneId.of("Europe/Kiev"));
+        Toast.makeText(this, "Запит опції 135061 за 4 тижні…", Toast.LENGTH_SHORT).show();
+        optionsProbe = Observable.range(0, 4)
+                .concatMapSingle(week -> {
+                    checkProbeSession(user, session);
+                    JsonObject request = PremiumOptionsProbe.request(today.minusWeeks(week));
+                    Globals.writeToMLOG("INFO", "OPTIONS_135061/REQUEST", request.toString());
+                    return RetrofitBuilder.getSilentRetrofitInterface()
+                            .TEST_JSON_UPLOAD_RX(RetrofitBuilder.contentType, request)
+                            .map(body -> {
+                                checkProbeSession(user, session);
+                                Globals.writeToMLOG("INFO", "OPTIONS_135061/RESPONSE",
+                                        "state=" + CoordOnMapProbe.flag(body, "state")
+                                                + ", need_auth=" + CoordOnMapProbe.flag(body, "need_auth")
+                                                + ", rows=" + (body.has("list") && body.get("list").isJsonArray()
+                                                ? body.getAsJsonArray("list").size() : "missing"));
+                                return PremiumOptionsProbe.logRows(body, user, row ->
+                                        Globals.writeToMLOG("INFO", "OPTIONS_135061/RAW", row));
+                            });
+                })
+                .reduce(0, Integer::sum)
+                .subscribeOn(Schedulers.io())
+                .observeOn(AndroidSchedulers.mainThread())
+                .subscribe(count -> finishOptionsProbe(true, "Опція 135061: " + count + " записів за 4 тижні."),
+                        error -> finishOptionsProbe(false, "Запит перервано: " + error.getClass().getSimpleName()));
+    }
+
+    private static void checkProbeSession(int user, String session) {
+        if (user != Globals.getCurrentUserId() || !Objects.equals(session, Globals.getCurrentSessionId())) {
+            throw new IllegalStateException("Session changed");
+        }
+    }
+
+    private void finishOptionsProbe(boolean ok, String message) {
+        Globals.writeToMLOG(ok ? "INFO" : "ERROR", "OPTIONS_135061/DONE", message);
+        showProbeResult("plan / options_list · 135061", ok, message);
+    }
+
     private void requestLogList() {
         if (activeRequest != null) return;
         final int requestUser = Globals.getCurrentUserId();
@@ -86,10 +137,7 @@ public class MenuMainActivity extends toolbar_menus {
             return;
         }
         try {
-            JsonObject request = new JsonObject();
-            request.addProperty("mod", "log");
-            request.addProperty("act", "list");
-            request.addProperty("dt_change_from", "0");
+            JsonObject request = LogExchangeProbe.listRequest();
             Globals.writeToMLOG("INFO", PROBE_TAG + "/REQUEST", request.toString());
             activeRequest = RetrofitBuilder.getSilentRetrofitInterface()
                     .rawMobileAppResponse(RetrofitBuilder.contentType, request);
@@ -108,17 +156,20 @@ public class MenuMainActivity extends toolbar_menus {
                             return;
                         }
                         saveLogListReply(raw);
-                        if (!response.isSuccessful() || raw.length == 0) {
-                            deliverResult(call, false, status + (raw.length == 0 ? "\nПорожня відповідь." : "") + rawLocation);
+                        if (raw.length == 0) {
+                            deliverResult(call, false, status + "\nПорожня відповідь." + rawLocation);
                             return;
                         }
-                        JsonElement json = JsonParser.parseString(new String(raw, StandardCharsets.UTF_8));
+                        String text = new String(raw, StandardCharsets.UTF_8);
+                        JsonElement json = JsonParser.parseString(text);
+                        CoordOnMapProbe.logChunks(LogExchangeProbe.forLog(text, json), (part, chunk) ->
+                                Globals.writeToMLOG("INFO", PROBE_TAG + "/RAW[" + part + "]", chunk));
                         JsonElement list = json.isJsonObject() ? json.getAsJsonObject().get("list") : null;
                         boolean hasList = list != null && list.isJsonArray();
                         int count = hasList ? list.getAsJsonArray().size() : 0;
                         CoordOnMapProbe.logChunks(CoordOnMapProbe.describe(json, count), (part, chunk) ->
                                 Globals.writeToMLOG("INFO", PROBE_TAG + "/SCHEMA[" + part + "]", chunk));
-                        boolean ok = !CoordOnMapProbe.failed(json) && hasList;
+                        boolean ok = response.isSuccessful() && !CoordOnMapProbe.failed(json) && hasList;
                         deliverResult(call, ok, status + "\nstate=" + CoordOnMapProbe.flag(json, "state")
                                 + (hasList ? "\nКількість записів: " + count : "\nСписок записів відсутній.")
                                 + rawLocation);
@@ -142,7 +193,7 @@ public class MenuMainActivity extends toolbar_menus {
     }
 
     private void saveLogListReply(byte[] raw) throws IOException {
-        // Keep potential session data out of the app logs that users can export.
+        // Only the private cache keeps the original bytes, including any session fields.
         AtomicFile file = new AtomicFile(new File(getCacheDir(), PROBE_RAW_FILE));
         FileOutputStream output = file.startWrite();
         try {
@@ -163,9 +214,13 @@ public class MenuMainActivity extends toolbar_menus {
     private void finishProbe(boolean ok, String message) {
         activeRequest = null;
         Globals.writeToMLOG(ok ? "INFO" : "ERROR", PROBE_TAG, message);
+        showProbeResult("log / list", ok, message);
+    }
+
+    private void showProbeResult(String title, boolean ok, String message) {
         if (isFinishing() || isDestroyed()) return;
         new MessageDialogBuilder(this)
-                .setTitle("log / list")
+                .setTitle(title)
                 .setStatus(ok ? DialogStatus.INFO : DialogStatus.ERROR)
                 .setMessage(message)
                 .show();
@@ -173,6 +228,7 @@ public class MenuMainActivity extends toolbar_menus {
 
     @Override
     protected void onDestroy() {
+        if (optionsProbe != null) optionsProbe.dispose();
         if (activeRequest != null) {
             activeRequest.cancel();
             activeRequest = null;

@@ -115,6 +115,7 @@ import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewModelScope
+import coil.compose.AsyncImagePainter
 import coil.compose.rememberAsyncImagePainter
 import com.google.gson.Gson
 import com.google.gson.JsonElement
@@ -143,6 +144,7 @@ import ua.com.merchik.merchik.Activities.WorkPlanActivity.feature.helpers.Scroll
 import ua.com.merchik.merchik.Clock
 import ua.com.merchik.merchik.Globals
 import ua.com.merchik.merchik.R
+import ua.com.merchik.merchik.branding.SeasonalBranding
 import ua.com.merchik.merchik.Utils.CustomString
 import ua.com.merchik.merchik.Utils.observeInternetState
 import ua.com.merchik.merchik.data.Database.Room.OrderDataSDB
@@ -153,6 +155,7 @@ import ua.com.merchik.merchik.data.QuestionAnswerDB
 import ua.com.merchik.merchik.data.RealmModels.AdditionalRequirementsMarkDB
 import ua.com.merchik.merchik.data.RealmModels.ThemeDB
 import ua.com.merchik.merchik.data.RealmModels.TovarDB
+import ua.com.merchik.merchik.data.TovarFieldLabels
 import ua.com.merchik.merchik.data.RealmModels.WpDataDB
 import ua.com.merchik.merchik.dataLayer.ContextUI
 import ua.com.merchik.merchik.dataLayer.DataObjectUI
@@ -222,7 +225,7 @@ import java.util.Locale
 import kotlin.math.roundToInt
 
 
-private val LocalProductCodePhotoTitle = staticCompositionLocalOf { "Фото остатков товара" }
+private val LocalProductCodePhotoTitle = staticCompositionLocalOf { TovarFieldLabels.STOCK_PHOTO }
 private val LocalProductCodePhotoCounts = compositionLocalOf<Map<String, Int>> { emptyMap() }
 private val LocalProductCodePhotoVisible = compositionLocalOf { true }
 private val LocalReportPhotos = compositionLocalOf { false }
@@ -1175,7 +1178,7 @@ private fun MainUIContent(modifier: Modifier, viewModel: MainViewModel, context:
 
                 uiState.idResImage?.let {
                     Image(
-                        painter = painterResource(it),
+                        painter = painterResource(SeasonalBranding.image(it)),
                         modifier = Modifier
                             .size(50.dp)
                             .align(Alignment.CenterHorizontally),
@@ -3030,7 +3033,8 @@ fun ItemUI(
         Column(
             modifier = Modifier.fillMaxWidth()
         ) {
-            if (item.images?.size == 3) {
+            val itemImages = item.images
+            if (itemImages?.size == 3) {
                 // Новый блок для трех изображений в ряд
                 Column(
                     Modifier
@@ -3038,9 +3042,6 @@ fun ItemUI(
                         .padding(7.dp)
                 ) {
                     item.fields.firstOrNull { it.key.equals("id_res_image", true) }?.let {
-                        val images = item.images.take(3)
-                        val defaultImage = painterResource(R.drawable.merchik)
-
                         Row(
                             modifier = Modifier
 //                            .padding(end = 5.dp)
@@ -3054,18 +3055,7 @@ fun ItemUI(
                                         .border(1.dp, Color.LightGray)
                                         .background(Color.White)
                                 ) {
-                                    val painter = when {
-                                        index < images.size -> {
-                                            val file = File(images[index])
-                                            if (file.exists()) {
-                                                rememberAsyncImagePainter(model = file)
-                                            } else {
-                                                defaultImage
-                                            }
-                                        }
-
-                                        else -> defaultImage
-                                    }
+                                    val painter = imagePainterForPath(itemImages[index], R.drawable.merchik)
 
                                     val fields = item.rawObj.firstOrNull()?.getFieldsForOrderOnUI()
                                     when {
@@ -3194,17 +3184,9 @@ fun ItemUI(
                                 val images = mutableListOf<Painter>()
                                 val paths = if (catalogPath != null) listOf(catalogPath) else item.images
                                 if (paths.isNullOrEmpty()) {
-                                    images.add(painterResource(idResImage))
+                                    images.add(imagePainterForPath(null, idResImage))
                                 } else {
-                                    paths.forEach { pathImage ->
-                                        val file = File(pathImage)
-                                        if (file.exists()) {
-                                            images.add(
-                                                rememberAsyncImagePainter(model = file)
-                                            )
-                                        } else
-                                            images.add(painterResource(idResImage))
-                                    }
+                                    paths.forEach { images.add(imagePainterForPath(it, idResImage)) }
                                 }
 
                                 if (images.size <= 1) {
@@ -3550,20 +3532,19 @@ private fun PhotoLoadingOverlay(
 }
 
 @Composable
-private fun imagePainterForPath(
+internal fun imagePainterForPath(
     pathImage: String?,
     idResImage: Int
 ): Painter {
-    val defaultImage = painterResource(idResImage)
     val file = pathImage
         ?.takeIf { it.isNotBlank() }
         ?.let { File(it) }
 
-    return if (file?.exists() == true) {
-        rememberAsyncImagePainter(model = file)
-    } else {
-        defaultImage
+    if (file?.exists() == true) {
+        val painter = rememberAsyncImagePainter(model = file)
+        if (painter.state !is AsyncImagePainter.State.Error) return painter
     }
+    return painterResource(SeasonalBranding.image(idResImage))
 }
 
 @Composable
@@ -3863,6 +3844,7 @@ fun ProductCodeInlineEditor(
                                 .orEmpty()
 
                             AkciyaSelectorRow(
+                                title = row.title,
                                 presence = presence,
                                 selectedAkciyaId = selectedAkciyaId,
                                 selectedAkciyaName = selectedAkciyaName,
@@ -3911,7 +3893,7 @@ fun ProductCodeInlineEditor(
                                 text = row.value2,
                                 selectedId = selectedErrorId,
                                 selectedValue = selectedErrorName,
-                                emptySelectionText = "Оберіть помилку",
+                                emptySelectionText = TovarFieldLabels.CHOOSE_ERROR,
                                 onTextChanged = { onValue2Change(row.rowId, it) },
                                 onSelected = { id, _ ->
                                     onValueChange(row.rowId, id.orEmpty())

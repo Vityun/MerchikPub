@@ -216,7 +216,7 @@ public class ShowcaseAdapter extends RecyclerView.Adapter<ShowcaseAdapter.ViewHo
                 } else {
                     textViewClientGroup.setVisibility(View.VISIBLE);
                     textViewPlanogramm.setVisibility(View.VISIBLE);
-                    image.setImageDrawable(itemView.getContext().getResources().getDrawable(R.mipmap.merchik));
+                    image.setImageResource(R.drawable.brand_logo);
                 }
 
                 constraintLayout.setOnClickListener(v -> {

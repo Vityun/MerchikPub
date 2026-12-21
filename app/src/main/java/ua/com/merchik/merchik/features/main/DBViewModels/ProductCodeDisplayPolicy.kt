@@ -2,10 +2,11 @@ package ua.com.merchik.merchik.features.main.DBViewModels
 
 import ua.com.merchik.merchik.Activities.DetailedReportActivity.MarketingResearchSurvey
 import ua.com.merchik.merchik.Globals.OptionControlName
+import ua.com.merchik.merchik.data.TovarFieldLabels
 import ua.com.merchik.merchik.data.TovarOptions
 
 internal class ProductCodeDisplayPolicy(
-    themeId: Int,
+    val themeId: Int,
     priceCorrection: Boolean,
     shelfLengthCorrection: Boolean = false
 ) {
@@ -36,7 +37,7 @@ internal class ProductCodeDisplayPolicy(
 
     fun amountTitle(optionText: String?): String {
         val title = optionText?.trim()?.takeIf { it.isNotEmpty() }
-            ?: "Длина полочного пространства"
+            ?: TovarFieldLabels.SHELF_LENGTH
         return "$title (м)"
     }
 

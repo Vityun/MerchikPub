@@ -21,10 +21,11 @@ import android.widget.Toast;
 
 import androidx.appcompat.widget.Toolbar;
 import androidx.core.app.ActivityCompat;
+import androidx.lifecycle.LiveData;
+import androidx.lifecycle.MutableLiveData;
 import androidx.recyclerview.widget.LinearLayoutManager;
 import androidx.recyclerview.widget.RecyclerView;
 
-import com.google.android.material.navigation.NavigationView;
 import com.google.gson.Gson;
 import com.google.gson.JsonObject;
 
@@ -34,18 +35,22 @@ import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.Collections;
 import java.util.List;
+import java.util.Objects;
 
-import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
+import io.reactivex.rxjava3.core.Completable;
+import io.reactivex.rxjava3.disposables.Disposable;
 import io.reactivex.rxjava3.schedulers.Schedulers;
 import retrofit2.Call;
 import retrofit2.Callback;
 import retrofit2.Response;
 import ua.com.merchik.merchik.Activities.Features.FeaturesActivity;
+import ua.com.merchik.merchik.Activities.PremiumActivity.PremiumTable.PremiumAdjustments;
 import ua.com.merchik.merchik.Activities.PremiumActivity.PremiumTable.PremiumTableHeader;
 import ua.com.merchik.merchik.Activities.PremiumActivity.PremiumTable.PremiumTableHeaderAdapter;
 import ua.com.merchik.merchik.Clock;
 import ua.com.merchik.merchik.Globals;
 import ua.com.merchik.merchik.R;
+import ua.com.merchik.merchik.ServerExchange.TablesExchange.OptionsExchange;
 import ua.com.merchik.merchik.data.Database.Room.UsersSDB;
 import ua.com.merchik.merchik.data.RealmModels.AppUsersDB;
 import ua.com.merchik.merchik.data.RealmModels.LogDB;
@@ -82,9 +87,14 @@ public class PremiumActivity extends toolbar_menus {
 
     private List<PremiumTableHeader> headerArrayList = new ArrayList<>();
     private PremiumTableHeaderAdapter adapter = createTableAdapter();
+    private final List<Completable> optionPeriods = new ArrayList<>();
+    private Disposable optionsDownload;
+    private Call<PremiumPremium> premiumCall;
+    private int premiumUser;
+    private String premiumSession;
 
     private interface PremiumRespListener {
-        void onSuccess(PremiumPremiumList res);
+        void onSuccess();
 
         void onFailure(String err);
     }
@@ -159,6 +169,8 @@ public class PremiumActivity extends toolbar_menus {
         loadingDialog = new LoadingDialogWithPercent(this,progress);
         loadingDialog.show();
 
+        premiumUser = Globals.getCurrentUserId();
+        premiumSession = Globals.getCurrentSessionId();
         setUser();
         makeTableDataSecondMonth();
         setNewRecycler();
@@ -231,7 +243,6 @@ public class PremiumActivity extends toolbar_menus {
 
     private void setNavigation() {
         initDrawerStuff(findViewById(R.id.drawer_layout), findViewById(R.id.my_toolbar), findViewById(R.id.nav_view));
-        NavigationView navigationView = findViewById(R.id.nav_view);
     }
 
 
@@ -281,7 +292,7 @@ public class PremiumActivity extends toolbar_menus {
         });
     }
 
-    private void prepareTableData(String period, PremiumPremiumList res) {
+    private void prepareTableData(String period, PremiumPremiumList res, LiveData<PremiumAdjustments> adjustments) {
         // Должны получить список Премиальных который хотим отобразить мерчам
         // Пробегаем по списку ПРЕМИАЛЬНЫХ
         // Определяем сначала ЗАГОЛОВКИ
@@ -302,7 +313,7 @@ public class PremiumActivity extends toolbar_menus {
             // Если у нас в большом нашем списке нет такого подзаголовка - добавляем его
             if (subHeaderArrayList.size() == 0 || !titles.contains(item.docDefName)) {
                 titles.add(item.docDefName);    // список в котором мы храним подзаголовки которые уже есть
-                PremiumTableHeader.DetailedSubHeader subHeader = new PremiumTableHeader.DetailedSubHeader();
+                PremiumTableHeader.DetailedSubHeader subHeader = new PremiumTableHeader.DetailedSubHeader(adjustments);
                 PremiumTableHeader.DetailedHeader detailedHeader = new PremiumTableHeader.DetailedHeader();
 
                 detailedHeader.date = item.docDefName;
@@ -339,11 +350,10 @@ public class PremiumActivity extends toolbar_menus {
 
         downloadPremium(Clock.getLastMonday(), Clock.getLastSunday(), new PremiumRespListener() {
             @Override
-            public void onSuccess(PremiumPremiumList res) {
+            public void onSuccess() {
 //                if (progressDialog.isShowing()) {
 //                    progressDialog.dismiss();
 //                }
-                prepareTableData(getPeriodString(Clock.getLastMonday(), Clock.getLastSunday()), res);
                 makeTableDataSecondWeek();
             }
 
@@ -371,16 +381,17 @@ public class PremiumActivity extends toolbar_menus {
         downloadPremium(Clock.getCurrentMonday(), Clock.getCurrentSunday(), new PremiumRespListener() {
 //        downloadPremium(Clock.getCurrentMonday(), Calendar.getInstance(), new PremiumRespListener() {
             @Override
-            public void onSuccess(PremiumPremiumList res) {
+            public void onSuccess() {
 //                if (progressDialog.isShowing()) {
 //                    progressDialog.dismiss();
 //                }
                 progress.onCompleted();
-                prepareTableData(getPeriodString(Clock.getCurrentMonday(), Clock.getCurrentSunday()), res);
+                loadPremiumOptions();
             }
 
             @Override
             public void onFailure(String err) {
+                loadPremiumOptions();
                 if (loadingDialog.isShowing())
                     progress.onCanceled();
                 DialogData dialog = new DialogData(PremiumActivity.this);
@@ -399,11 +410,10 @@ public class PremiumActivity extends toolbar_menus {
 
         downloadPremium(Clock.getStartOfPreviousMonth(), Clock.getEndOfPreviousMonth(), new PremiumRespListener() {
             @Override
-            public void onSuccess(PremiumPremiumList res) {
+            public void onSuccess() {
 //                if (progressDialog.isShowing()) {
 //                    progressDialog.dismiss();
 //                }
-                prepareTableData(getPeriodString(Clock.getStartOfPreviousMonth(), Clock.getEndOfPreviousMonth()), res);
                 makeTableDataFirstWeek();
             }
 
@@ -447,15 +457,19 @@ public class PremiumActivity extends toolbar_menus {
 //                    Log.e("Error","error: " +throwable.getMessage());
 //                });
 
-        retrofit2.Call<PremiumPremium> call = RetrofitBuilder.getRetrofitInterface().GET_PREMIUM_PREMIUM(RetrofitBuilder.contentType, convertedObject);
-        call.enqueue(new Callback<PremiumPremium>() {
+        premiumCall = RetrofitBuilder.getRetrofitInterface().GET_PREMIUM_PREMIUM(RetrofitBuilder.contentType, convertedObject);
+        premiumCall.enqueue(new Callback<PremiumPremium>() {
             @Override
             public void onResponse(Call<PremiumPremium> call, Response<PremiumPremium> response) {
+                if (!canDisplayPremium(call)) return;
                 if (response.isSuccessful()) {
-                    if (response.body() != null && response.body().state) {
+                    if (response.body() != null && response.body().state && response.body().list != null) {
                         if (response.body().list.state) {
                             if (response.body().list.detailed != null && response.body().list.detailed.size() > 0) {
-                                listener.onSuccess(response.body().list);
+                                PremiumPremiumList result = response.body().list;
+                                LiveData<PremiumAdjustments> adjustments = queueOptions(data.date_from, data.date_to, result);
+                                prepareTableData(getPeriodString(dateFrom, dateTo), result, adjustments);
+                                listener.onSuccess();
                             } else {
                                 listener.onFailure("Вибачаємось. Не змогли отримати данні о Преміальних. Зверніться до Вашго керівника.");
                             }
@@ -472,10 +486,62 @@ public class PremiumActivity extends toolbar_menus {
 
             @Override
             public void onFailure(Call<PremiumPremium> call, Throwable t) {
+                if (!canDisplayPremium(call)) return;
                 Log.e("test", "onFailure: " + t);
                 listener.onFailure("Щось пішло не так: " + t);
             }
         });
+    }
+
+    private boolean samePremiumSession() {
+        return premiumUser == Globals.getCurrentUserId()
+                && Objects.equals(premiumSession, Globals.getCurrentSessionId());
+    }
+
+    private boolean canDisplayPremium(Call<?> call) {
+        if (call.isCanceled() || isFinishing() || isDestroyed()) return false;
+        if (samePremiumSession()) return true;
+        if (loadingDialog.isShowing()) progress.onCanceled();
+        finish();
+        return false;
+    }
+
+    private LiveData<PremiumAdjustments> queueOptions(String from, String to, PremiumPremiumList period) {
+        MutableLiveData<PremiumAdjustments> adjustments = new MutableLiveData<>();
+        if (period.detailed.stream().noneMatch(PremiumAdjustments::isReport)) return adjustments;
+
+        // Prioritize the current week. A slow or unavailable period must not block the salary table.
+        optionPeriods.add(0, Completable.defer(() -> {
+            if (!samePremiumSession()) return Completable.complete();
+            JsonObject request = OptionsExchange.createRequest(from, to, null);
+            return RetrofitBuilder.getSilentRetrofitInterface()
+                    .premiumOptionsStream(RetrofitBuilder.contentType, request)
+                    .map(body -> {
+                        try (body) {
+                            return PremiumAdjustments.read(body.charStream(), premiumUser);
+                        }
+                    })
+                    .doOnSuccess(result -> {
+                        if (samePremiumSession()) adjustments.postValue(result);
+                    })
+                    .ignoreElement();
+        }).doOnError(error -> Globals.writeToMLOG("WARNING", "Premium/options_list",
+                "period=" + from + ".." + to + ", error=" + error.getClass().getSimpleName()))
+                .onErrorComplete());
+        return adjustments;
+    }
+
+    private void loadPremiumOptions() {
+        optionsDownload = Completable.concat(optionPeriods)
+                .subscribeOn(Schedulers.io())
+                .subscribe();
+    }
+
+    @Override
+    protected void onDestroy() {
+        if (premiumCall != null) premiumCall.cancel();
+        if (optionsDownload != null) optionsDownload.dispose();
+        super.onDestroy();
     }
 
     private String getPeriodString(Calendar start, Calendar end) {

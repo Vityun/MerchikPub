@@ -38,7 +38,7 @@ public final class OvertimeOfferManager {
     private static final Gson GSON = new Gson();
     private static final Set<String> REQUESTS = new HashSet<>();
 
-    // The aliases are the keys written to overtime_offers by release 2026121800.
+    // The aliases are the keys written to overtime_offers by release 2026122100.
     @Keep
     public static final class Offer {
         @SerializedName(value = "userId", alternate = "a")

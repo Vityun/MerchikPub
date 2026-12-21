@@ -12,6 +12,8 @@ import ua.com.merchik.merchik.dataLayer.model.DataItemUI
 import ua.com.merchik.merchik.dataLayer.model.FieldValue
 import ua.com.merchik.merchik.dataLayer.model.TextField
 import ua.com.merchik.merchik.database.room.DaoInterfaces.ChatGrpDao
+import ua.com.merchik.merchik.features.main.DBViewModels.withChatReadFilter
+import ua.com.merchik.merchik.features.main.Main.Filters
 import ua.com.merchik.merchik.features.main.Main.GroupingField
 import ua.com.merchik.merchik.features.main.Main.SortingField
 import java.sql.Connection
@@ -33,6 +35,47 @@ class ChatThemeTest {
     }
 
     @After fun close() = db.close()
+
+    @Test fun drawerCountsUnreadConversationsLikeTheChatList() {
+        db.createStatement().use { sql ->
+            val filter = Filters().withChatReadFilter(unreadOnly = true)
+            assertEquals("unread", filter.items.single().selectedChoice?.key)
+            assertEquals(filter, filter.withChatReadFilter())
+            fun checkCount(expected: Int) {
+                val badge = sql.executeQuery(ChatGrpDao.UNREAD_CHAT_COUNT_QUERY).use { rows ->
+                    assertTrue(rows.next())
+                    rows.getInt(1)
+                }
+                val chats = sql.executeQuery(ChatGrpDao.CHAT_LIST_QUERY).use { rows ->
+                    buildList {
+                        while (rows.next()) {
+                            val field = FieldValue("readState", TextField("readState", ""),
+                                TextField(rows.getInt("readState"), ""))
+                            add(DataItemUI(emptyList(), listOf(field), emptyList(), selected = false,
+                                stableId = rows.getLong("id")))
+                        }
+                    }
+                }
+                fun visible(filters: Filters) = filterAndSortDataItems(
+                    chats, filters, emptyList(), emptyList(), null, null, null
+                ).items.size
+                assertEquals(expected, badge)
+                assertEquals(badge, visible(filter))
+                assertEquals(7, visible(Filters().withChatReadFilter()))
+                assertEquals(7, visible(filter.copy(items = filter.items.map { it.clearValues() })))
+            }
+
+            sql.execute("UPDATE chat SET dt_read = 100")
+            sql.execute("INSERT INTO chat (id, chat_id, dt_read) VALUES (8, 1, NULL), (9, 1, 0), (10, 2, -1), (11, 99, 0)")
+            checkCount(2)
+            sql.execute("UPDATE chat SET dt_read = 101 WHERE id = 8")
+            checkCount(2)
+            sql.execute("UPDATE chat SET dt_read = 102 WHERE id = 9")
+            checkCount(1)
+            sql.execute("UPDATE chat SET dt_read = 103 WHERE id = 10")
+            checkCount(0)
+        }
+    }
 
     @Test fun sortsByDisplayNameInBothDirections() {
         val ascending = listOf("Акції", "Акції", "Без теми", "Без теми", "Без теми", "Без теми", "Якість")

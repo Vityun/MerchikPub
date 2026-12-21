@@ -739,6 +739,12 @@ public interface RetrofitInterface {
 
     // ------------------------------------------------------
 
+    @Streaming
+    @POST("mobile_app.php?")
+    Single<ResponseBody> premiumOptionsStream(
+            @Header("ContentType") String content,
+            @Body JsonObject request);
+
     // String contentType = "application/json";EKLCheckData
     @POST("mobile_app.php?")
     Call<JsonObject> TEST_JSON_UPLOAD(

@@ -34,5 +34,5 @@
         app:layout_constraintBottom_toBottomOf="parent"
         app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintTop_toTopOf="parent"
-        app:srcCompat="@mipmap/merchik_m" />
+        app:srcCompat="@drawable/brand_wordmark" />
 </androidx.constraintlayout.widget.ConstraintLayout>

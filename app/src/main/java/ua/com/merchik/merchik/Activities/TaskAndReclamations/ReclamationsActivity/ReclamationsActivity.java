@@ -44,6 +44,7 @@ public class ReclamationsActivity extends toolbar_menus {
 
     @Override
     public void onBackPressed(){
+        if (closeDrawerIfVisible()) return;
         fragmentManager = getSupportFragmentManager();
         Log.e("ReclamationsActivity_T", "1. Количество фрагментов в момент нажатия назад: " + fragmentManager.getBackStackEntryCount());
         if (fragmentManager.getBackStackEntryCount() > 0) {

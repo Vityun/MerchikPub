@@ -19,14 +19,27 @@ public final class StartupPolicy {
         return !dataReady && !offline;
     }
 
+    public enum PlanReadiness { WAITING, CACHED, READY }
+
+    public static PlanReadiness planReadiness(boolean hadVisitsAtEntry,
+                                              boolean wpLoaded, boolean siteLoaded,
+                                              boolean optionsLoaded, boolean themeLoaded,
+                                              boolean siteAvailable, boolean themeAvailable,
+                                              boolean reportPrepareLoaded, boolean productsDownloaded) {
+        if (!wpLoaded || !siteLoaded || !optionsLoaded || !themeLoaded || !siteAvailable || !themeAvailable) {
+            return PlanReadiness.WAITING;
+        }
+        // Cached visits can be displayed while the initial RP/product exchange keeps running.
+        if (reportPrepareLoaded && productsDownloaded) return PlanReadiness.READY;
+        return hadVisitsAtEntry ? PlanReadiness.CACHED : PlanReadiness.WAITING;
+    }
+
     public static boolean areRequiredTablesReady(boolean wpLoaded, boolean siteLoaded,
                                                   boolean optionsLoaded, boolean themeLoaded,
                                                   boolean siteAvailable, boolean themeAvailable,
                                                   boolean reportPrepareLoaded, boolean productsDownloaded) {
-        // Saved flags cannot replace missing dictionaries or locally seeded SiteObjects rows.
-        // Product batch completion, not completeness of every RP reference, unlocks the plan.
-        return wpLoaded && siteLoaded && optionsLoaded && themeLoaded && siteAvailable && themeAvailable
-                && reportPrepareLoaded && productsDownloaded;
+        return planReadiness(false, wpLoaded, siteLoaded, optionsLoaded, themeLoaded, siteAvailable,
+                themeAvailable, reportPrepareLoaded, productsDownloaded) == PlanReadiness.READY;
     }
 
     public static boolean isTemporaryHttpFailure(int code) {

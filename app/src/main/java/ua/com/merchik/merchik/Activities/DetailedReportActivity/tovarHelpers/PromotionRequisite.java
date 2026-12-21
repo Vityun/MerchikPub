@@ -5,6 +5,7 @@ import java.util.Map;
 
 import ua.com.merchik.merchik.data.RealmModels.PromoDB;
 import ua.com.merchik.merchik.data.RealmModels.ReportPrepareDB;
+import ua.com.merchik.merchik.data.TovarFieldLabels;
 import ua.com.merchik.merchik.database.realm.RealmManager;
 import ua.com.merchik.merchik.database.realm.tables.ReportPrepareRealm;
 import ua.com.merchik.merchik.dialogs.DialogData;
@@ -14,7 +15,7 @@ public final class PromotionRequisite {
 
     public static Map<Integer, String> types() {
         Map<Integer, String> types = new LinkedHashMap<>();
-        types.put(0, "Оберіть тип акції");
+        types.put(0, TovarFieldLabels.CHOOSE_PROMOTION);
         for (PromoDB promo : RealmManager.getAllPromoDb()) {
             int id = choiceId(promo.getID());
             if (id > 0 && promo.getNm() != null && !promo.getNm().isEmpty()) {
@@ -26,9 +27,9 @@ public final class PromotionRequisite {
 
     public static Map<Integer, String> presence() {
         Map<Integer, String> presence = new LinkedHashMap<>();
-        presence.put(0, "Оберіть наявність акції");
-        presence.put(1, "Есть акция");
-        presence.put(2, "Акция отсутствует");
+        presence.put(0, TovarFieldLabels.CHOOSE_PRESENCE);
+        presence.put(1, TovarFieldLabels.PROMOTION_PRESENT);
+        presence.put(2, TovarFieldLabels.PROMOTION_ABSENT);
         return presence;
     }
 

@@ -22,6 +22,7 @@ import org.json.JSONObject
 import ua.com.merchik.merchik.Activities.WorkPlanActivity.WPDataActivity
 import ua.com.merchik.merchik.R
 import ua.com.merchik.merchik.ServerExchange.workmager.ChatSyncWorker
+import ua.com.merchik.merchik.branding.SeasonalBranding
 import ua.com.merchik.merchik.features.main.chat.ChatNotifications
 import java.net.HttpURLConnection
 import java.net.URL
@@ -71,7 +72,7 @@ class FcmService : FirebaseMessagingService() {
 
         // 6) Построение уведомления
         val builder = NotificationCompat.Builder(this, channelId)
-            .setSmallIcon(R.drawable.merchik_small) // лучше монохромный drawable-икон
+            .setSmallIcon(SeasonalBranding.notificationIcon())
             .setContentTitle(title)
             .setContentText(body)
             .setSubText(subText)
@@ -227,7 +228,7 @@ class FcmService : FirebaseMessagingService() {
         val subText = labelForChannel(channelId)
 
         val summary = NotificationCompat.Builder(this, channelId)
-            .setSmallIcon(R.drawable.merchik_small) // лучше монохромная иконка из drawable
+            .setSmallIcon(SeasonalBranding.notificationIcon())
             .setContentTitle(resolveChannelName(channelId))
             .setContentText(summaryText)
             .setSubText(subText)

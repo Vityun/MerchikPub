@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Build.VERSION
 import android.util.Log
+import android.view.View
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -52,9 +53,12 @@ import androidx.core.content.ContextCompat
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import io.realm.RealmChangeListener
+import io.realm.RealmResults
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import ua.com.merchik.merchik.Activities.CronchikViewModel
+import ua.com.merchik.merchik.toolbar_menus.EXTRA_OPEN_WORK_PLAN
 import ua.com.merchik.merchik.Activities.WorkPlanActivity.feature.helpers.ScrollDataHolder
 import ua.com.merchik.merchik.Activities.WorkPlanActivity.feature.tabs.OtherComposeTab
 import ua.com.merchik.merchik.Activities.WorkPlanActivity.feature.tabs.WpDataContentTab
@@ -64,6 +68,7 @@ import ua.com.merchik.merchik.BuildConfig
 import ua.com.merchik.merchik.ServerExchange.VisitReportDataSync
 import ua.com.merchik.merchik.ServerExchange.TablesLoadingUnloading
 import ua.com.merchik.merchik.data.synchronization.StartupPolicy
+import ua.com.merchik.merchik.data.synchronization.StartupPolicy.PlanReadiness
 import ua.com.merchik.merchik.data.Lessons.SiteHints.SiteObjects.SiteObjectsDB
 import ua.com.merchik.merchik.data.Lessons.SiteHints.SiteObjects.SiteObjectsLocalDefaults
 import ua.com.merchik.merchik.data.RealmModels.OptionsDB
@@ -88,6 +93,8 @@ import ua.com.merchik.merchik.retrofit.CheckInternet.NetworkUtil
 fun WpDataTabsScreen() {
     val context = LocalContext.current
     val activity = context as ComponentActivity
+    val navigation = remember(activity) { ViewModelProvider(activity)[WorkPlanNavigation::class.java] }
+    val drawerTarget by navigation.pending.collectAsStateWithLifecycle()
 
     val cronchikViewModel =
         ViewModelProvider(activity).get<CronchikViewModel>(CronchikViewModel::class.java)
@@ -99,7 +106,14 @@ fun WpDataTabsScreen() {
     val headerHeight = dimensionResource(R.dimen.section_header_height)
     val headerVerticalPadding = dimensionResource(R.dimen.section_header_vertical_padding)
 
-    var dataIsReady by remember { mutableStateOf(isDataReadyCompat()) }
+    // A plan arriving during the first download is not a previously cached plan.
+    val planRows = remember {
+        val additionalIncomeUserId: Int = 14041
+        RealmManager.INSTANCE.where(WpDataDB::class.java)
+            .notEqualTo("user_id", additionalIncomeUserId).findAll()
+    }
+    val hadVisitsAtEntry = remember { planRows.isNotEmpty() }
+    var readiness by remember { mutableStateOf(planReadiness(hadVisitsAtEntry)) }
     val startedOffline = remember {
         activity.intent?.getBooleanExtra(StartupPolicy.EXTRA_OFFLINE_LOGIN, false) == true
     }
@@ -108,21 +122,30 @@ fun WpDataTabsScreen() {
         RetrofitBuilder.hasServerStatusUI(), RetrofitBuilder.getServerStatusUI()
     )
     var offline by remember { mutableStateOf(isOfflineNow()) }
-    val canShowContent = dataIsReady
-    var selectedTabIndex by rememberSaveable { mutableIntStateOf(0) }
-    var initialTabResolved by rememberSaveable { mutableStateOf(false) }
+    val canShowContent = readiness != PlanReadiness.WAITING
+    var selectedTabIndex by rememberSaveable {
+        mutableIntStateOf(if (drawerTarget == WorkPlanTarget.ADDITIONAL) 1 else 0)
+    }
+    var initialTabResolved by rememberSaveable {
+        mutableStateOf(drawerTarget != null || activity.intent?.getBooleanExtra(EXTRA_OPEN_WORK_PLAN, false) == true)
+    }
+
+    DisposableEffect(activity) {
+        val shortcut = activity.findViewById<View>(R.id.toolbar_work_plan)
+        shortcut?.setOnClickListener {
+            selectedTabIndex = 0
+            initialTabResolved = true
+        }
+        onDispose { shortcut?.setOnClickListener(null) }
+    }
 
     val dossierFlow = remember {
         RoomManager.SQL_DB.dossierSotrDao().observeData(null, 949L, null)
     }
 
-    val dossierSotrSDBList by dossierFlow.collectAsStateWithLifecycle(
-        initialValue = emptyList()
-    )
-
-    val hasAdditionalIncomeAccess = remember(dossierSotrSDBList) {
-        dossierSotrSDBList.any { it.priznak == 1L }
-    }
+    // A direct entry to the second tab must wait for the first Room result before denying access.
+    val dossierSotrSDBList by dossierFlow.collectAsStateWithLifecycle(initialValue = null)
+    val hasAdditionalIncomeAccess = dossierSotrSDBList?.any { it.priznak == 1L }
 
     var showAdditionalIncomeDeniedDialog by rememberSaveable { mutableStateOf(false) }
 
@@ -132,14 +155,14 @@ fun WpDataTabsScreen() {
     )
 
     LaunchedEffect(canShowContent, hasAdditionalIncomeAccess) {
-        if (!canShowContent || initialTabResolved) return@LaunchedEffect
+        if (!canShowContent || initialTabResolved || drawerTarget != null) return@LaunchedEffect
 
-        val hasFirstTabData = RealmManager.getAllWorkPlanWithOutRNO_LIST().isNotEmpty()
+        val hasFirstTabData = planRows.isNotEmpty()
         val hasSecondTabData = RealmManager.getAllWorkPlanForRNO_LIST().isNotEmpty()
 
         selectedTabIndex = when {
             hasFirstTabData -> 0
-            hasSecondTabData && hasAdditionalIncomeAccess -> 1
+            hasSecondTabData && hasAdditionalIncomeAccess == true -> 1
             else -> 0
         }
 
@@ -147,7 +170,7 @@ fun WpDataTabsScreen() {
     }
 
     LaunchedEffect(selectedTabIndex, hasAdditionalIncomeAccess, canShowContent) {
-        if (selectedTabIndex == 1 && !hasAdditionalIncomeAccess && canShowContent) {
+        if (selectedTabIndex == 1 && hasAdditionalIncomeAccess == false && canShowContent) {
             showAdditionalIncomeDeniedDialog = true
         }
     }
@@ -173,16 +196,16 @@ fun WpDataTabsScreen() {
     val progressModel = remember { ProgressViewModel(1) }
 
     LaunchedEffect(Unit) {
-        logStartupReadiness("start: offline=$offline")
+        logStartupReadiness("start: offline=$offline, plan=$readiness")
         if (!offline) TablesLoadingUnloading.retryInitialData()
-        while (!dataIsReady) {
+        while (readiness != PlanReadiness.READY) {
             val currentlyOffline = isOfflineNow()
             if (offline != currentlyOffline) {
                 offline = currentlyOffline
                 logStartupReadiness("offline=$offline")
             }
-            if (isDataReadyCompat()) {
-                dataIsReady = true
+            readiness = planReadiness(hadVisitsAtEntry)
+            if (readiness == PlanReadiness.READY) {
                 logStartupReadiness("ready")
                 cronchikViewModel.updateBadgeAdditionalIncome(5000f)
                 break
@@ -193,7 +216,7 @@ fun WpDataTabsScreen() {
                 && SiteObjectsLocalDefaults.hasDownloadedObjects()
                 && RoomManager.SQL_DB.themeDao().getCount() > 0
             ) {
-                dataIsReady = true
+                readiness = PlanReadiness.READY
                 logStartupReadiness("ready_without_plan")
                 break
             }
@@ -203,7 +226,7 @@ fun WpDataTabsScreen() {
         }
     }
 
-    val showLoading = StartupPolicy.shouldShowLoading(dataIsReady, offline)
+    val showLoading = StartupPolicy.shouldShowLoading(canShowContent, offline)
     LaunchedEffect(showLoading) {
         if (showLoading) {
             progressModel.reset("Отримання даних вiд сервера")
@@ -233,6 +256,27 @@ fun WpDataTabsScreen() {
 
     val viewModel: WpDataDBViewModel = hiltViewModel(key = "work-plan")
     val additionalViewModel: WpDataDBViewModel = hiltViewModel()
+    LaunchedEffect(drawerTarget) {
+        val target = drawerTarget ?: return@LaunchedEffect
+        initialTabResolved = true
+        if (target == WorkPlanTarget.ADDITIONAL) {
+            selectedTabIndex = 1
+        } else {
+            // WpDataContentTab loads on entry. Refresh explicitly only when it is already on screen.
+            val alreadyShowing = selectedTabIndex == 0 && viewModel.uiState.value.filters != null
+            viewModel.requestDrawerFilter(target)
+            selectedTabIndex = 0
+            if (alreadyShowing) viewModel.updateContent()
+        }
+        navigation.consume()
+    }
+    if (readiness == PlanReadiness.CACHED && selectedTabIndex == 0) {
+        DisposableEffect(planRows, viewModel) {
+            val listener = RealmChangeListener<RealmResults<WpDataDB>> { viewModel.updateContent() }
+            planRows.addChangeListener(listener)
+            onDispose { if (planRows.isValid) planRows.removeChangeListener(listener) }
+        }
+    }
     val green = colorResource(id = R.color.selected_item)
     val distance by additionalViewModel.offsetDistanceMeters.collectAsState()
 
@@ -274,7 +318,7 @@ fun WpDataTabsScreen() {
 
     LaunchedEffect(
         shouldApplyPlanFilterFromIntent,
-        dataIsReady,
+        canShowContent,
         badgeCounts.getOrNull(0) ?: 0
     ) {
         if (!shouldApplyPlanFilterFromIntent) return@LaunchedEffect
@@ -377,7 +421,7 @@ fun WpDataTabsScreen() {
             }
         }
 
-        LaunchedEffect(selectedTabIndex, pendingFilterIds.value, dataIsReady) {
+        LaunchedEffect(selectedTabIndex, pendingFilterIds.value, canShowContent) {
             val pendingIds = pendingFilterIds.value ?: return@LaunchedEffect
             if (selectedTabIndex != 0) return@LaunchedEffect
 
@@ -428,7 +472,7 @@ fun WpDataTabsScreen() {
         } else {
             when (selectedTabIndex) {
                 0 -> WpDataContentTab(dataIsReady = canShowContent, viewModel = viewModel)
-                1 -> OtherComposeTab(dataIsReady = canShowContent && hasAdditionalIncomeAccess)
+                1 -> OtherComposeTab(dataIsReady = canShowContent && hasAdditionalIncomeAccess == true)
             }
         }
     }
@@ -546,17 +590,20 @@ fun GlobalErrorMsg() {
  * Восстанавливаем отсутствующие флаги по данным из актуальных хранилищ.
  * Сетевые ошибки не сбрасывают ранее сохранённую готовность.
  */
-fun isDataReadyCompat(): Boolean {
+fun isDataReadyCompat(): Boolean = planReadiness(false) == PlanReadiness.READY
+
+private fun planReadiness(hadVisitsAtEntry: Boolean): PlanReadiness {
     val siteAvailable = SiteObjectsLocalDefaults.hasDownloadedObjects()
     val themeAvailable = RoomManager.SQL_DB.themeDao().getCount() > 0
-    if (!siteAvailable || !themeAvailable) return false
+    if (!siteAvailable || !themeAvailable) return PlanReadiness.WAITING
     val state = RoomManager.SQL_DB.initStateDao().mergeLocalReadiness(
         wp = RealmManager.INSTANCE.hasData<WpDataDB>(),
         site = siteAvailable,
         options = RealmManager.INSTANCE.hasData<OptionsDB>(),
         theme = themeAvailable
     )
-    return StartupPolicy.areRequiredTablesReady(
+    return StartupPolicy.planReadiness(
+        hadVisitsAtEntry,
         state.wpLoaded, state.siteLoaded, state.optionsLoaded, state.themeLoaded,
         siteAvailable, themeAvailable,
         VisitReportDataSync.reportReady(), VisitReportDataSync.productsDownloaded()

@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+    <item android:width="24dp" android:height="24dp" android:gravity="fill">
+        <bitmap
+            android:src="@drawable/merchik_small"
+            android:gravity="fill"
+            android:filter="true"
+            android:tint="@android:color/white" />
+    </item>
+</layer-list>

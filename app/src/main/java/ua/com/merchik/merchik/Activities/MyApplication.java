@@ -28,6 +28,7 @@ import ua.com.merchik.merchik.ServerExchange.workmager.WorkManagerHelper;
 import ua.com.merchik.merchik.ServerExchange.workmager.PhotoUploadWorker;
 import ua.com.merchik.merchik.Utils.AppDiagnostics;
 import ua.com.merchik.merchik.Utils.LogCleaner;
+import ua.com.merchik.merchik.branding.SeasonalBranding;
 import ua.com.merchik.merchik.database.realm.RealmManager;
 import ua.com.merchik.merchik.database.room.RoomManager;
 import ua.com.merchik.merchik.features.main.chat.ChatNotifications;
@@ -64,6 +65,7 @@ public class MyApplication extends Application {
         Clock.initTime();
 
         MyApplication.context = getApplicationContext();
+        SeasonalBranding.install(this);
         Globals.restoreCurrentUserIdFromPrefs(this);
         Globals.restoreCurrentSessionFromPrefs(this);
         Globals.restoreCurrentTokenFromPrefs(this);
@@ -83,6 +85,7 @@ public class MyApplication extends Application {
             public void onActivityResumed(Activity activity) {
                 currentActivity = new WeakReference<>(activity);
                 diagnostics.onActivityResumed(activity);
+                SeasonalBranding.refresh();
                 VisitReassignmentUi.onActivityResumed(activity);
                 ChatNotifications.onResume(activity);
                 sockets.onResume(activity);

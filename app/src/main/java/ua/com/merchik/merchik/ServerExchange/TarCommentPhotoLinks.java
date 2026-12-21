@@ -36,7 +36,11 @@ public final class TarCommentPhotoLinks {
 
     void restoreRequiredBinding(Realm realm, TARCommentsDB comment) {
         Integer serverComment = ReclamationPhotoReceipt.downloadedCommentId(comment);
-        if (serverComment != null) realm.executeTransaction(tx -> comment.commentId = serverComment);
+        if (serverComment != null) realm.executeTransaction(tx -> {
+            comment.commentId = serverComment;
+            // list_comment already supplied this exact pair. Never infer a receipt from a local hash.
+            comment.confirmedPhotoId = ReclamationPhotoReceipt.confirmed(comment.getID(), comment.getPhoto());
+        });
         if (awaitingId(comment, user) && PhotoEvidencePolicy.hasServerPhotoId(resolvedId(realm, comment.photo_hash))) {
             realm.executeTransaction(tx -> commentAccepted(tx, comment));
         }

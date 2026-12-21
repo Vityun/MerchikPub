@@ -16,6 +16,7 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 import ua.com.merchik.merchik.ServerExchange.PhotoFileDownloads;
+import ua.com.merchik.merchik.branding.SeasonalBranding;
 import ua.com.merchik.merchik.data.RetrofitResponse.TovarImgList;
 
 public class DownloadPictureService extends Service {
@@ -46,7 +47,7 @@ public class DownloadPictureService extends Service {
         final NotificationManager nm = (NotificationManager) getSystemService(NOTIFICATION_SERVICE);
 
         NotificationCompat.Builder builder = new NotificationCompat.Builder(this, "1000")
-                .setSmallIcon(R.mipmap.merchik)
+                .setSmallIcon(SeasonalBranding.notificationIcon())
                 .setContentTitle("Завантаження")
                 .setContentText("Завантажую фото Товарів")
                 .setPriority(NotificationCompat.PRIORITY_DEFAULT);

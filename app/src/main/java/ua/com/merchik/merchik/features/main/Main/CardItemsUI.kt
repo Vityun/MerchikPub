@@ -45,18 +45,15 @@ import androidx.compose.ui.draw.clipToBounds
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.res.colorResource
-import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import coil.compose.rememberAsyncImagePainter
 import com.google.gson.Gson
 import ua.com.merchik.merchik.Activities.DetailedReportActivity.RecycleViewDRAdapterTovar.ViewHolder.getArticle
 import ua.com.merchik.merchik.R
@@ -71,7 +68,6 @@ import ua.com.merchik.merchik.dialogs.DialogPhotoTovar
 import ua.com.merchik.merchik.dialogs.features.dialogMessage.DialogStatus
 import ua.com.merchik.merchik.dialogs.features.dialogMessage.MessageDialog
 import ua.com.merchik.merchik.features.main.componentsUI.ImageButton
-import java.io.File
 
 
 @Composable
@@ -268,15 +264,7 @@ fun CardItemsUI(title: String, item: DataItemUI, viewModel: MainViewModel, onDis
                                     contentAlignment = Alignment.Center
                                 ) {
                                     // ✅ если есть реальные фото — показываем их, иначе дефолтный ресурс
-                                    val painter: Painter = when {
-                                        !currentItem.images.isNullOrEmpty() -> {
-                                            val file = File(currentItem.images.first())
-                                            if (file.exists()) rememberAsyncImagePainter(model = file)
-                                            else painterResource(idResImage)
-                                        }
-
-                                        else -> painterResource(idResImage)
-                                    }
+                                    val painter = imagePainterForPath(currentItem.images?.firstOrNull(), idResImage)
 
                                     Image(
                                         painter = painter,

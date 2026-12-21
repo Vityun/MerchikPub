@@ -1,0 +1,58 @@
+<?xml version="1.0" encoding="utf-8"?>
+<androidx.appcompat.widget.Toolbar xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:app="http://schemas.android.com/apk/res-auto"
+    android:id="@+id/my_toolbar"
+    android:layout_width="match_parent"
+    android:layout_height="56dp"
+    android:background="@color/colorUnselectedTab"
+    android:paddingStart="4dp"
+    android:paddingEnd="4dp"
+    android:theme="@style/MerchikToolbarOverlay"
+    app:buttonGravity="center_vertical"
+    app:contentInsetEnd="0dp"
+    app:contentInsetEndWithActions="0dp"
+    app:contentInsetStart="0dp"
+    app:contentInsetStartWithNavigation="0dp"
+    app:maxButtonHeight="48dp"
+    app:popupTheme="@style/AppTheme.PopupOverlay"
+    app:title="">
+
+    <LinearLayout
+        android:id="@+id/toolbar_work_plan"
+        android:layout_width="wrap_content"
+        android:layout_height="48dp"
+        android:layout_gravity="start|center_vertical"
+        android:background="?attr/selectableItemBackground"
+        android:contentDescription="@string/go_to_wpdata"
+        android:gravity="center_vertical"
+        android:orientation="horizontal">
+
+        <ImageView
+            android:layout_width="@dimen/toolbar_brand_size"
+            android:layout_height="@dimen/toolbar_brand_size"
+            android:layout_marginStart="6dp"
+            android:importantForAccessibility="no"
+            android:src="@drawable/brand_logo" />
+
+        <!-- The master-code gesture is bound directly to the version, not the whole row. -->
+        <androidx.appcompat.widget.AppCompatTextView
+            android:id="@+id/textView14"
+            android:layout_width="wrap_content"
+            android:layout_height="match_parent"
+            android:fontFamily="sans-serif-medium"
+            android:gravity="center_vertical"
+            android:importantForAccessibility="no"
+            android:includeFontPadding="false"
+            android:letterSpacing="0"
+            android:maxLines="1"
+            android:paddingStart="4dp"
+            android:paddingEnd="4dp"
+            android:text="@string/ver"
+            android:textColor="@color/option_title_text"
+            android:textSize="15sp"
+            app:autoSizeMaxTextSize="15sp"
+            app:autoSizeMinTextSize="10sp"
+            app:autoSizeStepGranularity="1sp"
+            app:autoSizeTextType="uniform" />
+    </LinearLayout>
+</androidx.appcompat.widget.Toolbar>

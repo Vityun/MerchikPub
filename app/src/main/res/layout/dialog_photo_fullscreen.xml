@@ -102,7 +102,7 @@
             app:layout_constraintEnd_toEndOf="parent"
             app:layout_constraintStart_toStartOf="parent"
             app:layout_constraintTop_toTopOf="parent"
-            app:srcCompat="@mipmap/merchik" />
+            app:srcCompat="@drawable/brand_logo" />
 
         <androidx.appcompat.widget.AppCompatTextView
             android:id="@+id/photoTitle"

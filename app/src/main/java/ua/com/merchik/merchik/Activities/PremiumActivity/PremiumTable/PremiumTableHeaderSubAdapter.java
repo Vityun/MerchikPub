@@ -88,7 +88,7 @@ public class PremiumTableHeaderSubAdapter extends RecyclerView.Adapter<PremiumTa
             column3.setText(rashod);
             column4.setText("" + ((int) detailedSubHeader.header.sumEndBalance == 0 ? "" : (int) detailedSubHeader.header.sumEndBalance));
 
-            adapter = new PremiumTableDataAdapter(detailedSubHeader.items);
+            adapter = new PremiumTableDataAdapter(detailedSubHeader.items, detailedSubHeader.adjustments);
             recyclerSub.setAdapter(adapter);
             recyclerSub.setLayoutManager(new LinearLayoutManager(itemView.getContext(), LinearLayoutManager.VERTICAL, false));
         }

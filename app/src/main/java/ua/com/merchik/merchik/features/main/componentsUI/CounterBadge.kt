@@ -32,6 +32,16 @@ fun CounterBadge(
     borderAndTextColor: Color = Color.White,
     fontSize: TextUnit = TextUnit.Unspecified,
     maxCount: Int? = 9
+) = CounterBadge(CounterBadgeView.formatCount(count, maxCount), modifier, diameter, background, borderAndTextColor, fontSize)
+
+@Composable
+internal fun CounterBadge(
+    label: String,
+    modifier: Modifier = Modifier,
+    diameter: Dp = dimensionResource(R.dimen.counter_badge_size),
+    background: Color = Color.Red,
+    borderAndTextColor: Color = Color.White,
+    fontSize: TextUnit = TextUnit.Unspecified
 ) {
     val defaultFontSize = dimensionResource(R.dimen.counter_badge_text_size)
     val diameterPx = with(LocalDensity.current) { diameter.toPx() }
@@ -44,7 +54,7 @@ fun CounterBadge(
         update = {
             it.setBadgeStyle(diameterPx, fontSizePx, background.toArgb(),
                 borderAndTextColor.toArgb(), borderAndTextColor.toArgb())
-            it.setCount(count, maxCount)
+            if (!label.contentEquals(it.text)) it.text = label
         }
     )
 }

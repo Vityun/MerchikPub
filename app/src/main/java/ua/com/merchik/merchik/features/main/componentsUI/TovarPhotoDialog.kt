@@ -56,6 +56,7 @@ import com.google.zxing.MultiFormatWriter
 import com.journeyapps.barcodescanner.BarcodeEncoder
 import com.ortiz.touchview.TouchImageView
 import ua.com.merchik.merchik.R
+import ua.com.merchik.merchik.branding.SeasonalBranding
 import java.io.File
 
 
@@ -220,11 +221,9 @@ fun GlideTovarImage(
     imageVersion: Long,
     modifier: Modifier = Modifier
 ) {
-    val hasImage = !imagePath.isNullOrBlank()
-
-    if (!hasImage) {
+    if (imagePath.isNullOrBlank()) {
         Image(
-            painter = painterResource(R.mipmap.merchik_m),
+            painter = painterResource(SeasonalBranding.image(R.mipmap.merchik_m)),
             contentDescription = "Фото товару відсутнє",
             modifier = modifier
                 .clip(RoundedCornerShape(8.dp))
@@ -264,7 +263,7 @@ fun GlideTovarImage(
                         .override(1200, 1200)
                         .dontTransform()
                         .dontAnimate()
-                        .error(R.mipmap.merchik_m)
+                        .error(R.drawable.brand_wordmark)
                         .into(this)
                 }
             },
@@ -273,11 +272,7 @@ fun GlideTovarImage(
     }
 }
 
-private fun buildGlideTovarModel(imagePath: String?): Any {
-    if (imagePath.isNullOrBlank()) {
-        return R.mipmap.merchik_m
-    }
-
+private fun buildGlideTovarModel(imagePath: String): Any {
     val path = imagePath.trim()
 
     return when {

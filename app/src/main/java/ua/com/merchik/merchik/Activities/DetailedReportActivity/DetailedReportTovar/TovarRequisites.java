@@ -32,6 +32,7 @@ import ua.com.merchik.merchik.data.RealmModels.ReportPrepareDB;
 import ua.com.merchik.merchik.data.RealmModels.StackPhotoDB;
 import ua.com.merchik.merchik.data.RealmModels.TovarDB;
 import ua.com.merchik.merchik.data.RealmModels.WpDataDB;
+import ua.com.merchik.merchik.data.TovarFieldLabels;
 import ua.com.merchik.merchik.data.TovarOptions;
 import ua.com.merchik.merchik.dataLayer.ContextUI;
 import ua.com.merchik.merchik.database.realm.RealmManager;
@@ -59,7 +60,7 @@ public class TovarRequisites {
 
     static String promotionPhotoTitle(ImagesTypeListSDB type) {
         String name = type == null || type.nm == null ? "" : type.nm.trim();
-        return name.isEmpty() ? "Фото Акцiйного товара з цiнником" : name;
+        return name.isEmpty() ? TovarFieldLabels.PROMOTION_PHOTO : name;
     }
 
     public static String optionTitleForVisit(TovarOptions option, String codeDad2) {
@@ -71,7 +72,7 @@ public class TovarRequisites {
         return optionTitle(option, new Options().getRequiredOptionsTPL(visitOptions, false));
     }
 
-    static String optionTitle(TovarOptions option, List<TovarOptions> requiredOptions) {
+    public static String optionTitle(TovarOptions option, List<TovarOptions> requiredOptions) {
         if (option.getOptionControlName() != Globals.OptionControlName.PRICE
                 || requiredOptions == null) {
             return option.getOptionLong();
@@ -83,7 +84,7 @@ public class TovarRequisites {
             if (required.getOptionControlName() == Globals.OptionControlName.PRICE) priceRequired = true;
             if (required.getOptionControlName() == Globals.OptionControlName.PRICE_BEFORE_PROMOTION) beforePromotionRequired = true;
         }
-        return priceRequired && beforePromotionRequired ? "ПОТОЧНА цена товара" : option.getOptionLong();
+        return priceRequired && beforePromotionRequired ? TovarFieldLabels.PROMO_PRICE : option.getOptionLong();
     }
 
     public TovarRequisites() {
@@ -263,23 +264,7 @@ public class TovarRequisites {
 
             String title = optionTitleForVisit(tpl, reportPrepareDB == null ? null : reportPrepareDB.getCodeDad2());
 
-            if (DetailedReportActivity.rpThemeId == 1178) {
-                if (tpl.getOptionId().contains(578) || tpl.getOptionId().contains(1465)) {
-                    title = "Кол-во выкуп. товара";
-                }
-
-                if (tpl.getOptionId().contains(579)) {
-                    title = "Цена выкуп. товара";
-                }
-            }
-
-            if (DetailedReportActivity.rpThemeId == 33) {
-                if (tpl.getOptionId().contains(587)) {
-                    title = "Кол-во заказанного товара";
-                }
-            }
-
-            res.row1Text = title;
+            res.row1Text = TovarFieldLabels.forTheme(tpl, DetailedReportActivity.rpThemeId, title);
             res.row1TextValue = "";
             res.row2TextValue = tovar.getNm();
             res.row3TextValue = weightString;
@@ -287,11 +272,11 @@ public class TovarRequisites {
 
             res.row4TextValue = RealmManager.getNmById(tovar.getManufacturerId()) != null ? RealmManager.getNmById(tovar.getManufacturerId()).getNm() : "";
 
-            res.row5Text = "Ост.:";
+            res.row5Text = TovarFieldLabels.STOCK;
             res.row5TextValue = finalBalanceData1 + " шт на " + finalBalanceDate1;
 
             if (reportPrepareDB.facesPlan != null && reportPrepareDB.facesPlan > 0) {
-                res.row6Text = "План фейс.:";
+                res.row6Text = TovarFieldLabels.PLANNED_FACES;
                 res.row6TextValue = "" + reportPrepareDB.facesPlan;
             }
         } catch (Exception e) {

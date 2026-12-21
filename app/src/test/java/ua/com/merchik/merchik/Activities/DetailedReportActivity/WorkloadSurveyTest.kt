@@ -105,6 +105,12 @@ class WorkloadSurveyTest {
 
     @Test fun allSixOutcomesAreReadyForBothLogSavePaths() {
         for (level in Level.values()) {
+            val expectedLogTitle = when (level) {
+                Level.LOTS -> "У меня много свободного времени"
+                Level.SOME -> "У меня есть немного свободного времени"
+                Level.BUSY -> "Свободного времени почти нет"
+                Level.BALANCED -> "Меня устраивает текущая нагрузка"
+            }
             val choices = if (level.hasFreeTime) listOf(true, false) else listOf(null)
             for (choice in choices) {
                 val row = LogDB().apply { id = 15; author = 54; dt_action = 1_800_000_000L }
@@ -129,7 +135,7 @@ class WorkloadSurveyTest {
                     assertEquals("777", upload.tp)
                     assertEquals(level.code.toString(), upload.obj_id)
                     assertEquals(if (choice == true) "1" else "0", upload.obj_id2)
-                    assertEquals(level.title + suffix, upload.comments)
+                    assertEquals(expectedLogTitle + suffix, upload.comments)
                 }
             }
         }

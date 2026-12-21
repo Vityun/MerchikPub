@@ -168,7 +168,10 @@ object ChatNotifications {
             id = View.generateViewId()
             setContent {
                 MerchikTheme {
-                    ChatNoticeStack(displayed, clearing, ::open, ::dismiss, ::dismissAll) {
+                    ChatNoticeStack(
+                        displayed, clearing, ::open, ::dismiss, ::dismissAll,
+                        takeFeedback = queue::takeFeedback
+                    ) {
                         removeOverlay()
                         if (live.isNotEmpty() || previews.isNotEmpty() || previewSequence != null) render()
                     }
@@ -226,6 +229,7 @@ object ChatNotifications {
         previewTimer = null
         previewSequence = null
         previews = emptyList()
+        queue.resetPreviewFeedback()
     }
 
     private fun schedulePreview() {

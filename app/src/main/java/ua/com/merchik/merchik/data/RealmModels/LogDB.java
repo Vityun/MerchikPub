@@ -29,6 +29,7 @@ public class LogDB extends RealmObject implements DataObjectUI{
     private String client_id;
     private Integer addr_id;
     private Long obj_id;
+    @SerializedName(value = "user_id", alternate = {"author"})
     private Integer author;
     private Long dt;
     private String session;

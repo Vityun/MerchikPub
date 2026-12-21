@@ -99,6 +99,7 @@ import ua.com.merchik.merchik.data.RealmModels.WpDataDB;
 import ua.com.merchik.merchik.data.RetrofitResponse.models.RecentItem;
 import ua.com.merchik.merchik.data.RetrofitResponse.models.ReportHint;
 import ua.com.merchik.merchik.data.RetrofitResponse.models.ReportHintList;
+import ua.com.merchik.merchik.data.TovarFieldLabels;
 import ua.com.merchik.merchik.data.TovarOptions;
 import ua.com.merchik.merchik.database.realm.RealmManager;
 import ua.com.merchik.merchik.database.realm.tables.OptionsRealm;
@@ -430,7 +431,7 @@ public class RecycleViewDRAdapterTovar extends RecyclerView.Adapter<RecycleViewD
                 String tovarId = list.getiD();
 
 
-                imageView.setImageResource(R.mipmap.merchik);
+                imageView.setImageResource(R.drawable.brand_logo);
 
                 String weightString = String.format("%s, %s", list.getWeight(), list.getBarcode());
                 name.setText(list.getNm() + " (" + list.getiD() + ")");
@@ -605,7 +606,7 @@ public class RecycleViewDRAdapterTovar extends RecyclerView.Adapter<RecycleViewD
 
                     OldDateOstatok isOld = isOldOstatokDate(ostatokDate);
 
-                    String balanceTxt = String.format("Ост: %s / %s", balanceData, balanceDate);
+                    String balanceTxt = String.format(TovarFieldLabels.STOCK_SHORT + " %s / %s", balanceData, balanceDate);
 
                     CharSequence text = Html.fromHtml("<u>" + balanceTxt + "</u>");
 
@@ -671,10 +672,10 @@ public class RecycleViewDRAdapterTovar extends RecyclerView.Adapter<RecycleViewD
 
                         SpannableStringBuilder stringBuilder = new SpannableStringBuilder();
 
-                        CharSequence addres = Html.fromHtml("<b>Адрес: </b>" + SQL_DB.addressDao().getById(addressId).nm + "<br>");
-                        CharSequence client = Html.fromHtml("<b>Клиент: </b>" + SQL_DB.customerDao().getById(clientId).nm + "<br>");
+                        CharSequence addres = Html.fromHtml("<b>Адреса: </b>" + SQL_DB.addressDao().getById(addressId).nm + "<br>");
+                        CharSequence client = Html.fromHtml("<b>Клієнт: </b>" + SQL_DB.customerDao().getById(clientId).nm + "<br>");
 
-                        CharSequence tovarCode = Html.fromHtml("<b>Код товара: </b>" + list.getiD() + "<br>");
+                        CharSequence tovarCode = Html.fromHtml("<b>Код товару: </b>" + list.getiD() + "<br>");
                         CharSequence tovar = Html.fromHtml("<b>Товар: </b>" + list.getNm() + "<br>");
                         CharSequence barcode = Html.fromHtml("<b>Штрихкод: </b>" + list.getBarcode() + "<br>");
 
@@ -683,7 +684,7 @@ public class RecycleViewDRAdapterTovar extends RecyclerView.Adapter<RecycleViewD
                         if (articulStr != null && !articulStr.equals("")) {
                             articul = Html.fromHtml("<b>Артикул: </b>" + articulStr + "<br>");
                         } else {
-                            articul = Html.fromHtml("<b>Артикул: </b>(нет данных) <br>");
+                            articul = Html.fromHtml("<b>Артикул: </b>(немає даних) <br>");
                         }
 
                         stringBuilder.append(addres);   // Адрес
@@ -695,19 +696,19 @@ public class RecycleViewDRAdapterTovar extends RecyclerView.Adapter<RecycleViewD
                         stringBuilder.append(articul);    // Артикул товара
 
                         if (isOld.equals(OldDateOstatok.OLD) || isOld.equals(OldDateOstatok.ELDEST)) {
-                            CharSequence date = Html.fromHtml("<strong>Дата остатков: </strong><font color='#e6e6e6'>" + finalBalanceDate + "</font><br>");
+                            CharSequence date = Html.fromHtml("<strong>Дата залишків: </strong><font color='#e6e6e6'>" + finalBalanceDate + "</font><br>");
                             stringBuilder.append(date);     // Дата остатков
 
-                            CharSequence ostatokChar = Html.fromHtml("<b>Остаток: </b><font color='#e6e6e6'>Устарел</font>" + "<br><br>");
+                            CharSequence ostatokChar = Html.fromHtml("<b>" + TovarFieldLabels.STOCK + " </b><font color='#e6e6e6'>Застарілий</font>" + "<br><br>");
                             stringBuilder.append(ostatokChar);       // Остаток
-                            stringBuilder.append(Html.fromHtml("Данные об остатке <font color='#e6e6e6'>устарели</font>"));
+                            stringBuilder.append(Html.fromHtml("Дані про залишок <font color='#e6e6e6'>застаріли</font>"));
                         } else {
-                            CharSequence date = Html.fromHtml("<strong>Дата остатков: </strong><font color='#00A800'>" + finalBalanceDate + "</font><br>");
+                            CharSequence date = Html.fromHtml("<strong>Дата залишків: </strong><font color='#00A800'>" + finalBalanceDate + "</font><br>");
                             stringBuilder.append(date);     // Дата остатков
 
-                            CharSequence ostatokChar = Html.fromHtml("<b>Остаток: </b><font color='#00A800'>" + finalBalanceData + "</font> <b>шт</b>" + "<br><br>");
+                            CharSequence ostatokChar = Html.fromHtml("<b>" + TovarFieldLabels.STOCK + " </b><font color='#00A800'>" + finalBalanceData + "</font> <b>шт</b>" + "<br><br>");
                             stringBuilder.append(ostatokChar);       // Остаток
-                            stringBuilder.append(Html.fromHtml("Данные об остатке <b><font color='#00A800'>актуальны</font></b>"));
+                            stringBuilder.append(Html.fromHtml("Дані про залишок <b><font color='#00A800'>актуальні</font></b>"));
                         }
 
                         // Додаємо пробільчики, для того щоб не поряд була вся інфа
@@ -717,7 +718,7 @@ public class RecycleViewDRAdapterTovar extends RecyclerView.Adapter<RecycleViewD
                         stringBuilder.append(oborotVed);
 
                         DialogData dialog = new DialogData(mContext);
-                        dialog.setTitle("Остатки товара в ТТ");
+                        dialog.setTitle(TovarFieldLabels.STOCK_DIALOG);
                         dialog.setText(stringBuilder);
                         dialog.setBarcodeCopy(list.getBarcode());
                         dialog.show();
@@ -1210,8 +1211,8 @@ public class RecycleViewDRAdapterTovar extends RecyclerView.Adapter<RecycleViewD
                         String src = stackPhotoDB.getPhoto_num();
                         Glide.with(imageView)
                                 .load(src) // может быть file path или content://
-                                .placeholder(R.mipmap.merchik)
-                                .error(R.mipmap.merchik)
+                                .placeholder(R.drawable.brand_logo)
+                                .error(R.drawable.brand_logo)
                                 .override(200, 200) // если хочешь миниатюру
                                 .into(imageView);
 //                        File file = new File(stackPhotoDB.getPhoto_num());
@@ -1343,8 +1344,8 @@ public class RecycleViewDRAdapterTovar extends RecyclerView.Adapter<RecycleViewD
                         dialog.setOperationTextData(promoDB != null ? promoDB.getNm() : reportPrepareDB.getAkciyaId());
 
                         Map<Integer, String> map = new HashMap<>();
-                        map.put(2, "Акция отсутствует");
-                        map.put(1, "Есть акция");
+                        map.put(2, TovarFieldLabels.PROMOTION_ABSENT);
+                        map.put(1, TovarFieldLabels.PROMOTION_PRESENT);
 
                         String akciya = map.get(Integer.parseInt(reportPrepareDB.getAkciya()));
 
@@ -1440,7 +1441,7 @@ public class RecycleViewDRAdapterTovar extends RecyclerView.Adapter<RecycleViewD
                     });
                 }
 
-                dialog.setCancel("Пропустить", () -> closeDialogRule(dialog, () -> {
+                dialog.setCancel(TovarFieldLabels.SKIP, () -> closeDialogRule(dialog, () -> {
                     dialog.dismiss();
                     dialogShowRule(list, tpl, reportPrepareDB, tovarId, cd2, clientId, finalBalanceData1, finalBalanceDate1, clickType);
                 }));
@@ -1627,7 +1628,7 @@ public class RecycleViewDRAdapterTovar extends RecyclerView.Adapter<RecycleViewD
                                     }
 
                                     if (!existError && tpl.getOptionShort().equals("В")) {
-                                        TovarOptions to = new TovarOptions(ERROR_ID, "Ш", "Ошибка товара", "error_id", "main", 135592, 157242);
+                                        TovarOptions to = new TovarOptions(ERROR_ID, "Ш", TovarFieldLabels.ERROR_ID, "error_id", "main", 135592, 157242);
                                         showDialog(list, to, reportPrepareDB, tovarId, String.valueOf(codeDad2), clientId, finalBalanceData1, finalBalanceDate1, true, false);
                                         if (dialogList.size() > 0 /*&& dialogList.get(0).tovarOptions.getOptionShort().equals("P")*/) {
                                             Collections.swap(dialogList, 0, 1);
@@ -1803,15 +1804,15 @@ public class RecycleViewDRAdapterTovar extends RecyclerView.Adapter<RecycleViewD
                         }
                     }
 
-                    map.put(0, "Оберіть тип акції");
+                    map.put(0, TovarFieldLabels.CHOOSE_PROMOTION);
 
                     return map;
 
                 case AKCIYA:
-                    map.put(2, "Акция отсутствует");
-                    map.put(1, "Есть акция");
+                    map.put(2, TovarFieldLabels.PROMOTION_ABSENT);
+                    map.put(1, TovarFieldLabels.PROMOTION_PRESENT);
 
-                    map.put(0, "Оберіть наявність акції");
+                    map.put(0, TovarFieldLabels.CHOOSE_PRESENCE);
 
                     return map;
 
@@ -1841,23 +1842,7 @@ public class RecycleViewDRAdapterTovar extends RecyclerView.Adapter<RecycleViewD
 
                 String title = TovarRequisites.optionTitleForVisit(tpl, String.valueOf(codeDad2));
 
-                if (DetailedReportActivity.rpThemeId == 1178) {
-                    if (tpl.getOptionId().contains(578) || tpl.getOptionId().contains(1465)) {
-                        title = "Кол-во выкуп. товара";
-                    }
-
-                    if (tpl.getOptionId().contains(579)) {
-                        title = "Цена выкуп. товара";
-                    }
-                }
-
-                if (DetailedReportActivity.rpThemeId == 33) {
-                    if (tpl.getOptionId().contains(587)) {
-                        title = "Кол-во заказанного товара";
-                    }
-                }
-
-                res.row1Text = title;
+                res.row1Text = TovarFieldLabels.forTheme(tpl, DetailedReportActivity.rpThemeId, title);
                 res.row1TextValue = "";
                 res.row2TextValue = tovar.getNm();
                 res.row3TextValue = weightString;
@@ -1865,11 +1850,11 @@ public class RecycleViewDRAdapterTovar extends RecyclerView.Adapter<RecycleViewD
 
                 res.row4TextValue = RealmManager.getNmById(tovar.getManufacturerId()) != null ? RealmManager.getNmById(tovar.getManufacturerId()).getNm() : "";
 
-                res.row5Text = "Ост.:";
+                res.row5Text = TovarFieldLabels.STOCK;
                 res.row5TextValue = finalBalanceData1 + " шт на " + finalBalanceDate1;
 
                 if (reportPrepareDB.facesPlan != null && reportPrepareDB.facesPlan > 0) {
-                    res.row6Text = "План фейс.:";
+                    res.row6Text = TovarFieldLabels.PLANNED_FACES;
                     res.row6TextValue = "" + reportPrepareDB.facesPlan;
                 }
             } catch (Exception e) {

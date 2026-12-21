@@ -222,14 +222,14 @@ class UsersSDBViewModel @Inject constructor(
             else -> RoomManager.SQL_DB.usersDao().all2
         }
 
+        val userFilter = FilteringDialogDataHolder.instance().filters?.items?.firstOrNull { it.clazz == table }
+        val byId = userFilter?.leftField == "user_id" && userFilter.rightField == "id"
         val data = repository.toItemUIList(TradeMarkDB::class, usersSDBList, contextUI, null)
             .map {
-                val selected = contextUI != ContextUI.USERS_SDB_FROM_EKL && FilteringDialogDataHolder.instance()
-                    .filters
-                    ?.items
-                    ?.firstOrNull { it.clazz == table }
-                    ?.rightValuesRaw
-                    ?.contains((it.rawObj.firstOrNull { it is UsersSDB } as? UsersSDB)?.fio.toString()) == true
+                val user = it.rawObj.firstOrNull { it is UsersSDB } as? UsersSDB
+                val value = if (byId) user?.id else user?.fio
+                val selected = contextUI != ContextUI.USERS_SDB_FROM_EKL &&
+                    userFilter?.rightValuesRaw?.contains(value.toString()) == true
                 it.copy(selected = selected)
             }
         Log.e("getItems", "data.sise: ${data.size}")
@@ -248,7 +248,8 @@ class UsersSDBViewModel @Inject constructor(
                         val rightValuesUI = mutableListOf<String>()
                         itemsUI.forEach {
                             (it.rawObj.firstOrNull() as? UsersSDB)?.let {
-                                rightValuesRaw.add(it.fio.toString())
+                                val byId = itemFilter.leftField == "user_id" && itemFilter.rightField == "id"
+                                rightValuesRaw.add(if (byId) it.id.toString() else it.fio.toString())
                                 rightValuesUI.add(it.fio)
                             }
                         }

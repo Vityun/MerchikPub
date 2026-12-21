@@ -15,7 +15,7 @@ public class TovarPromotionPhotoTitleTest {
     }
 
     @Test public void fallsBackOnlyForMissingRowOrName() {
-        String fallback = "Фото Акцiйного товара з цiнником";
+        String fallback = "Фото акційного товару з цінником";
         assertEquals(fallback, TovarRequisites.promotionPhotoTitle(null));
         ImagesTypeListSDB type = new ImagesTypeListSDB();
         for (String name : new String[]{null, "", "  "}) {

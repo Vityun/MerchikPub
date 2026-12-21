@@ -33,6 +33,7 @@ import ua.com.merchik.merchik.data.RealmModels.OptionsDB;
 import ua.com.merchik.merchik.data.RealmModels.ReportPrepareDB;
 import ua.com.merchik.merchik.data.RealmModels.TovarDB;
 import ua.com.merchik.merchik.data.RealmModels.WpDataDB;
+import ua.com.merchik.merchik.data.TovarFieldLabels;
 import ua.com.merchik.merchik.data.TovarOptions;
 import ua.com.merchik.merchik.database.realm.RealmManager;
 import ua.com.merchik.merchik.database.realm.tables.ReportPrepareRealm;
@@ -204,12 +205,12 @@ public class OptionControlFaceCount<T> extends OptionControl {
             return;
         }
         DialogData editor = productEditor(editorContext, productId, current,
-                new TovarOptions(Globals.OptionControlName.FACE, "F", "Количество фейсов",
+                new TovarOptions(Globals.OptionControlName.FACE, "F", TovarFieldLabels.FACE,
                         "face", "main", OPTION_CONTROL_FACE_COUNT_ID));
         Runnable next = () -> {
             if (optionMessage.isAttachedToWindow()) showPromotionEditor(optionMessage, productId);
         };
-        editor.setCancel("Пропустить", () -> {
+        editor.setCancel(TovarFieldLabels.SKIP, () -> {
             editor.setOnDismissAction(next);
             editor.dismiss();
         });
@@ -254,14 +255,14 @@ public class OptionControlFaceCount<T> extends OptionControl {
             return;
         }
         DialogData editor = productEditor(editorContext, productId, current,
-                new TovarOptions(Globals.OptionControlName.AKCIYA_ID, "А", "Акция", "akciya_id", "main", 80977));
+                new TovarOptions(Globals.OptionControlName.AKCIYA_ID, "А", TovarFieldLabels.AKCIYA_ID, "akciya_id", "main", 80977));
         PromotionRequisite.configureSelectors(editor, current);
         editor.setOperation(DialogData.Operations.DoubleSpinner, current.getAkciyaId(), Collections.emptyMap(), () -> {
             if (!PromotionRequisite.save(current, editor.getOperationResult(), editor.getOperationResult2())) {
                 Toast.makeText(editorContext, "Запись товара не найдена. Обновите список товаров.", Toast.LENGTH_LONG).show();
             }
         });
-        editor.setCancel("Пропустить", editor::dismiss);
+        editor.setCancel(TovarFieldLabels.SKIP, editor::dismiss);
         editor.show();
     }
 
