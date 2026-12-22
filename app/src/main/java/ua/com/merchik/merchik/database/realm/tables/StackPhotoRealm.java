@@ -21,6 +21,7 @@ import ua.com.merchik.merchik.Globals;
 import ua.com.merchik.merchik.Utils.PhotoEvidencePolicy;
 import ua.com.merchik.merchik.Utils.ReportPhotos;
 import ua.com.merchik.merchik.ServerExchange.PhotoCommentSync;
+import ua.com.merchik.merchik.ServerExchange.VisitRecoveryEdits;
 import ua.com.merchik.merchik.ServerExchange.StackPhotoSyncPolicy;
 import ua.com.merchik.merchik.ServerExchange.TarCommentPhotoLinks;
 import ua.com.merchik.merchik.data.RealmModels.StackPhotoDB;
@@ -31,7 +32,9 @@ import ua.com.merchik.merchik.database.realm.RealmManager;
 public class StackPhotoRealm {
 
     public static boolean insertGalleryPhotoIfNew(StackPhotoDB photo) {
-        return insertGalleryPhotoIfNew(INSTANCE, photo);
+        boolean inserted = insertGalleryPhotoIfNew(INSTANCE, photo);
+        if (inserted) VisitRecoveryEdits.record(photo.getCode_dad2());
+        return inserted;
     }
 
     static boolean insertGalleryPhotoIfNew(Realm db, StackPhotoDB photo) {
@@ -101,9 +104,27 @@ public class StackPhotoRealm {
         return saved;
     }
 
+    private static boolean editPhoto(StackPhotoDB snapshot, String operation, PhotoUpdate edit) {
+        long[] editedVisit = {0};
+        boolean saved = updateExisting(snapshot, operation, current -> {
+            String comment = current.getComment();
+            String mark = current.getMark();
+            Integer dvi = current.isDvi();
+            if (!edit.apply(current)) return false;
+            if (!java.util.Objects.equals(comment, current.getComment())
+                    || !java.util.Objects.equals(mark, current.getMark())
+                    || !java.util.Objects.equals(dvi, current.isDvi())) {
+                editedVisit[0] = current.getCode_dad2();
+            }
+            return true;
+        });
+        if (saved && editedVisit[0] > 0) VisitRecoveryEdits.record(editedVisit[0]);
+        return saved;
+    }
+
     public static boolean saveComment(StackPhotoDB snapshot, String text) {
         long now = System.currentTimeMillis() / 1000;
-        boolean saved = updateExisting(snapshot, "editComment", current -> {
+        boolean saved = editPhoto(snapshot, "editComment", current -> {
             StackPhotoSyncPolicy.editComment(current, text, now);
             return true;
         });
@@ -116,7 +137,7 @@ public class StackPhotoRealm {
 
     public static boolean saveRating(StackPhotoDB snapshot, String mark, String comment) {
         long now = System.currentTimeMillis() / 1000;
-        boolean saved = updateExisting(snapshot, "editRating", current -> {
+        boolean saved = editPhoto(snapshot, "editRating", current -> {
             current.setMark(mark);
             current.setMarkUpload(true);
             if (comment != null) StackPhotoSyncPolicy.editComment(current, comment, now);
@@ -133,7 +154,7 @@ public class StackPhotoRealm {
 
     public static boolean saveDvi(StackPhotoDB snapshot, int dvi) {
         long now = System.currentTimeMillis() / 1000;
-        boolean saved = updateExisting(snapshot, "editDvi", current -> {
+        boolean saved = editPhoto(snapshot, "editDvi", current -> {
             StackPhotoSyncPolicy.editDvi(current, dvi, now);
             return true;
         });

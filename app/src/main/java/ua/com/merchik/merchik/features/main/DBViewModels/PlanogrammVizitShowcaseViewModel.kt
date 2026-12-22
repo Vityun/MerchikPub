@@ -13,6 +13,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import io.reactivex.rxjava3.schedulers.Schedulers
 import org.json.JSONObject
 import ua.com.merchik.merchik.Globals
+import ua.com.merchik.merchik.ServerExchange.VisitRecoveryEdits
 import ua.com.merchik.merchik.data.Database.Room.AddressSDB
 import ua.com.merchik.merchik.data.Database.Room.CustomerSDB
 import ua.com.merchik.merchik.data.Database.Room.Planogram.PlanogrammVizitShowcaseSDB
@@ -602,10 +603,20 @@ class PlanogrammVizitShowcaseViewModel @Inject constructor(
         }
 
         if (newRecords.isNotEmpty()) {
+            val author = Globals.getCurrentUserId()
+            val dad2 = code_dad2.value
             SQL_DB.planogrammVizitShowcaseDao().insertAll(newRecords)
                 .subscribeOn(Schedulers.io())
                 .subscribe(
-                    { Log.d("DB_INSERT", "++++") },
+                    {
+                        var changed = false
+                        for (row in newRecords) {
+                            val selection = showcaseList.firstOrNull { it.id == row.id } ?: continue
+                            if (selection.selectionSaved(row.showcase_id, row.showcase_photo_id,
+                                    row.photo_do_id, row.photo_do_hash)) changed = true
+                        }
+                        if (changed) VisitRecoveryEdits.record(author, dad2)
+                    },
                     { error -> Globals.writeToMLOG("ERROR", "PlanogrammVizitShowcaseViewModel.getItems","Ошибка при сохранении: ${error.message}") }
                 )
         }

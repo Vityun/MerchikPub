@@ -7,7 +7,19 @@ class VizitShowcase(
     var showcasePhotoId: Int = 0,
     var photoDoId: Int = 0,
     var photoDoHash: String = ""
-)
+) {
+    // The holder starts with the downloaded selection and is then edited by the pickers.
+    // A refresh can write the same selection again without a new user action.
+    private var savedSelection = listOf(showcaseId, showcasePhotoId, photoDoId, photoDoHash)
+
+    @Synchronized
+    fun selectionSaved(showcase: Int?, showcasePhoto: Int?, beforePhoto: Int?, beforeHash: String?): Boolean {
+        val saved = listOf(showcase ?: 0, showcasePhoto ?: 0, beforePhoto ?: 0, beforeHash.orEmpty())
+        if (saved == savedSelection) return false
+        savedSelection = saved
+        return true
+    }
+}
 
 
 // Хранилище данных

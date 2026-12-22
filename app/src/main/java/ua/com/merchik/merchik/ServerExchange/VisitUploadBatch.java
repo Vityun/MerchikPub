@@ -5,6 +5,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 
 import java.util.ArrayList;
+import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -72,17 +73,32 @@ public final class VisitUploadBatch {
     // Conduct-only HTTP receipts. Never replace StackPhotoDB's normal upload state.
     public Map<String, String> photoHttpReceipts = new LinkedHashMap<>();
     public java.util.Set<Integer> recoveryMessages = new java.util.HashSet<>();
+    // This journal is already scoped by user and dad2. Message IDs alone cannot stop a
+    // server that creates a different failure notification for every identical upload.
+    private String recoveryApprovalId;
+    long recoveryEditVersion;
+
+    boolean allowsRecovery(String approvalId, long editVersion) {
+        return recoveryMessages.isEmpty() || editVersion > recoveryEditVersion
+                || (approvalId != null && !approvalId.equals(recoveryApprovalId));
+    }
 
     public boolean retryAfterConductFailure(int messageId) {
-        return retryAfterConductFailures(java.util.Collections.singleton(messageId));
+        return retryAfterConductFailures(Collections.singleton(messageId));
     }
 
     boolean retryAfterConductFailures(java.util.Set<Integer> messageIds) {
+        return retryAfterConductFailures(messageIds, null, 0);
+    }
+
+    boolean retryAfterConductFailures(java.util.Set<Integer> messageIds, String approvalId, long editVersion) {
         for (Integer id : messageIds) {
             if (id == null || id <= 0) throw new IllegalArgumentException("Missing failure message ID");
         }
-        if (!recoveryMessages.addAll(messageIds)) return false;
-        // A new conduct failure requests a fresh attempt, not reuse of a rejected photo's HTTP receipt.
+        if (!allowsRecovery(approvalId, editVersion) || !recoveryMessages.addAll(messageIds)) return false;
+        recoveryApprovalId = approvalId;
+        recoveryEditVersion = editVersion;
+        // Only an eligible recovery may invalidate previously confirmed uploads.
         if (photoHttpReceipts != null) photoHttpReceipts.keySet().removeIf(id -> {
             Row comment = rows.get(Kind.PHOTO_COMMENT + ":" + id);
             return comment == null || !comment.requiredWarehouseComment;
@@ -100,8 +116,8 @@ public final class VisitUploadBatch {
                 default: break;
             }
         }
+        if (complete) retryAfter = 0;
         complete = false;
-        retryAfter = 0;
         return true;
     }
 

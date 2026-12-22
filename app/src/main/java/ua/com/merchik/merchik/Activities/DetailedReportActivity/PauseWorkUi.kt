@@ -44,6 +44,7 @@ import androidx.compose.ui.platform.ViewCompositionStrategy
 import io.realm.Realm
 import kotlinx.coroutines.delay
 import ua.com.merchik.merchik.Globals
+import ua.com.merchik.merchik.ServerExchange.VisitRecoveryEdits
 import ua.com.merchik.merchik.R
 import ua.com.merchik.merchik.Utils.TrustedTime
 import ua.com.merchik.merchik.data.Database.Room.WPDataPauseSDB
@@ -102,7 +103,10 @@ object PauseWorkStateHolder {
             }
 
             runCatching {
-                dao()?.insertSync(row)
+                dao()?.let {
+                    it.insertSync(row)
+                    VisitRecoveryEdits.record(codeDad2)
+                }
             }.onFailure {
                 logError("start.insertSync", it)
             }
@@ -136,11 +140,8 @@ object PauseWorkStateHolder {
         val stateBeforeStop = states[codeDad2]
         val nowSeconds = currentTimeSeconds()
         runCatching {
-            dao()?.finishActivePauseSync(
-                codeDad2,
-                nowSeconds,
-                nowSeconds
-            )
+            val finished = dao()?.finishActivePauseSync(codeDad2, nowSeconds, nowSeconds) ?: 0
+            if (finished > 0) VisitRecoveryEdits.record(codeDad2)
         }.onFailure {
             logError("stop.finishActivePauseSync", it)
         }

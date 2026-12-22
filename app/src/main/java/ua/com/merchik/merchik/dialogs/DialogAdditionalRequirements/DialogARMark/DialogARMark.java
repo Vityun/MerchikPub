@@ -24,6 +24,7 @@ import android.widget.Toast;
 import java.util.Collections;
 
 import ua.com.merchik.merchik.Globals;
+import ua.com.merchik.merchik.ServerExchange.VisitRecoveryEdits;
 import ua.com.merchik.merchik.R;
 import ua.com.merchik.merchik.ViewHolders.Clicks;
 import ua.com.merchik.merchik.data.Database.Room.AdditionalMaterialsJOIN.AdditionalMaterialsJOINAdditionalMaterialsAddressSDB;
@@ -373,6 +374,7 @@ public class DialogARMark {
         }
 
         ratingBar.setOnRatingBarChangeListener((ratingBar, rating, fromUser) -> {
+            if (!fromUser) return;
             int rate = (int) rating;
             ratingBar.setRating(rate);
 
@@ -429,6 +431,7 @@ public class DialogARMark {
             vote.comments = comment;
 
             SQL_DB.votesDao().insertAll(Collections.singletonList(vote));
+            VisitRecoveryEdits.record(vote.codeDad2);
         }
 
 //        AdditionalRequirementsMarkRealm.setNewMark(markDB);

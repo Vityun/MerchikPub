@@ -192,7 +192,7 @@ public final class WebSocketManager extends WebSocketListener {
                 });
             }
         } catch (RuntimeException e) {
-            host.log("invalid frame: " + e.getClass().getSimpleName());
+            host.log(WebSocketFrameDiagnostics.describe(text, e));
         }
     }
 

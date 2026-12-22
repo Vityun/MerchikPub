@@ -6,6 +6,26 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class ReportConductStateTest {
+    @Test public void onlyApprovalCreatesANewRecoveryAttemptEvenWithinTheSameSecond() {
+        ReportConductState state = new ReportConductState();
+        assertNull(state.approvalId);
+        state.approve();
+        state.approvedAtSeconds = 100;
+        String attempt = state.approvalId;
+        assertNotNull(attempt);
+        assertTrue(state.predatesApproval(99));
+        assertFalse(state.predatesApproval(100));
+        state.completeFromServer(true, "accepted");
+        assertTrue(state.rejectFromChat(100));
+        state = restored(state);
+        assertEquals(attempt, state.approvalId);
+        assertFalse(state.rejectFromChat(101));
+        assertEquals(attempt, state.approvalId);
+        state.approve();
+        state.approvedAtSeconds = 100;
+        assertNotEquals(attempt, state.approvalId);
+    }
+
     @Test public void chatFailureStopsLostResponseRetryAndInvalidatesLateCallback() {
         ReportConductState state = new ReportConductState();
         state.approve();

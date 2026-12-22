@@ -36,6 +36,7 @@ import ua.com.merchik.merchik.Activities.TaskAndReclamations.TARActivity;
 import ua.com.merchik.merchik.Activities.TaskAndReclamations.TARViewModel;
 import ua.com.merchik.merchik.FabYoutube;
 import ua.com.merchik.merchik.Globals;
+import ua.com.merchik.merchik.ServerExchange.VisitRecoveryEdits;
 import ua.com.merchik.merchik.MakePhoto.MakePhoto;
 import ua.com.merchik.merchik.R;
 import ua.com.merchik.merchik.data.Database.Room.TasksAndReclamationsSDB;
@@ -154,11 +155,17 @@ public class Tab3Fragment extends Fragment {
         }
 
         try {
+            String previousHash = storedComment.photo_hash;
+            String previousId = storedComment.getPhoto();
             RealmManager.INSTANCE.executeTransaction(realm -> {
                 TARCommentPhoto.attach(realm, storedComment, photoDB);
                 storedComment.dtUpdate = System.currentTimeMillis() / 1000;
                 storedComment.startUpdate = true;
             });
+            if (!java.util.Objects.equals(previousHash, storedComment.photo_hash)
+                    || !java.util.Objects.equals(previousId, storedComment.getPhoto())) {
+                VisitRecoveryEdits.record(VisitRecoveryEdits.taskVisit(tarData));
+            }
         } catch (RuntimeException e) {
             Globals.writeToMLOG("ERROR", "Tab3Fragment/setPhotoTARComment", "Could not attach photo: " + e);
             Toast.makeText(requireContext(), "Не вдалося додати фото до відповіді.", Toast.LENGTH_LONG).show();
@@ -293,6 +300,7 @@ public class Tab3Fragment extends Fragment {
                 if (selected != null) TARCommentPhoto.attach(realm, row, selected);
                 realm.copyToRealm(row);
             });
+            VisitRecoveryEdits.record(author, VisitRecoveryEdits.taskVisit(tarData));
             Globals.writeToMLOG("INFO", "Tab3Fragment.dialog.clickSave",
                     "Saved reply " + row.getID() + ", photo=" + row.getPhoto());
 

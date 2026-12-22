@@ -18,6 +18,7 @@ import java.util.Set;
 import ua.com.merchik.merchik.Activities.MyApplication;
 import ua.com.merchik.merchik.Globals;
 import ua.com.merchik.merchik.Options.ReportConductManager;
+import ua.com.merchik.merchik.Options.ReportConductState;
 import ua.com.merchik.merchik.data.Database.Room.Chat.ChatSDB;
 import ua.com.merchik.merchik.data.RealmModels.WpDataDB;
 import ua.com.merchik.merchik.database.realm.RealmManager;
@@ -119,11 +120,17 @@ public final class ReportConductRecovery {
 
     private static void recover(int user, long dad2, ReportConductFailure.Group group) {
         try {
-            ReportConductManager.onChatConductFailure(dad2, group.latestTime);
-            if (!VisitUploadSync.retryAfterConductFailure(user, dad2, group.messageIds)) return;
+            ReportConductState state = ReportConductManager.onChatConductFailure(dad2, group.latestTime);
+            String action = "STALE";
+            if (state == null || !state.predatesApproval(group.latestTime)) {
+                VisitUploadSync.RecoveryResult result = VisitUploadSync.retryAfterConductFailure(
+                        user, dad2, group.messageIds, state == null ? null : state.approvalId);
+                if (result == VisitUploadSync.RecoveryResult.DEFERRED) return;
+                action = result.name();
+            }
             acknowledge(user, group.messageIds);
-            Globals.writeToMLOG("INFO", "ReportConductRecovery", "queued messages=" + group.messageIds
-                    + ", dad2=" + dad2 + ", upload_only=true");
+            Globals.writeToMLOG("INFO", "ReportConductRecovery", "action=" + action
+                    + ", dad2=" + dad2 + ", messages=" + group.messageIds.size() + ", upload_only=true");
         } catch (Exception error) {
             Globals.writeToMLOG("ERROR", "ReportConductRecovery", "Recovery retained: dad2=" + dad2
                     + ", error=" + error.getClass().getSimpleName());
@@ -131,7 +138,8 @@ public final class ReportConductRecovery {
     }
 
     private static synchronized void acknowledge(int user, Set<Integer> messageIds) {
-        // Only after the visit journal contains the entire group, including replayed messages.
+        // A queued replay is durable. Skipped notifications are consumed here too, so they
+        // cannot block the next manual decision or consume its one recovery.
         SharedPreferences.Editor editor = prefs().edit();
         for (int id : messageIds) editor.putBoolean(ReportConductFailure.key(user, id), true);
         if (!editor.commit()) {

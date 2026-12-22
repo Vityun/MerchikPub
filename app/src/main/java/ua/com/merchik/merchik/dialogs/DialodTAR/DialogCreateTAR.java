@@ -27,6 +27,7 @@ import io.reactivex.rxjava3.observers.DisposableCompletableObserver;
 import io.reactivex.rxjava3.schedulers.Schedulers;
 import io.realm.RealmObject;
 import ua.com.merchik.merchik.Globals;
+import ua.com.merchik.merchik.ServerExchange.VisitRecoveryEdits;
 import ua.com.merchik.merchik.R;
 import ua.com.merchik.merchik.ViewHolders.Clicks;
 import ua.com.merchik.merchik.data.Database.Room.OpinionSDB;
@@ -587,6 +588,7 @@ public class DialogCreateTAR extends DialogData {
                 task.uploadStatus = 1;
 
                 SQL_DB.tarDao().insertData(Collections.singletonList(task))
+                        .doOnComplete(VisitRecoveryEdits.afterTaskSave(task, true))
                         .subscribeOn(Schedulers.io())
                         .observeOn(AndroidSchedulers.mainThread())
                         .subscribe(new DisposableCompletableObserver() {

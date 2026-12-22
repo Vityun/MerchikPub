@@ -58,6 +58,7 @@ import retrofit2.Callback;
 import retrofit2.Response;
 import ua.com.merchik.merchik.Activities.Features.FeaturesActivity;
 import ua.com.merchik.merchik.Globals;
+import ua.com.merchik.merchik.ServerExchange.VisitRecoveryEdits;
 import ua.com.merchik.merchik.R;
 import ua.com.merchik.merchik.ServerExchange.ErrorData;
 import ua.com.merchik.merchik.ServerExchange.ErrorParams;
@@ -1272,10 +1273,14 @@ public class DialogEKL {
                                 Log.e("DialogEKL", "responseCheckEKLCode_3.1: " + data);
 
                                 if (ekl_sdb.id != null) {
-                                    ekl_sdb.code = editText.getText().toString();
+                                    String enteredCode = editText.getText().toString();
+                                    boolean changed = !Objects.equals(enteredCode, ekl_sdb.code)
+                                            || !Objects.equals(finalCode, ekl_sdb.eklCode);
+                                    ekl_sdb.code = enteredCode;
                                     ekl_sdb.eklCode = finalCode;
                                     ekl_sdb.vpi = System.currentTimeMillis();
                                     SQL_DB.eklDao().insertAll(Collections.singletonList(ekl_sdb));
+                                    if (changed && ekl_sdb.dad2 != null) VisitRecoveryEdits.record(ekl_sdb.dad2);
                                 }
 
                                 DataEKL ekl = new DataEKL();

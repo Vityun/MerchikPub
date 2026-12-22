@@ -81,6 +81,7 @@ import ua.com.merchik.merchik.Activities.WorkPlanActivity.WPDataActivity;
 import ua.com.merchik.merchik.Activities.WorkPlanActivity.feature.helpers.ScrollDataHolder;
 import ua.com.merchik.merchik.Clock;
 import ua.com.merchik.merchik.Globals;
+import ua.com.merchik.merchik.ServerExchange.VisitRecoveryEdits;
 import ua.com.merchik.merchik.Options.ReportConductUi;
 import ua.com.merchik.merchik.MakePhoto.MakePhoto;
 import ua.com.merchik.merchik.MakePhoto.MakePhotoFromGalery;
@@ -1465,6 +1466,7 @@ public class DetailedReportActivity extends toolbar_menus {
                 Globals.writeToMLOG("INFO", "requestCode == 201 && resultCode == RESULT_OK/photo_save", "photoSave: " + JsonLogUtils.stackPhoto(photo));
 
                 StackPhotoRealm.setAll(Collections.singletonList(photo));
+                VisitRecoveryEdits.record(photo.getCode_dad2());
                 MakePhoto.clearPendingPhoto(activity);
                 return true;
             } catch (OutOfMemoryError e) {
@@ -1618,7 +1620,7 @@ public class DetailedReportActivity extends toolbar_menus {
 
             stackPhotoDB.setPhoto_num(photoFile.getAbsolutePath());
 
-            RealmManager.stackPhotoSavePhoto(stackPhotoDB);
+            RealmManager.stackPhotoSaveCapture(stackPhotoDB);
             return stackPhotoDB;
         } catch (Exception e) {
             Globals.writeToMLOG("ERROR", "DRActivity.onActivityResult.savePhotoPromotionTov", "Exception e: " + e);

@@ -507,7 +507,7 @@ public class TARActivity extends toolbar_menus implements TARFragmentHome.OnFrag
             stackPhotoDB.setPhoto_hash(hash);
             stackPhotoDB.setPhoto_num(str);
             getPhotoFlow().applyTo(stackPhotoDB, tar);
-            RealmManager.stackPhotoSavePhoto(stackPhotoDB);
+            RealmManager.stackPhotoSaveCapture(stackPhotoDB);
             return stackPhotoDB;
         } catch (Exception e) {
             Globals.writeToMLOG("ERROR", "TARActivity.onActivityResult.savePhoto", "Exception e: " + e);
@@ -592,7 +592,7 @@ public class TARActivity extends toolbar_menus implements TARFragmentHome.OnFrag
             stackPhotoDB.setPhoto_num(photoFile.getAbsolutePath());
 
 
-            RealmManager.stackPhotoSavePhoto(stackPhotoDB);
+            RealmManager.stackPhotoSaveCapture(stackPhotoDB);
             return stackPhotoDB;
         } catch (Exception e) {
             Globals.writeToMLOG("ERROR", "TARActivity.onActivityResult.savePhoto", "Exception e: " + e);

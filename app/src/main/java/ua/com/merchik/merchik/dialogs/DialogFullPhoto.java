@@ -48,6 +48,7 @@ import java.util.TimerTask;
 import ua.com.merchik.merchik.Activities.PhotoLogActivity.PhotoLogAdapter;
 import ua.com.merchik.merchik.Activities.PhotoLogActivity.PhotoLogPhotoAdapter;
 import ua.com.merchik.merchik.Globals;
+import ua.com.merchik.merchik.ServerExchange.VisitRecoveryEdits;
 import ua.com.merchik.merchik.Options.Buttons.OptionButtonAddComment;
 import ua.com.merchik.merchik.R;
 import ua.com.merchik.merchik.ViewHolders.Clicks;
@@ -468,6 +469,7 @@ public class DialogFullPhoto {
                         DialogData dialog = new DialogData(context);
 
                         indicatorRatingBar.setOnRatingBarChangeListener((ratingBar, rating, fromUser) -> {
+                            if (!fromUser) return;
                             int rate = (int) rating;
                             indicatorRatingBar.setRating(rate);
                             Toast.makeText(context, "Оцінка: " + rate + " установлена.", Toast.LENGTH_LONG).show();
@@ -548,6 +550,7 @@ public class DialogFullPhoto {
                 vote.comments = comment;
 
                 SQL_DB.votesDao().insertAll(Collections.singletonList(vote));
+                VisitRecoveryEdits.record(vote.codeDad2);
             }
             case PLANOGRAM -> {
 
@@ -574,6 +577,7 @@ public class DialogFullPhoto {
                     vote.comments = comment;
 
                     SQL_DB.votesDao().insertAll(Collections.singletonList(vote));
+                    VisitRecoveryEdits.record(vote.codeDad2);
                 }
             }
             default -> {

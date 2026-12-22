@@ -273,15 +273,16 @@ public final class ReportConductManager {
         }
     }
 
-    public static void onChatConductFailure(long dad2, long messageTime) {
+    public static ReportConductState onChatConductFailure(long dad2, long messageTime) {
         ReportConductState state = get(dad2);
-        if (state == null) return;
+        if (state == null || state.predatesApproval(messageTime)) return state;
         boolean rejected = state.rejectFromChat(messageTime);
         // Retry persistence even when a previous failed commit changed the in-memory preferences.
         save(state);
         if (rejected) {
             log("INFO", dad2, "Chat conduct failure: old command retry stopped; upload only");
         }
+        return state;
     }
 
     public static void flushPending() {

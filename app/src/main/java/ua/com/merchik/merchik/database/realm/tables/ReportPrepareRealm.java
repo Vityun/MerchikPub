@@ -24,6 +24,7 @@ import io.realm.RealmResults;
 import ua.com.merchik.merchik.Globals;
 import ua.com.merchik.merchik.ServerExchange.ReportPrepareSync;
 import ua.com.merchik.merchik.ServerExchange.ReportPrepareUploadPolicy;
+import ua.com.merchik.merchik.ServerExchange.VisitRecoveryEdits;
 import ua.com.merchik.merchik.ServerExchange.VisitReportRefreshPolicy;
 import ua.com.merchik.merchik.data.UploadToServ.ReportPrepareServ;
 import ua.com.merchik.merchik.data.Database.Room.TovarGroupSDB;
@@ -91,11 +92,20 @@ public class ReportPrepareRealm {
             result[0] = ReportPrepareClearPolicy.clear(dad2, visit, rows, tovarIds,
                     System.currentTimeMillis() / 1000);
         });
+        if (result[0].contentChanged) VisitRecoveryEdits.record(dad2);
         for (Long id : result[0].rowIds) ReportPrepareSync.localEdit(id);
         Globals.writeToMLOG("INFO", "ReportPrepare/clearVisitProducts",
                 "dad2=" + dad2 + ", status=" + result[0].status + ", selected=" + tovarIds.size()
                         + ", clearedRows=" + result[0].rowIds);
         return result[0];
+    }
+
+    // Compare only user-entered values inside the local transaction, never the sync timestamps.
+    static List<Object> editableValues(ReportPrepareDB row) {
+        return java.util.Arrays.asList(row.getPrice(), row.getPriceMin(), row.getPriceMax(), row.getFace(),
+                row.getAmount(), row.getUp(), row.getDtExpire(), row.getExpireLeft(), row.getNotes(),
+                row.getAkciya(), row.getAkciyaId(), row.getOborotvedNum(), row.oborotved_num_date,
+                row.getErrorId(), row.getErrorComment(), row.getTovarError(), row.buyerOrderId);
     }
 
     // Setter-only callbacks edit the current row, then mirror those fields to the detached UI snapshot.
@@ -163,13 +173,17 @@ public class ReportPrepareRealm {
         if (snapshot == null || !RealmObject.isValid(snapshot) || snapshot.getID() == null) return false;
         Long[] savedId = {snapshot.getID()};
         boolean[] saved = {false};
+        String[] editedVisit = {null};
         realm.executeTransaction(transactionRealm -> {
             ReportPrepareDB current = findCurrent(transactionRealm, snapshot);
             if (current == null || !canUpdate.test(current)) return;
+            List<Object> before = editableValues(current);
             update.accept(current);
+            if (!before.equals(editableValues(current))) editedVisit[0] = current.getCodeDad2();
             savedId[0] = current.getID();
             saved[0] = true;
         });
+        if (editedVisit[0] != null) VisitRecoveryEdits.record(editedVisit[0]);
         if (saved[0] && !RealmObject.isManaged(snapshot)) {
             snapshot.setID(savedId[0]);
             update.accept(snapshot);

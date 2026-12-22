@@ -27,6 +27,7 @@ public class WebSocketManagerTest implements WebSocketManager.Host {
     private final TestScheduler time = new TestScheduler();
     private final List<Socket> connections = new ArrayList<>();
     private final List<String> events = new ArrayList<>();
+    private final List<String> logs = new ArrayList<>();
     private final WebSocketManager manager = new WebSocketManager(this, (request, listener) -> {
         Socket socket = new Socket(request);
         connections.add(socket);
@@ -60,6 +61,7 @@ public class WebSocketManagerTest implements WebSocketManager.Host {
     @Override public void log(String event) {
         assertFalse(event.contains("token-a"));
         assertFalse(event.contains("first"));
+        logs.add(event);
     }
 
     private void start() {
@@ -81,6 +83,51 @@ public class WebSocketManagerTest implements WebSocketManager.Host {
 
     private void seconds(int count) {
         time.advanceTimeBy(count, TimeUnit.SECONDS);
+    }
+
+    @Test public void invalidEventLogsShapeAndCauseWithoutInterruptingDelivery() {
+        start();
+        Socket socket = open();
+        receive(socket, ACK);
+        receive(socket, "{\"mod\":\"chat\",\"action\":\"chat_read\",\"type\":\"receipt\","
+                + "\"chat\":[{\"msg_id\":123456,\"msg\":\"private text\",\"dt_read\":null}],"
+                + "\"state\":true,\"token\":\"token-a\",\"session_id\":\"first\"}");
+        String log = logs.get(logs.size() - 1);
+        assertTrue(log, log.startsWith("invalid frame: JsonSyntaxException"));
+        assertTrue(log, log.contains("mod=chat action=chat_read type=receipt"));
+        assertTrue(log, log.contains("Expected BEGIN_OBJECT but was BEGIN_ARRAY"));
+        assertTrue(log, log.contains("$.chat"));
+        assertTrue(log, log.contains("chat:[{msg_id:NUMBER,msg:STRING,dt_read:NULL}],state:BOOLEAN"));
+        assertFalse(log, log.contains("123456"));
+        assertFalse(log, log.contains("private text"));
+        assertTrue(manager.isAuthenticated());
+        receive(socket, CHAT);
+        assertEquals(List.of("first:chat_message"), events);
+        assertEquals(1, connections.size());
+        assertEquals(1, syncs);
+    }
+
+    @Test public void incompleteJsonLogsAvailableFieldsAndParserLocation() {
+        start();
+        Socket socket = open();
+        receive(socket, "{\"action\":\"chat_message\",\"chat\":{\"msg\":\"private text\",\"msg_id\":");
+        String log = logs.get(logs.size() - 1);
+        assertTrue(log, log.contains("action=chat_message"));
+        assertTrue(log, log.contains("line 1 column"));
+        assertTrue(log, log.contains("chat:{msg:STRING,msg_id:<invalid>"));
+        assertFalse(log, log.contains("private text"));
+    }
+
+    @Test public void invalidNumbersAndLargePayloadsDoNotLeakIntoLogs() {
+        start();
+        Socket socket = open();
+        receive(socket, "{\"action\":\"chat_message\",\"chat\":{\"msg_id\":\"token-a\"},"
+                + "\"items\":[" + "1,".repeat(2000) + "2]}");
+        String log = logs.get(logs.size() - 1);
+        assertTrue(log, log.contains("NumberFormatException"));
+        assertTrue(log, log.contains("items:[NUMBER,NUMBER,NUMBER,...]"));
+        assertTrue(log, log.length() < 500);
+        assertFalse(log.contains("\n"));
     }
 
     @Test public void onlyPositiveAuthFromCurrentSocketEnablesDeliveryAndSuppressesPush() {

@@ -159,12 +159,14 @@ public final class VisitUploadSync {
         else MAIN.post(WAKE);
     }
 
-    static boolean retryAfterConductFailure(int user, long dad2, Set<Integer> messageIds) {
+    enum RecoveryResult { DEFERRED, DUPLICATE, UNCHANGED, QUEUED }
+
+    static RecoveryResult retryAfterConductFailure(int user, long dad2, Set<Integer> messageIds, String approvalId) {
         if (Looper.myLooper() != Looper.getMainLooper() || user != Globals.getCurrentUserId()) {
             throw new IllegalStateException("Recovery account/thread changed");
         }
         // Finish an in-flight request first so its old ACK cannot acknowledge the replayed rows.
-        if (running) return false;
+        if (running) return RecoveryResult.DEFERRED;
         VisitUploadBatch batch = read(user, dad2);
         if (batch == null) {
             batch = new VisitUploadBatch();
@@ -173,17 +175,19 @@ public final class VisitUploadSync {
         }
         if (batch.recoveryMessages.containsAll(messageIds)) {
             save(batch);
-            return true;
+            return RecoveryResult.DUPLICATE;
         }
+        long editVersion = VisitRecoveryEdits.watch(user, dad2, batch.recoveryEditVersion);
+        if (!batch.allowsRecovery(approvalId, editVersion)) return RecoveryResult.UNCHANGED;
         WpDataDB wp = WpDataRealm.getWpDataRowByDad2Id(dad2);
-        if (wp == null) return false;
+        if (wp == null) return RecoveryResult.DEFERRED;
         applyAcknowledgements(batch);
         batch.merge(VisitUploadRows.collect(wp, batch).rows);
-        batch.retryAfterConductFailures(messageIds);
+        if (!batch.retryAfterConductFailures(messageIds, approvalId, editVersion)) return RecoveryResult.DUPLICATE;
         // Snapshot and event receipt share one durable write, closing the replay-after-crash gap.
         save(batch);
         MAIN.post(WAKE);
-        return true;
+        return RecoveryResult.QUEUED;
     }
 
     public static boolean ready(long dad2) {

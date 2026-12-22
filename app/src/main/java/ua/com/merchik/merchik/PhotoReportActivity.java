@@ -1079,7 +1079,7 @@ public class PhotoReportActivity extends toolbar_menus {
                     stackPhotoDB.setCode_iza(iza);
 
                     // Проверка - есть ли что-то NULL для сохранения в БД
-                    RealmManager.stackPhotoSavePhoto(stackPhotoDB);
+                    RealmManager.stackPhotoSaveCapture(stackPhotoDB);
                     try {
                         Log.e("TAG_REALM_LOG", "ЗАПИСЬ 3");
 //                        RealmManager.setRowToLog(Collections.singletonList(new LogDB(RealmManager.getLastIdLogDB() + 1, System.currentTimeMillis() / 1000, "Успешное сохранение фото в БД", 1087, null, null, null, user_id, null, Globals.session, null)));
@@ -1239,7 +1239,7 @@ public class PhotoReportActivity extends toolbar_menus {
                     Globals.writeToMLOG("INFO", "savePhoto", "stackPhotoDB_1: " + stackPhotoDB);
 
                     // Проверка - есть ли что-то NULL для сохранения в БД
-                    RealmManager.stackPhotoSavePhoto(stackPhotoDB); // Сохранение фотографии в БД
+                    RealmManager.stackPhotoSaveCapture(stackPhotoDB); // Сохранение фотографии в БД
 
                     clickVoid.click();
 

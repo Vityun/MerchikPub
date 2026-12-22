@@ -41,6 +41,7 @@ import java.util.Objects;
 
 import ua.com.merchik.merchik.Activities.Features.FeaturesActivity;
 import ua.com.merchik.merchik.Globals;
+import ua.com.merchik.merchik.ServerExchange.VisitRecoveryEdits;
 import ua.com.merchik.merchik.Options.OvertimeOfferManager;
 import ua.com.merchik.merchik.R;
 import ua.com.merchik.merchik.Utils.TrustedTime;
@@ -317,6 +318,7 @@ public class DialogCreateAchievement {
                 Globals.writeToMLOG("INFO", "" + getClass().getName() + "/buttonSave", "" + new Gson().toJson(achievementsSDB));
 
                 SQL_DB.achievementsDao().insertAll(Collections.singletonList(achievementsSDB));
+                VisitRecoveryEdits.record(codeDad2);
                 OvertimeOfferManager.onAchievementSaved(achievementsSDB);
                 Toast.makeText(v.getContext(), "Створено нове досягнення", Toast.LENGTH_LONG).show();
                 dismiss();

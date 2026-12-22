@@ -87,6 +87,7 @@ import ua.com.merchik.merchik.Adapters.TextAdapter;
 import ua.com.merchik.merchik.BuildConfig;
 import ua.com.merchik.merchik.Clock;
 import ua.com.merchik.merchik.Globals;
+import ua.com.merchik.merchik.ServerExchange.VisitRecoveryEdits;
 import ua.com.merchik.merchik.MakePhoto.MakePhoto;
 import ua.com.merchik.merchik.Options.Buttons.OptionButPhotoPlanogramm;
 import ua.com.merchik.merchik.Options.Buttons.OptionButtAchievements;
@@ -2832,9 +2833,12 @@ public class Options {
             dialog.setRatingBarAR(rating, new Clicks.click() {
                 @Override
                 public <T> void click(T data) {
-                    ((TasksAndReclamationsSDB) dataDB).voteScore = (Integer) data;
+                    TasksAndReclamationsSDB task = (TasksAndReclamationsSDB) dataDB;
+                    boolean changed = !java.util.Objects.equals(task.voteScore, data);
+                    task.voteScore = (Integer) data;
 
-                    SQL_DB.tarDao().insertData(Collections.singletonList((TasksAndReclamationsSDB) dataDB))
+                    SQL_DB.tarDao().insertData(Collections.singletonList(task))
+                            .doOnComplete(VisitRecoveryEdits.afterTaskSave(task, changed))
                             .subscribeOn(Schedulers.io())
                             .subscribe(new DisposableCompletableObserver() {
                                 @Override
@@ -3406,6 +3410,7 @@ public class Options {
                 dataDB.dt_start_fact = startTime;
                 dataDB.uploadStatus = 1;
                 SQL_DB.tarDao().insertData(Collections.singletonList(dataDB))
+                        .doOnComplete(VisitRecoveryEdits.afterTaskSave(dataDB, true))
                         .subscribeOn(Schedulers.io())
                         .subscribe(new DisposableCompletableObserver() {
                             @Override
@@ -3695,6 +3700,7 @@ public class Options {
                     dataDB.dt_end_fact = endTime;
                     dataDB.uploadStatus = 1;
                     SQL_DB.tarDao().insertData(Collections.singletonList(dataDB))
+                            .doOnComplete(VisitRecoveryEdits.afterTaskSave(dataDB, true))
                             .subscribeOn(Schedulers.io())
                             .subscribe(new DisposableCompletableObserver() {
                                 @Override

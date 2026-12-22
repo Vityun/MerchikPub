@@ -277,7 +277,7 @@ public class VisitPhotoUploadPolicyTest {
         }
     }
 
-    @Test public void conductFailureRetriesPhotosOncePerNotification() {
+    @Test public void conductFailureDoesNotResendTheSamePhotoForNewMessageIds() {
         VisitUploadBatch batch = new VisitUploadBatch();
         StackPhotoDB photo = photo(1);
         VisitPhotoUploadPolicy.record(batch, photo, true, null);
@@ -286,7 +286,13 @@ public class VisitPhotoUploadPolicyTest {
         VisitPhotoUploadPolicy.record(batch, photo, true, null);
         assertFalse(batch.retryAfterConductFailure(10));
         assertTrue(VisitPhotoUploadPolicy.ready(batch, photo));
-        assertTrue(batch.retryAfterConductFailure(11));
+        assertFalse(batch.retryAfterConductFailure(11));
+        assertTrue(VisitPhotoUploadPolicy.ready(batch, photo));
+        photo.setPhotoServerId("40001");
+        assertFalse(batch.retryAfterConductFailures(Set.of(12), null, 0));
+        assertTrue(VisitPhotoUploadPolicy.ready(batch, photo));
+        photo.setPhotoServerId(null);
+        assertTrue(batch.retryAfterConductFailures(Set.of(13), null, 1));
         assertFalse(VisitPhotoUploadPolicy.ready(batch, photo));
     }
 

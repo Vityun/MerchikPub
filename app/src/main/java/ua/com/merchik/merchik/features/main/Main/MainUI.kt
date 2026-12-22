@@ -143,6 +143,7 @@ import ua.com.merchik.merchik.Activities.DetailedReportActivity.DetailedReportAc
 import ua.com.merchik.merchik.Activities.WorkPlanActivity.feature.helpers.ScrollDataHolder
 import ua.com.merchik.merchik.Clock
 import ua.com.merchik.merchik.Globals
+import ua.com.merchik.merchik.ServerExchange.VisitRecoveryEdits
 import ua.com.merchik.merchik.R
 import ua.com.merchik.merchik.branding.SeasonalBranding
 import ua.com.merchik.merchik.Utils.CustomString
@@ -4124,6 +4125,7 @@ private fun saveQuestionAnswerTheme(
     }
 
     RoomManager.SQL_DB.questionAnswerDao().insert(questionAnswer)
+    if (wpDataDB != null) VisitRecoveryEdits.record(wpDataDB.code_dad2)
 }
 
 private const val COMPLAINT_REPEAT_WINDOW_SECONDS =

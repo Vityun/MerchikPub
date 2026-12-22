@@ -7,6 +7,7 @@ import java.util.function.Consumer;
 
 import io.realm.RealmObject;
 import ua.com.merchik.merchik.Globals;
+import ua.com.merchik.merchik.ServerExchange.VisitRecoveryEdits;
 import ua.com.merchik.merchik.Utils.WorkTimeRules;
 import ua.com.merchik.merchik.data.RealmModels.WpDataDB;
 import ua.com.merchik.merchik.data.TestJsonUpload.StratEndWork.StartEndData;
@@ -139,15 +140,23 @@ public final class WpWorkTimes {
         if (RealmObject.isManaged(source) && !RealmObject.isValid(source)) return null;
         if (source.getCode_dad2() <= 0) return null;
         WpDataDB[] saved = {null};
+        boolean[] edited = {false};
         RealmManager.INSTANCE.executeTransaction(realm -> {
             WpDataDB current = realm.where(WpDataDB.class).equalTo("code_dad2", source.getCode_dad2())
                     .equalTo("user_id", source.getUser_id()).findFirst();
             if (current == null || !normalize(current, "local.edit")) return;
+            long start = current.getVisit_start_dt();
+            long end = current.getVisit_end_dt();
+            String comment = current.user_comment;
+            String opinion = current.getUser_opinion_id();
             change.accept(current);
             if (!normalize(current, "local.edit.result")) throw new IllegalArgumentException("Invalid work times");
+            edited[0] = upload && (start != current.getVisit_start_dt() || end != current.getVisit_end_dt()
+                    || !equal(comment, current.user_comment) || !equal(opinion, current.getUser_opinion_id()));
             if (upload) markDirty(current);
             saved[0] = realm.copyFromRealm(current);
         });
+        if (edited[0]) VisitRecoveryEdits.record(saved[0].getCode_dad2());
         if (saved[0] != null && !RealmObject.isManaged(source)) {
             // Callers supply setter-only edits; keep the detached UI copy in sync after the commit.
             change.accept(source);

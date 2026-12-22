@@ -1,6 +1,7 @@
 package ua.com.merchik.merchik.Options;
 
 import io.realm.Realm;
+import ua.com.merchik.merchik.ServerExchange.VisitRecoveryEdits;
 import ua.com.merchik.merchik.data.RealmModels.OptionsDB;
 import ua.com.merchik.merchik.data.RealmModels.WpDataDB;
 import ua.com.merchik.merchik.Utils.WorkTimeRules;
@@ -13,6 +14,7 @@ final class ReportWorkEndPersistence {
         if (state.visitStart <= 0 || state.visitEnd <= 0
                 || !WorkTimeRules.consistent(state.visitStart, state.clientStart, state.visitEnd, state.clientEnd)) return false;
         boolean[] saved = {false};
+        boolean[] edited = {false};
         realm.executeTransaction(owner -> {
             WpDataDB wp = owner.where(WpDataDB.class).equalTo("code_dad2", state.dad2).findFirst();
             if (wp == null || !state.canApplyWorkEnd(wp.getVisit_start_dt(), wp.getVisit_end_dt(),
@@ -25,6 +27,7 @@ final class ReportWorkEndPersistence {
                 wp.client_work_duration = state.clientEnd - state.clientStart;
                 wp.setDt_update(nowSeconds);
                 wp.startUpdate = true;
+                edited[0] = true;
             }
             for (OptionsDB option : owner.where(OptionsDB.class).equalTo("codeDad2", String.valueOf(state.dad2))
                     .beginGroup().equalTo("optionControlId", "138521").or().equalTo("optionId", "138521")
@@ -33,6 +36,7 @@ final class ReportWorkEndPersistence {
             }
             saved[0] = true;
         });
+        if (edited[0]) VisitRecoveryEdits.record(state.userId, state.dad2);
         return saved[0];
     }
 }

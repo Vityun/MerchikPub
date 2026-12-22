@@ -42,6 +42,7 @@ import ua.com.merchik.merchik.Activities.TaskAndReclamations.TARViewModel;
 import ua.com.merchik.merchik.Clock;
 import ua.com.merchik.merchik.FabYoutube;
 import ua.com.merchik.merchik.Globals;
+import ua.com.merchik.merchik.ServerExchange.VisitRecoveryEdits;
 import ua.com.merchik.merchik.R;
 import ua.com.merchik.merchik.Utils.CustomString;
 import ua.com.merchik.merchik.ServerExchange.Exchange;
@@ -491,7 +492,7 @@ public class Tab1Fragment extends Fragment {
         ratingBar1.setOnRatingBarChangeListener((ratingBar, rating, fromUser) -> {
             int rate = (int) rating;
             ratingBar.setRating(rate);
-            saveRatingTAR(rate);
+            saveRatingTAR(rate, fromUser);
 
 /*            if (rate > 5){
                 saveRatingTAR(rate);
@@ -528,7 +529,7 @@ public class Tab1Fragment extends Fragment {
             Globals.writeToMLOG("INFO", "Tab1Fragment/ratingBar2.setOnRatingBarChangeListener", "rate: " + rate);
 
             if (rate > 5) {
-                saveRatingTARVote(rate, null);
+                saveRatingTARVote(rate, null, fromUser);
                 Toast.makeText(ratingBar.getContext(), "Оцінка: " + rate + " установлена.", Toast.LENGTH_SHORT).show();
             } else {
                 DialogData dialog = new DialogData(getContext());
@@ -543,7 +544,7 @@ public class Tab1Fragment extends Fragment {
                         // Сохранение коммента
                         Toast.makeText(ratingBar.getContext(), "Коментар: " + comment + " збережений.", Toast.LENGTH_SHORT).show();
 
-                        saveRatingTARVote(rate, comment);
+                        saveRatingTARVote(rate, comment, true);
                         dialog.dismiss();
                     } else {
                         Toast.makeText(dialog.context, "Комментарий НЕ сохранён. Заполните корректно поле для комментария!", Toast.LENGTH_LONG).show();
@@ -561,9 +562,11 @@ public class Tab1Fragment extends Fragment {
     /**
      * Сохранение рейтинга ЗАДАЧИ
      */
-    private void saveRatingTAR(int rate) {
+    private void saveRatingTAR(int rate, boolean fromUser) {
+        boolean changed = fromUser && !java.util.Objects.equals(data.voteScore, rate);
         data.voteScore = rate;
         SQL_DB.tarDao().insertData(Collections.singletonList(data))
+                .doOnComplete(VisitRecoveryEdits.afterTaskSave(data, changed))
                 .subscribeOn(Schedulers.io())
                 .subscribe(new DisposableCompletableObserver() {
                     @Override
@@ -582,7 +585,9 @@ public class Tab1Fragment extends Fragment {
     /**
      * Сохранение Оценки Обьективности
      */
-    private void saveRatingTARVote(int rate, String comment) {
+    private void saveRatingTARVote(int rate, String comment, boolean fromUser) {
+        boolean changed = fromUser && (!java.util.Objects.equals(data.vinovnikScore, rate)
+                || comment != null && !comment.isEmpty() && !comment.equals(data.vinovnikScoreComment));
         data.vinovnikScore = rate;
         data.vinovnikScoreDt = System.currentTimeMillis();
         data.vinovnikScoreUserId = Globals.userId;
@@ -591,6 +596,7 @@ public class Tab1Fragment extends Fragment {
             data.vinovnikScoreComment = comment;
         }
         SQL_DB.tarDao().insertData(Collections.singletonList(data))
+                .doOnComplete(VisitRecoveryEdits.afterTaskSave(data, changed))
                 .subscribeOn(Schedulers.io())
                 .subscribe(new DisposableCompletableObserver() {
                     @Override

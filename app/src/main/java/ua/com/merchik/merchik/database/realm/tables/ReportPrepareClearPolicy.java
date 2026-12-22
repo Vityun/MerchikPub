@@ -18,15 +18,17 @@ public final class ReportPrepareClearPolicy {
         public final Status status;
         public final List<Long> rowIds;
         public final Set<String> tovarIds;
+        final boolean contentChanged;
 
-        private Result(Status status, List<Long> rowIds, Set<String> tovarIds) {
+        private Result(Status status, List<Long> rowIds, Set<String> tovarIds, boolean contentChanged) {
             this.status = status;
+            this.contentChanged = contentChanged;
             this.rowIds = Collections.unmodifiableList(rowIds);
             this.tovarIds = Collections.unmodifiableSet(tovarIds);
         }
 
         private static Result refused(Status status) {
-            return new Result(status, Collections.emptyList(), Collections.emptySet());
+            return new Result(status, Collections.emptyList(), Collections.emptySet(), false);
         }
     }
 
@@ -43,11 +45,13 @@ public final class ReportPrepareClearPolicy {
         List<Long> changedIds = new ArrayList<>();
         Set<String> changedTovars = new LinkedHashSet<>();
         String codeDad2 = String.valueOf(dad2);
+        boolean contentChanged = false;
         for (ReportPrepareDB row : rows) {
             if (row == null || row.getID() == null || !codeDad2.equals(row.getCodeDad2())
                     || !selectedTovarIds.contains(row.getTovarId())) continue;
 
             // Reset entered requisites only; retain row identity, plan and document metadata.
+            List<Object> before = contentChanged ? null : ReportPrepareRealm.editableValues(row);
             row.setPrice("0");
             row.setPriceMin("0");
             row.setPriceMax("0");
@@ -66,9 +70,10 @@ public final class ReportPrepareClearPolicy {
             row.setTovarError("0");
             row.setUploadStatus(1);
             row.setDtChange(changedAt);
+            if (!contentChanged) contentChanged = !before.equals(ReportPrepareRealm.editableValues(row));
             changedIds.add(row.getID());
             changedTovars.add(row.getTovarId());
         }
-        return new Result(Status.CLEARED, changedIds, changedTovars);
+        return new Result(Status.CLEARED, changedIds, changedTovars, contentChanged);
     }
 }

@@ -30,6 +30,8 @@ public final class ReportConductState {
     public boolean conductAfterWorkEnd;
     public boolean finishWithoutConduct;
     public long approvedAtSeconds;
+    // Unlike revision, this survives rejection of the command and late HTTP callbacks.
+    public String approvalId;
 
     public static boolean canFinishWithoutConduct(long visitEnd, long clientEnd, int fotUserId, int dotUserId) {
         return visitEnd == 0 && clientEnd == 0 && (fotUserId > 0 || dotUserId > 0);
@@ -107,6 +109,7 @@ public final class ReportConductState {
         if (finishWithoutConduct) throw new IllegalStateException("A new decision is required to conduct this report");
         if (workEndRequested) throw new IllegalStateException("Work end must be committed before delivery");
         stage = Stage.READY;
+        approvalId = UUID.randomUUID().toString();
         retryAfter = 0;
         message = "";
         resultPending = false;
@@ -114,9 +117,13 @@ public final class ReportConductState {
         approvedAtSeconds = System.currentTimeMillis() / 1000;
     }
 
+    public boolean predatesApproval(long messageTime) {
+        return approvedAtSeconds > 0 && messageTime < approvedAtSeconds;
+    }
+
     public boolean rejectFromChat(long messageTime) {
         if ((stage != Stage.READY && stage != Stage.ACCEPTED) || messageTime <= 0
-                || (approvedAtSeconds > 0 && messageTime < approvedAtSeconds)) return false;
+                || predatesApproval(messageTime)) return false;
         // Ignore a late HTTP callback for the failed command as well as its retry timer.
         revision = UUID.randomUUID().toString();
         completeFromServer(false, "Провести звіт не вдалося. Дані буде повторно вивантажено без команди проведення.");

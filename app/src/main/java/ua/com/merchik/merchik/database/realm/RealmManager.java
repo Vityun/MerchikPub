@@ -37,6 +37,7 @@ import io.realm.RealmResults;
 import io.realm.Sort;
 import ua.com.merchik.merchik.Clock;
 import ua.com.merchik.merchik.Globals;
+import ua.com.merchik.merchik.ServerExchange.VisitRecoveryEdits;
 import ua.com.merchik.merchik.Utils.TrustedTime;
 import ua.com.merchik.merchik.data.VisitReassignmentStore;
 import ua.com.merchik.merchik.data.Database.Room.WPDataAdditional;
@@ -1314,15 +1315,24 @@ public class RealmManager {
 
     // STACK PHOTO:---------------------------------------------------------------------------------
     public static void stackPhotoSavePhoto(StackPhotoDB stackPhotoDB) {
+        storePhoto(stackPhotoDB);
+    }
+
+    public static void stackPhotoSaveCapture(StackPhotoDB photo) {
+        if (storePhoto(photo)) VisitRecoveryEdits.record(photo.getCode_dad2());
+    }
+
+    private static boolean storePhoto(StackPhotoDB photo) {
+        boolean[] saved = {false};
         INSTANCE.executeTransaction(realm -> {
-                    try {
-                        realm.copyToRealmOrUpdate(stackPhotoDB);
-                    } catch (Exception e) {
-                        Log.e("RealmError", "Ошибка сохранения: " + e.getMessage());
-                    }
-                }
-//                realm.copyToRealmOrUpdate(stackPhotoDB)
-        );
+            try {
+                realm.copyToRealmOrUpdate(photo);
+                saved[0] = true;
+            } catch (Exception e) {
+                Log.e("RealmError", "Ошибка сохранения: " + e.getMessage());
+            }
+        });
+        return saved[0];
     }
 
     public static void stackPhotoSavePhoto(List<StackPhotoDB> stackPhotoDB) {

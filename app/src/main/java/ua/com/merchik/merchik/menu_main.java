@@ -1462,7 +1462,7 @@ public class menu_main extends AppCompatActivity {
                     stackPhotoDB.setCode_iza(iza);
 
                     // Проверка - есть ли что-то NULL для сохранения в БД
-                    RealmManager.stackPhotoSavePhoto(stackPhotoDB);
+                    RealmManager.stackPhotoSaveCapture(stackPhotoDB);
                     try {
                         Log.e("TAG_REALM_LOG", "ЗАПИСЬ 3");
                         RealmManager.setRowToLog(Collections.singletonList(new LogDB(RealmManager.getLastIdLogDB() + 1,

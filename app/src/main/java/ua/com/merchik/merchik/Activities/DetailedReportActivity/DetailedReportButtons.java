@@ -25,6 +25,7 @@ import ua.com.merchik.merchik.Globals;
 import ua.com.merchik.merchik.MakePhoto.MakePhoto;
 import ua.com.merchik.merchik.Options.Options;
 import ua.com.merchik.merchik.PhotoReportActivity;
+import ua.com.merchik.merchik.ServerExchange.VisitRecoveryEdits;
 import ua.com.merchik.merchik.R;
 import ua.com.merchik.merchik.Utils.UniversalAdapter.UniversalAdapter;
 import ua.com.merchik.merchik.ViewHolders.Clicks;
@@ -487,14 +488,17 @@ public class DetailedReportButtons {
                 code = Integer.valueOf(dialog.getOperationResult());
             }
 
+            boolean[] changed = {false};
             RealmManager.INSTANCE.executeTransaction(realm -> {
                 for (ReportPrepareDB item : rp) {
+                    if (!code.equals(item.buyerOrderId)) changed[0] = true;
                     item.buyerOrderId = code;
                     item.setUploadStatus(1);
                 }
 
                 realm.insertOrUpdate(rp);
             });
+            if (changed[0]) VisitRecoveryEdits.record(wp.getCode_dad2());
 
             Toast.makeText(context, "Внесли номер заказа: " + code, Toast.LENGTH_SHORT).show();
         });

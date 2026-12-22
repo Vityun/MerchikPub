@@ -99,11 +99,15 @@ public class VisitUploadBatchTest {
         assertTrue(loaded.complete);
         assertTrue(loaded.allAcknowledged());
         assertTrue(loaded.next().isEmpty());
-        assertTrue(loaded.retryAfterConductFailure(14214943));
+        assertFalse(loaded.retryAfterConductFailure(14214943));
+        assertEquals(12345, loaded.retryAfter);
+        assertTrue(loaded.allAcknowledged());
+        loaded.merge(Collections.singletonList(new VisitUploadBatch.Row(RP, "1", json("{element_id:1,face:3}"))));
+        assertFalse(loaded.retryAfterConductFailure(14214944));
         assertEquals(1, loaded.next().size());
     }
 
-    @Test public void groupedRecoveryIsDurableAndOnlyNewIdsResetAcknowledgements() {
+    @Test public void newMessageIdsInTheSameVisitDoNotRepeatTheUpload() {
         VisitUploadBatch batch = new VisitUploadBatch();
         VisitUploadBatch.Row row = row(RP, "1");
         batch.merge(Collections.singletonList(row));
@@ -115,10 +119,100 @@ public class VisitUploadBatchTest {
         assertFalse(loaded.retryAfterConductFailures(Set.of(13, 11)));
         assertTrue(loaded.complete);
         assertTrue(loaded.allAcknowledged());
-        assertTrue(loaded.retryAfterConductFailures(Set.of(12, 14)));
-        assertEquals(Set.of(11, 12, 13, 14), loaded.recoveryMessages);
-        assertFalse(loaded.complete);
-        assertEquals(1, loaded.next().size());
+        assertFalse(loaded.retryAfterConductFailures(Set.of(12, 14)));
+        assertEquals(Set.of(11, 12, 13), loaded.recoveryMessages);
+        assertTrue(loaded.complete);
+        assertTrue(loaded.allAcknowledged());
+    }
+
+    @Test public void manualApprovalRearmsOnceAndAutomaticRetriesDoNot() {
+        VisitUploadBatch batch = new VisitUploadBatch();
+        batch.merge(Collections.singletonList(row(WP, "1")));
+        assertTrue(batch.retryAfterConductFailures(Set.of(1), "first", 0));
+        acknowledgeAll(batch);
+        assertFalse(batch.retryAfterConductFailures(Set.of(2), "first", 0));
+        assertFalse(batch.retryAfterConductFailures(Set.of(3), null, 0));
+        assertFalse(batch.retryAfterConductFailures(Set.of(1), "second", 0));
+        assertTrue(batch.retryAfterConductFailures(Set.of(4), "second", 0));
+        assertEquals(WP, batch.next().get(0).kind);
+        acknowledgeAll(batch);
+        VisitUploadBatch loaded = new Gson().fromJson(new Gson().toJson(batch), VisitUploadBatch.class);
+        assertFalse(loaded.retryAfterConductFailures(Set.of(5), "second", 0));
+        assertTrue(loaded.complete);
+    }
+
+    @Test public void noServerSnapshotCanRearmRecovery() {
+        VisitUploadBatch batch = new VisitUploadBatch();
+        batch.merge(Arrays.asList(row(WP, "1"), row(RP, "2"), row(PLANOGRAM, "3")));
+        assertTrue(batch.retryAfterConductFailures(Set.of(1), "first", 0));
+        acknowledgeAll(batch);
+        int message = 2;
+        for (VisitUploadBatch.Row change : Arrays.asList(
+                new VisitUploadBatch.Row(WP, "1", json("{element_id:'1',dt_update:12}")),
+                new VisitUploadBatch.Row(WP, "1", json("{element_id:'1',user_comment:'server',visit_end_dt:33}")),
+                new VisitUploadBatch.Row(RP, "2", json("{element_id:'2',face:2,price:'40'}")),
+                new VisitUploadBatch.Row(PLANOGRAM, "3", json("{element_id:'3',dt_update:42}")),
+                new VisitUploadBatch.Row(PAUSE, "4", json("{dt_update_client:44}")),
+                row(PHOTO_COMMENT, "5"), row(PHOTO_DVI, "6"), row(LOCATION, "7"), row(LOG, "8"))) {
+            assertTrue(batch.merge(Collections.singletonList(change)));
+            acknowledgeAll(batch);
+            batch = new Gson().fromJson(new Gson().toJson(batch), VisitUploadBatch.class);
+            assertFalse(batch.retryAfterConductFailures(Set.of(message++), "first", 0));
+            assertTrue(batch.complete);
+            assertTrue(batch.allAcknowledged());
+        }
+    }
+
+    @Test public void severalLocalEditsGiveOneReplayEvenAfterCronAndRestart() {
+        VisitUploadBatch batch = new VisitUploadBatch();
+        batch.merge(Collections.singletonList(row(WP, "1")));
+        assertTrue(batch.retryAfterConductFailures(Set.of(1), "approval", 0));
+        acknowledgeAll(batch);
+        assertFalse(batch.retryAfterConductFailures(Set.of(1), "approval", 3));
+        assertTrue(batch.retryAfterConductFailures(Set.of(2, 3), "approval", 3));
+        assertEquals(3L, batch.recoveryEditVersion);
+        acknowledgeAll(batch);
+        batch = new Gson().fromJson(new Gson().toJson(batch), VisitUploadBatch.class);
+        assertFalse(batch.retryAfterConductFailures(Set.of(4), "approval", 3));
+        assertFalse(batch.retryAfterConductFailures(Set.of(5), "approval", 2));
+        assertTrue(batch.retryAfterConductFailures(Set.of(6), "approval", 4));
+        acknowledgeAll(batch);
+        assertTrue(batch.retryAfterConductFailures(Set.of(7), "second", 4));
+        acknowledgeAll(batch);
+        assertFalse(batch.retryAfterConductFailures(Set.of(8), "second", 4));
+    }
+
+    @Test public void legacyJournalWithReplayedMessagesDoesNotGetAnExtraAttemptOnUpgrade() {
+        VisitUploadBatch batch = new Gson().fromJson("{recoveryMessages:[123],complete:true}", VisitUploadBatch.class);
+        assertFalse(batch.retryAfterConductFailures(Set.of(124), null, 0));
+        assertTrue(batch.complete);
+        assertTrue(batch.retryAfterConductFailures(Set.of(125), null, 1));
+    }
+
+    @Test public void notificationStormDoesNotRestartNetworkBackoffOrClearPartialProgress() {
+        VisitUploadBatch batch = new VisitUploadBatch();
+        VisitUploadBatch.Row wp = row(WP, "1");
+        VisitUploadBatch.Row rp = row(RP, "2");
+        batch.merge(Arrays.asList(wp, rp));
+        batch.retryAfter = 1000;
+        assertTrue(batch.retryAfterConductFailure(1));
+        assertEquals(1000, batch.retryAfter);
+        batch.acknowledge(wp, json("{state:true}"));
+        wp.applied = true;
+        batch.retryAfter = 9999;
+        for (int id = 2; id <= 741; id++) assertFalse(batch.retryAfterConductFailure(id));
+        assertEquals(9999, batch.retryAfter);
+        assertTrue(wp.applied);
+        assertEquals(Collections.singletonList(rp), batch.next());
+        assertFalse(batch.complete);
+    }
+
+    private static void acknowledgeAll(VisitUploadBatch batch) {
+        for (VisitUploadBatch.Row row : batch.rows.values()) {
+            assertTrue(batch.acknowledge(row, json("{state:true}")));
+            row.applied = true;
+        }
+        batch.complete = true;
     }
 
     @Test public void invalidRecoveryGroupCannotPartiallyRecordReceipts() {

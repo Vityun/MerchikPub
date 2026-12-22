@@ -45,6 +45,18 @@ public class ReportPrepareClearPolicyTest {
     }
 
     @Test
+    public void clearingAnAlreadyEmptyProductDoesNotCountAsAnotherEdit() {
+        ReportPrepareDB row = row(1, DAD2, "10");
+        assertTrue(clear(visit(), row).contentChanged);
+        row.setDtChange(NOW - 10);
+        row.setUploadStatus(0);
+        assertFalse(clear(visit(), row).contentChanged);
+        assertEquals(1, row.getUploadStatus());
+        row.setPrice("20");
+        assertTrue(clear(visit(), row).contentChanged);
+    }
+
+    @Test
     public void retainsIdentityPlanAndDocumentMetadata() {
         ReportPrepareDB row = row(1, DAD2, "10");
         row.setKli("9382");
