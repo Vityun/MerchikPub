@@ -33,6 +33,7 @@ import ua.com.merchik.merchik.database.realm.tables.PromoRealm;
 import ua.com.merchik.merchik.database.realm.tables.ReportPrepareRealm;
 import ua.com.merchik.merchik.database.realm.tables.TovarRealm;
 import ua.com.merchik.merchik.database.room.RoomManager;
+import ua.com.merchik.merchik.dialogs.features.DialogDismissListener;
 import ua.com.merchik.merchik.dialogs.features.MessageDialogBuilder;
 import ua.com.merchik.merchik.dialogs.features.dialogMessage.DialogStatus;
 
@@ -300,11 +301,11 @@ public final class PriceSaveGuard {
     public static MessageDialogBuilder priceWarningDialog(Activity activity, String product,
             PromotionPriceCheck check, String entered, boolean beforePromotion, BigDecimal exceededLimit,
             Runnable save, Runnable refuse, Runnable dismissed) {
-        boolean[] answered = {false};
+        String amount = "<b>" + TextUtils.htmlEncode(PriceDisplay.format(entered)) + "</b>";
         String message = "";
         if (exceededLimit != null) {
             message = "Вы внесли " + (beforePromotion ? "цену ДО начала акции" : "текущую цену")
-                    + " " + TextUtils.htmlEncode(entered) + " грн. Это превышает предполагаемую возможную цену.";
+                    + " " + amount + " грн. Это превышает предполагаемую возможную цену.";
         }
         if (check != null) {
             String promotion = check.promotionName.isEmpty() ? "текущей акции"
@@ -318,18 +319,39 @@ public final class PriceSaveGuard {
                     + " грн, а у вас она составляет " + check.actualDiscountText() + " грн. Перепроверьте цены."
                     + (item == null ? "" : " Если цены указаны правильно, сделайте " + TextUtils.htmlEncode(item.nm) + ".");
         }
+        Runnable discard = () -> { refuse.run(); dismissed.run(); };
+        Runnable accept = () -> { save.run(); dismissed.run(); };
+        if (exceededLimit == null) {
+            return priceQuestion(activity, product, message + "<br><br>ОТКАЗАТЬСЯ от сохранения цены?",
+                    discard, accept, discard);
+        }
+
+        Runnable showError = () -> new MessageDialogBuilder(activity)
+                .setTitle("Товари")
+                .setSubTitle(product)
+                .setStatus(DialogStatus.ERROR)
+                .setMessage("Сосредоточьтесь! Внимательно прочитайте сообщение системы!<br><br>Данные не сохранены")
+                .setOnConfirmAction("Закрыть", () -> Unit.INSTANCE)
+                .setOnDismissListener((DialogDismissListener) discard::run)
+                .show();
+        String secondQuestion = message + "<br><br>ОТКАЗАТЬСЯ от сохранения цены " + amount + "?";
+        Runnable askRefusal = () -> priceQuestion(activity, product, secondQuestion, showError, accept, discard).show();
+        return priceQuestion(activity, product, message + "<br><br>ВЫ УВЕРЕНЫ, что цена " + amount + " правильная?",
+                askRefusal, discard, discard);
+    }
+
+    private static MessageDialogBuilder priceQuestion(Activity activity, String product, String message,
+                                                       Runnable yes, Runnable no, Runnable onClose) {
+        // Finish closing the current dialog before opening another one or returning focus to the editor.
+        Runnable[] next = {onClose};
         return new MessageDialogBuilder(activity)
                 .setTitle("Товари")
                 .setSubTitle(product)
                 .setStatus(DialogStatus.ALERT)
-                .setMessage(message + "<br><br>ОТКАЗАТЬСЯ от сохранения цены?")
-                .setOnConfirmAction("Да", () -> { answered[0] = true; refuse.run(); return Unit.INSTANCE; })
-                .setOnCancelAction("Нет", () -> { answered[0] = true; save.run(); return Unit.INSTANCE; })
-                .setOnDismissListener((kotlin.jvm.functions.Function0<Unit>) () -> {
-                    if (!answered[0]) refuse.run();
-                    dismissed.run();
-                    return Unit.INSTANCE;
-                });
+                .setMessage(message)
+                .setOnCancelAction("Нет", () -> { next[0] = no; return Unit.INSTANCE; })
+                .setOnConfirmAction("Да", () -> { next[0] = yes; return Unit.INSTANCE; })
+                .setOnDismissListener((DialogDismissListener) () -> next[0].run());
     }
 
     /** Legacy editors resume their existing save/next-editor callbacks only after confirmation. */

@@ -16,8 +16,6 @@ import androidx.compose.foundation.text.BasicText
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.Icon
 import androidx.compose.material3.LocalTextStyle
@@ -58,6 +56,7 @@ import ua.com.merchik.merchik.R
 import ua.com.merchik.merchik.database.realm.RealmManager
 import ua.com.merchik.merchik.dialogs.features.indicator.LineSpinFadeLoaderIndicator
 import ua.com.merchik.merchik.features.main.componentsUI.AutoResizeText
+import ua.com.merchik.merchik.features.main.componentsUI.DialogActionButton
 import ua.com.merchik.merchik.features.main.componentsUI.ImageButton
 import java.util.regex.Pattern
 
@@ -134,11 +133,6 @@ fun MessageDialog(
     val confirmAction = onConfirmAction?.takeIf { okButtonName.isNotBlank() }
     val cancelAction = onCancelAction?.takeIf { cancelButtonName.isNotBlank() }
     val confirmEnabled = singleChoice?.canConfirm != false && numberInput?.canConfirm != false
-    val confirmButtonColors = ButtonDefaults.buttonColors(
-        containerColor = colorResource(R.color.orange),
-        disabledContainerColor = Color(0xFFD0D0D0),
-        disabledContentColor = Color(0xFF616161)
-    )
     val context = LocalContext.current
     val statusIconSize = if (compactLayout) 48.dp else 68.dp
     // Disabled buttons ignore onClick; only the hint overlay handles these taps.
@@ -454,23 +448,21 @@ fun MessageDialog(
 
                         when {
                             confirmAction != null && cancelAction != null -> {
-                                DialogActionRow(confirmButtonFirst, cancelButton = {
-                                    Button(
+                                DialogActionRow(confirmButtonFirst, cancelButton = { primary ->
+                                    DialogActionButton(
+                                        primary = primary,
                                         onClick = {
                                             cancelAction()
                                             closeDialog(DialogCloseReason.CANCEL)
                                         },
-                                        shape = RoundedCornerShape(8.dp),
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = colorResource(id = R.color.blue)
-                                        ),
                                         modifier = Modifier.weight(1f)
                                     ) {
                                         Text(cancelButtonName, style = LocalTextStyle.current.withDialogFontSize())
                                     }
-                                }, confirmButton = {
+                                }, confirmButton = { primary ->
                                     Box(modifier = Modifier.weight(1f)) {
-                                        Button(
+                                        DialogActionButton(
+                                            primary = primary,
                                             onClick = {
                                                 if (confirmEnabled) {
                                                     confirmAction()
@@ -478,8 +470,6 @@ fun MessageDialog(
                                                 }
                                             },
                                             enabled = confirmEnabled,
-                                            shape = RoundedCornerShape(8.dp),
-                                            colors = confirmButtonColors,
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
                                             Text(okButtonName, style = LocalTextStyle.current.withDialogFontSize())
@@ -496,15 +486,12 @@ fun MessageDialog(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Button(
+                                    Spacer(modifier = Modifier.weight(1f))
+                                    DialogActionButton(
                                         onClick = {
                                             cancelAction()
                                             closeDialog(DialogCloseReason.CANCEL)
                                         },
-                                        shape = RoundedCornerShape(8.dp),
-                                        colors = ButtonDefaults.buttonColors(
-                                            containerColor = colorResource(id = R.color.blue)
-                                        ),
                                         modifier = Modifier
                                             .weight(1f)
                                             .fillMaxWidth()
@@ -518,7 +505,6 @@ fun MessageDialog(
                                             step = 1.sp
                                         )
                                     }
-                                    Spacer(modifier = Modifier.weight(1f))
                                 }
                             }
 
@@ -529,7 +515,7 @@ fun MessageDialog(
                                 ) {
                                     Spacer(modifier = Modifier.weight(1f))
                                     Box(modifier = Modifier.weight(1f)) {
-                                        Button(
+                                        DialogActionButton(
                                             onClick = {
                                                 if (confirmEnabled) {
                                                     confirmAction()
@@ -537,8 +523,6 @@ fun MessageDialog(
                                                 }
                                             },
                                             enabled = confirmEnabled,
-                                            shape = RoundedCornerShape(8.dp),
-                                            colors = confirmButtonColors,
                                             modifier = Modifier.fillMaxWidth()
                                         ) {
                                             AutoResizeText(
@@ -570,17 +554,14 @@ fun MessageDialog(
 @Composable
 private fun DialogActionRow(
     confirmButtonFirst: Boolean,
-    cancelButton: @Composable RowScope.() -> Unit,
-    confirmButton: @Composable RowScope.() -> Unit
+    cancelButton: @Composable RowScope.(primary: Boolean) -> Unit,
+    confirmButton: @Composable RowScope.(primary: Boolean) -> Unit
 ) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        if (confirmButtonFirst) {
-            confirmButton()
-            cancelButton()
-        } else {
-            cancelButton()
-            confirmButton()
-        }
+        val leftButton = if (confirmButtonFirst) confirmButton else cancelButton
+        val rightButton = if (confirmButtonFirst) cancelButton else confirmButton
+        leftButton(false)
+        rightButton(true)
     }
 }
 

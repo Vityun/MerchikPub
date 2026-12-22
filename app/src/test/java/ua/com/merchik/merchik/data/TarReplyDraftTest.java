@@ -5,6 +5,30 @@ import org.junit.Test;
 import static org.junit.Assert.*;
 
 public class TarReplyDraftTest {
+    @Test public void hintWaitsForTenTypedCharactersButOnlyLettersAndDigitsCountTowardMinimum() {
+        TarReplyDraft draft = new TarReplyDraft(252634);
+        assertEquals(0, draft.remainingForHint(false));
+        draft.setText("12345678😀");
+        assertEquals(0, draft.remainingForHint(false));
+        draft.setText("12345678😀 ");
+        assertEquals(12, draft.remainingForHint(false));
+        assertFalse(draft.canSave());
+        draft.setText("12345678");
+        assertEquals(0, draft.remainingForHint(false));
+    }
+
+    @Test public void earlySaveRevealsHintUntilMinimumIsMet() {
+        TarReplyDraft draft = new TarReplyDraft(254027);
+        assertEquals(20, draft.remainingForHint(true));
+        draft.setText("Фото");
+        assertEquals(16, draft.remainingForHint(true));
+        assertFalse(draft.canSave());
+        draft.setText("12345678901234567890");
+        assertEquals(0, draft.remainingForHint(true));
+        assertEquals(0, draft.remainingForHint(false));
+        assertTrue(draft.canSave());
+    }
+
     @Test public void spacesAndPunctuationCannotCompleteAShortReply() {
         TarReplyDraft draft = new TarReplyDraft(252634);
         assertFalse(draft.canSave());

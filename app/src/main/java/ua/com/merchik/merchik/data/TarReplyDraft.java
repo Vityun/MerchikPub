@@ -2,6 +2,7 @@ package ua.com.merchik.merchik.data;
 
 public final class TarReplyDraft {
     public static final int MIN_LENGTH = 20;
+    private static final int HINT_THRESHOLD = 10;
 
     private final LimitedTarReply lengthLimit;
     private String text = "";
@@ -25,6 +26,11 @@ public final class TarReplyDraft {
 
     public boolean canSave() {
         return missingCharacters(text) == 0 && (lengthLimit == null || lengthLimit.excess() == 0);
+    }
+
+    public int remainingForHint(boolean saveAttempted) {
+        if (!saveAttempted && text.codePointCount(0, text.length()) < HINT_THRESHOLD) return 0;
+        return missingCharacters(text);
     }
 
     public static int missingCharacters(String text) {

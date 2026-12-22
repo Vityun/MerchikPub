@@ -92,7 +92,7 @@ public class RealmManager {
         Realm.init(context);
 
         RealmConfiguration config = new RealmConfiguration.Builder().name("myrealm.realm")
-                .schemaVersion(38)
+                .schemaVersion(39)
                 .allowWritesOnUiThread(true)
                 .allowQueriesOnUiThread(true)
                 .migration(new MyMigration()).build();

@@ -16,14 +16,17 @@ final class ReportPrepareVisitMerge {
         final ReportPrepareDB server;
         final ReportPrepareDB pending;
         final List<Long> obsoleteIds;
+        final boolean pendingPpaAddition;
 
-        Change(ReportPrepareDB server, ReportPrepareDB pending, List<Long> obsoleteIds) {
+        Change(ReportPrepareDB server, ReportPrepareDB pending, List<Long> obsoleteIds, boolean pendingPpaAddition) {
             this.server = server;
             this.pending = pending;
             this.obsoleteIds = obsoleteIds;
+            this.pendingPpaAddition = pendingPpaAddition;
         }
 
         ReportPrepareDB apply() {
+            server.pendingPpaAddition = pendingPpaAddition;
             if (pending == null) {
                 server.setUploadStatus(0);
             } else {
@@ -81,10 +84,12 @@ final class ReportPrepareVisitMerge {
                     || !Objects.equals(row.getTovarId(), sameId.getTovarId())))
                 throw new IllegalArgumentException("RP ID belongs to another product/visit, id=" + row.getID());
             ReportPrepareDB pending = null;
+            boolean pendingPpaAddition = false;
             List<Long> obsolete = new ArrayList<>();
             List<ReportPrepareDB> matches = byProduct.get(row.getTovarId());
             if (matches != null) {
                 for (ReportPrepareDB existing : matches) {
+                    if (existing.pendingPpaAddition) pendingPpaAddition = true;
                     if (existing.getUploadStatus() == 1) {
                         if (pending != null)
                             throw new IllegalArgumentException("Multiple pending RP rows, dad2=" + dad2
@@ -94,7 +99,7 @@ final class ReportPrepareVisitMerge {
                     if (!Objects.equals(existing.getID(), row.getID())) obsolete.add(existing.getID());
                 }
             }
-            result.add(new Change(row, pending, obsolete));
+            result.add(new Change(row, pending, obsolete, pendingPpaAddition));
         }
         // Absence from this endpoint is not a deletion marker. Unreturned local rows stay intact.
         return result;

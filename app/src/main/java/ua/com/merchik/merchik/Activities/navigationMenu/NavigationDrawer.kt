@@ -80,9 +80,9 @@ class NavigationDrawer(
     }
 
     private var counters by mutableStateOf(DrawerCounters(
-        chatBadgeOwnerId = headers.firstOrNull { header ->
+        chatSectionId = headers.firstOrNull { header ->
             header.items.any { it.getID() == CHATS }
-        }?.menuItemFromWebDB?.getID() ?: CHATS
+        }?.menuItemFromWebDB?.getID()
     ))
 
     fun setUnreadChatCount(count: Long) { counters = counters.copy(unreadChats = count) }
@@ -193,8 +193,7 @@ private fun DrawerContent(
                     InlineSubmenu(expanded, Modifier.background(submenuColor)) {
                         header.items.forEachIndexed { subIndex, item ->
                             if (subIndex > 0) MenuRowDivider(nestingLevel = 1, color = Color.White)
-                            DrawerRow(item, counters, onSelect, onPlan, onUnreadChats,
-                                parentId = header.menuItemFromWebDB.getID())
+                            DrawerRow(item, counters, onSelect, onPlan, onUnreadChats, nested = true)
                         }
                     }
                 }
@@ -210,7 +209,7 @@ private fun DrawerRow(
     onSelect: NavigationDrawer.OnSelect,
     onPlan: Consumer<WorkPlanTarget>,
     onUnreadChats: Runnable,
-    parentId: Int? = null,
+    nested: Boolean = false,
     expanded: Boolean? = null,
     onToggle: () -> Unit = {}
 ) {
@@ -218,8 +217,7 @@ private fun DrawerRow(
     val host = LocalView.current
     val language = id == 131
     var anchor by remember { mutableStateOf<View?>(null) }
-    val nested = parentId != null
-    val badges = counters.badges(id, parentId)
+    val badges = counters.badges(id)
     ContextMenuRow(
         title = item.nm.orEmpty(),
         modifier = Modifier.heightIn(min = if (nested) 48.dp else 54.dp),
@@ -242,7 +240,7 @@ private fun DrawerRow(
                     val click = when {
                         badge.target != null -> Modifier.clickable { onPlan.accept(badge.target) }
                             .padding(horizontal = 3.dp, vertical = 2.dp)
-                        id == counters.chatBadgeOwnerId -> Modifier.clickable { onUnreadChats.run() }
+                        counters.isChatRow(id) -> Modifier.clickable { onUnreadChats.run() }
                             .padding(horizontal = 3.dp, vertical = 2.dp)
                         else -> Modifier
                     }

@@ -15,14 +15,15 @@ internal data class DrawerCounters(
     val activeTasks: Long = 0,
     val activeReclamations: Long = 0,
     val plan: PlanCounts? = null,
-    val chatBadgeOwnerId: Int = CHATS
+    val chatSectionId: Int? = null
 ) {
-    fun badges(id: Int, parentId: Int? = null): List<DrawerBadge> = when (id) {
-        chatBadgeOwnerId -> if (unreadChats > 0) listOf(DrawerBadge(unreadChats.toString())) else emptyList()
-        TASKS -> listOf(DrawerBadge(activeTasks.toString()))
-        RECLAMATIONS -> listOf(DrawerBadge(activeReclamations.toString()))
-        PLAN -> plan?.badges().orEmpty()
-        PLAN_SUBMENU -> if (parentId == PLAN) emptyList() else plan?.badges().orEmpty()
+    fun isChatRow(id: Int) = id == CHATS || id == chatSectionId
+
+    fun badges(id: Int): List<DrawerBadge> = when {
+        isChatRow(id) -> if (unreadChats > 0) listOf(DrawerBadge(unreadChats.toString())) else emptyList()
+        id == TASKS -> listOf(DrawerBadge(activeTasks.toString()))
+        id == RECLAMATIONS -> listOf(DrawerBadge(activeReclamations.toString()))
+        id == PLAN || id == PLAN_SUBMENU -> plan?.badges().orEmpty()
         else -> emptyList()
     }
 }

@@ -157,6 +157,8 @@ public class ReportPrepareDB extends RealmObject implements DataObjectUI {
 
     private int uploadStatus;       // Необходимость выгрузки записи
     private String serverResponce;      // Ответ от сервера (в основном тут будет ответ почему запись не принята сервером)
+    // Только локально. Товар добавлен вручную и ещё не получил первый положительный фейс.
+    public boolean pendingPpaAddition;
 
     /*
      * 04.01.2023.

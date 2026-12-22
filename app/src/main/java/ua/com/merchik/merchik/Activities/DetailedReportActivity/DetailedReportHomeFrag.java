@@ -402,7 +402,7 @@ public class DetailedReportHomeFrag extends Fragment {
         CharSequence value;
 
         if (wpDataDB.getStatus() == 1) {
-            value = Html.fromHtml("<font color=green>Проведено</font>");
+            value = Html.fromHtml("<font color='" + CustomString.goodColorHtml(requireContext()) + "'>Проведено</font>");
         } else {
             value = Html.fromHtml("<font color='" + CustomString.errorColorHtml(requireContext()) + "'>Не проведено</font>");
         }

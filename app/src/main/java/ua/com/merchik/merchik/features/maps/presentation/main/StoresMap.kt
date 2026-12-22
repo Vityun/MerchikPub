@@ -112,7 +112,6 @@ fun StoresMap(
         pinRes = R.drawable.ic_3,
         pinHeightDp = 44f,
         badgeDiameter = dimensionResource(R.dimen.counter_badge_size),
-        badgeYOffsetK = 0.40f,
         badgeBg = android.graphics.Color.LTGRAY,
         badgeBorder = android.graphics.Color.DKGRAY,
         badgeText = android.graphics.Color.DKGRAY,
@@ -123,7 +122,6 @@ fun StoresMap(
         pinRes = R.drawable.ic_3,
         pinHeightDp = 44f,
         badgeDiameter = 22.dp,
-        badgeYOffsetK = 0.40f,
         badgeIconRes = R.drawable.ic_60,
         badgeBg = android.graphics.Color.LTGRAY,
         badgeBorder = android.graphics.Color.DKGRAY,
@@ -134,7 +132,6 @@ fun StoresMap(
         pinRes = R.drawable.ic_3,
         pinHeightDp = 44f,
         badgeDiameter = 22.dp,
-        badgeYOffsetK = 0.40f,
         badgeIconRes = R.drawable.ic_store,
         badgeBg = android.graphics.Color.LTGRAY,
         badgeBorder = android.graphics.Color.DKGRAY,
@@ -145,7 +142,6 @@ fun StoresMap(
         pinRes = R.drawable.ic_3,
         pinHeightDp = 44f,
         badgeDiameter = 22.dp,
-        badgeYOffsetK = 0.40f,
         badgeIconRes = R.drawable.ic_crosshair,
         badgeBg = android.graphics.Color.LTGRAY,
         badgeBorder = android.graphics.Color.DKGRAY,
@@ -530,13 +526,15 @@ fun StoresMap(
 
 
 private const val MARKER_COUNT_LIMIT = 9
+// ic_3.xml: the circular cutout is centered at (15.5, 11.514) in a 31 x 31 viewport.
+private const val PIN_BADGE_CENTER_Y = 11.514f / 31f
 
 @Composable
 fun rememberBadgePinCache(
     @DrawableRes pinRes: Int,
     pinHeightDp: Float = 44f,
     badgeDiameter: Dp = dimensionResource(R.dimen.counter_badge_size),
-    badgeYOffsetK: Float = 0.40f,
+    badgeYOffsetK: Float = PIN_BADGE_CENTER_Y,
     badgeBg: Int = android.graphics.Color.RED,
     badgeBorder: Int = android.graphics.Color.WHITE,
     badgeText: Int = android.graphics.Color.WHITE,
@@ -613,24 +611,22 @@ private fun Context.renderVector(
     return bmp
 }
 
-private fun Context.drawCounterBadgeBitmap(
+private fun Context.createCounterBadge(
     count: Int,
     diameter: Dp,
     @ColorInt background: Int = android.graphics.Color.RED,
     @ColorInt borderColor: Int = android.graphics.Color.WHITE,
     @ColorInt textColor: Int = android.graphics.Color.WHITE,
     fontSizePx: Float = resources.getDimension(R.dimen.counter_badge_text_size)
-): Bitmap {
+): CounterBadgeView {
     val badge = CounterBadgeView(this).apply {
-        setBadgeStyle(dp(diameter.value).toFloat(), fontSizePx, background, borderColor, textColor)
+        setBadgeStyle(diameter.value * resources.displayMetrics.density, fontSizePx, background, borderColor, textColor)
         setCount(count.toLong(), MARKER_COUNT_LIMIT)
     }
     val unspecified = View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
     badge.measure(unspecified, unspecified)
     badge.layout(0, 0, badge.measuredWidth, badge.measuredHeight)
-    val bmp = Bitmap.createBitmap(badge.measuredWidth, badge.measuredHeight, Bitmap.Config.ARGB_8888)
-    badge.draw(Canvas(bmp))
-    return bmp
+    return badge
 }
 
 private fun Context.makePinWithBadge(
@@ -638,7 +634,7 @@ private fun Context.makePinWithBadge(
     @DrawableRes pinRes: Int,
     pinHeightDp: Float = 44f,
     badgeDiameter: Dp,
-    badgeYOffsetK: Float = 0.40f,
+    badgeYOffsetK: Float,
     @ColorInt badgeBg: Int = android.graphics.Color.RED,
     @ColorInt badgeBorder: Int = android.graphics.Color.WHITE,
     @ColorInt badgeText: Int = android.graphics.Color.WHITE,
@@ -648,7 +644,7 @@ private fun Context.makePinWithBadge(
     val canvas = Canvas(pinBitmap)
 
     val safe = count.coerceAtLeast(1)
-    val badge = drawCounterBadgeBitmap(
+    val badge = createCounterBadge(
         count = safe,
         diameter = badgeDiameter,
         background = badgeBg,
@@ -661,7 +657,9 @@ private fun Context.makePinWithBadge(
     val left = cx - badge.width / 2f
     val top = cy - badge.height / 2f
 
-    canvas.drawBitmap(badge, left, top, null)
+    // Keep subpixel alignment instead of snapping a separate badge bitmap to whole pixels.
+    canvas.translate(left, top)
+    badge.draw(canvas)
     return BitmapDescriptorFactory.fromBitmap(pinBitmap)
 }
 
@@ -670,7 +668,7 @@ private fun Context.makePinWithBadgeIcon(
     @DrawableRes badgeIconRes: Int,
     pinHeightDp: Float = 44f,
     badgeDiameter: Dp = 22.dp,
-    badgeYOffsetK: Float = 0.40f,
+    badgeYOffsetK: Float,
     @ColorInt badgeBg: Int = android.graphics.Color.RED,
     @ColorInt badgeBorder: Int = android.graphics.Color.WHITE,
     @ColorInt pinTint: Int? = null

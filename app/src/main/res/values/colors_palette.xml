@@ -18,7 +18,6 @@
     <color name="option_title_text">#424242</color>
     <!-- Счётчик и сумма опции, когда сигнал жёлтый или отсутствует. -->
     <color name="option_counter_neutral">#888888</color>
-    <!-- Активная кнопка подтверждения в MessageDialog. -->
     <color name="orange">#fa6600</color>
 
     <!-- Сигналы, счётчики и подсветка -->
@@ -41,6 +40,10 @@
     <color name="ufmd_accept_t">#A9FFD5</color>
     <!-- Фон фотоотчёта без отметки выгрузки или с ошибкой. -->
     <color name="errorLightColor">#FFC4C4</color>
+
+    <!-- Кнопки MessageDialog -->
+    <color name="dialog_action_outline">#87919C</color>
+    <color name="dialog_action_secondary_text">#424242</color>
     <!-- Фон недоступной кнопки подтверждения в MessageDialog. -->
     <color name="dialog_confirm_disabled_background">#D0D0D0</color>
     <!-- Текст недоступной кнопки подтверждения в MessageDialog. -->

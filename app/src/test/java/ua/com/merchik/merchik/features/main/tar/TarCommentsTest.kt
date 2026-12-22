@@ -156,7 +156,9 @@ class TarCommentsTest {
     @Test fun photoAttachmentUsesStableCommentIdAndPreservesUploadFlags() {
         val source = File("app/src/main/java/ua/com/merchik/merchik/Activities/TaskAndReclamations/TasksActivity/Tab3Fragment.java").readText()
         assertTrue(source.contains("getTARCommentById(pendingPhotoCommentId)"))
-        assertTrue(source.contains("tarCommentsDB.startUpdate = true"))
+        assertTrue(source.contains("TARCommentPhoto.attach(realm, storedComment, photoDB)"))
+        assertTrue(source.contains("storedComment.startUpdate = true"))
+        assertTrue(source.contains("TARCommentPhoto.attach(realm, row, selected)"))
         assertTrue(source.contains("row.startUpdate = true"))
         assertFalse(source.contains("dataComments.get(tarCommentIndex)"))
         assertTrue(source.contains("isPhotoRequiredForTheme()"))

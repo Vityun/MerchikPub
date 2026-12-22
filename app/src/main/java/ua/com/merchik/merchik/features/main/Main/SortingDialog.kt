@@ -17,8 +17,6 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -35,7 +33,6 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -49,6 +46,7 @@ import ua.com.merchik.merchik.dialogs.features.dialogMessage.DialogStatus
 import ua.com.merchik.merchik.dialogs.features.dialogMessage.MessageDialog
 import ua.com.merchik.merchik.features.main.chat.ChatConversationViewModel
 import ua.com.merchik.merchik.features.main.componentsUI.ContextMenu
+import ua.com.merchik.merchik.features.main.componentsUI.DialogActionButton
 import ua.com.merchik.merchik.features.main.componentsUI.ImageButton
 
 
@@ -310,15 +308,12 @@ fun SortingDialog(viewModel: MainViewModel, onDismiss: () -> Unit) {
                         }
                     }
                     Row {
-                        Button(
+                        DialogActionButton(
+                            primary = false,
                             onClick = {
                                 // Нажали "Отмена" -> НИЧЕГО не шлём во viewModel
                                 onDismiss.invoke()
                             },
-                            shape = RoundedCornerShape(8.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = colorResource(id = R.color.blue)
-                            ),
                             modifier = Modifier
                                 .weight(1f)
                                 .padding(5.dp)
@@ -331,15 +326,11 @@ fun SortingDialog(viewModel: MainViewModel, onDismiss: () -> Unit) {
                             )
                         }
 
-                        Button(
+                        DialogActionButton(
                             onClick = {
                                 // 👇 ТОЛЬКО ТУТ передаём локальное состояние во viewModel
                                 applyAndDismiss()
                             },
-                            shape = RoundedCornerShape(8.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = colorResource(id = R.color.orange)
-                            ),
                             modifier = Modifier
                                 .weight(1f)
                                 .padding(5.dp)

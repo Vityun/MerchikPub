@@ -74,12 +74,11 @@ internal fun InlinePriceEditorHost(viewModel: MainViewModel, context: Context, c
 
     DisposableEffect(drafts, owner, activity) {
         val handler = Handler(Looper.getMainLooper())
-        var dialog: MessageDialogBuilder? = null
         val showPending = Runnable {
             // Fragment ON_PAUSE also means switching tabs. Only the activity decides
             // whether a message can be shown now or must wait for foregrounding.
             if (activity != null && !activity.isFinishing && !activity.isDestroyed &&
-                activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && dialog?.isShowing() != true
+                activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED) && !dialogVisible
             ) {
                 val error = drafts.nextError()
                 if (error != null) {
@@ -104,7 +103,6 @@ internal fun InlinePriceEditorHost(viewModel: MainViewModel, context: Context, c
                             .setOnConfirmAction("Закрыть") { }
                     }
                     drafts.markShown(error)
-                    dialog = builder
                     dialogVisible = true
                     if (!error.draft.needsConfirmation) builder.setOnDismissListener(onDismiss)
                     builder.show()

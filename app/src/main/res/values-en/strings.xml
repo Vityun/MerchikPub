@@ -209,6 +209,7 @@ This is an incorrect answer! You MUST NOT do product shelving for this visit!!
     <!-- SHORT COMMENTS / VALIDATION -->
     <string name="tar_add_comment">Add a comment</string>
     <string name="tar_reply_comment_hint">Enter a comment</string>
+    <string name="tar_reply_help">Enter at least %1$d letters or digits. Spaces and punctuation do not count.</string>
     <string name="tar_reply_photo_hint">Tap to take a photo.\nPress and hold to choose a photo from the photo journal.</string>
     <string name="tar_reply_error">Could not add a comment</string>
     <string name="tar_reply_photo_required">This topic requires a photo. Add one to save your reply.</string>

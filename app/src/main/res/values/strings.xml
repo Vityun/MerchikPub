@@ -7,9 +7,9 @@
     <string name="play_update_action">Оновити</string>
     <string name="play_update_later">Пізніше</string>
     <string name="play_update_store_error">Не вдалося відкрити Google Play</string>
-    <string name="ver" translatable="false">122101</string>
+    <string name="ver" translatable="false">122201</string>
     <string name="debug_status" translatable="false">1</string>
-    <string name="debug_date" translatable="false">2026-12-21</string>
+    <string name="debug_date" translatable="false">2026-12-22</string>
 
     <string name="test" translatable="false">TEST HINT</string>
 
@@ -27,7 +27,7 @@
         <item quantity="few">%d нові сповіщення</item>
         <item quantity="many">%d нових сповіщень</item>
         <item quantity="other">%d нових сповіщень</item>
-    </plurals>
+    </plurals>ч
 
     <string name="new_notifications" translatable="false">Нові сповіщення</string>
 
@@ -233,6 +233,7 @@
     <string name="tar_server_error_short_comment">Длина комментария должна быть не менее 20 символов (без учета знаков препинания и пробелов).</string>
     <string name="tar_reply_length_counter" translatable="false">%1$d/%2$d</string>
     <string name="tar_reply_comment_hint">Додайте коментар</string>
+    <string name="tar_reply_help">Введіть щонайменше %1$d літер або цифр. Пробіли та розділові знаки не враховуються.</string>
     <string name="tar_reply_photo_hint">Натисніть, щоб зробити фото.\nУтримуйте, щоб вибрати фото з журналу.</string>
     <string name="tar_reply_error">Не вдалося додати коментар</string>
     <string name="tar_reply_photo_required">Для цієї теми потрібне фото. Додайте його, щоб зберегти відповідь.</string>

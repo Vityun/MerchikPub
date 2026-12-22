@@ -38,7 +38,6 @@ import ua.com.merchik.merchik.FabYoutube;
 import ua.com.merchik.merchik.Globals;
 import ua.com.merchik.merchik.MakePhoto.MakePhoto;
 import ua.com.merchik.merchik.R;
-import ua.com.merchik.merchik.ViewHolders.Clicks;
 import ua.com.merchik.merchik.data.Database.Room.TasksAndReclamationsSDB;
 import ua.com.merchik.merchik.data.RealmModels.StackPhotoDB;
 import ua.com.merchik.merchik.data.RealmModels.TARCommentsDB;
@@ -49,12 +48,12 @@ import ua.com.merchik.merchik.database.realm.RealmManager;
 import ua.com.merchik.merchik.database.realm.tables.StackPhotoRealm;
 import ua.com.merchik.merchik.database.realm.tables.TARCommentsRealm;
 import ua.com.merchik.merchik.database.realm.tables.ThemeRealm;
-import ua.com.merchik.merchik.dialogs.DialodTAR.DialogCreateTAR;
 import ua.com.merchik.merchik.dialogs.DialodTAR.TarPhotoSourceDialog;
 import ua.com.merchik.merchik.dialogs.DialogData;
 import ua.com.merchik.merchik.features.main.DBViewModels.JournalPhotoSDBViewModel;
 import ua.com.merchik.merchik.features.main.DBViewModels.TarCommentsViewModel;
 import ua.com.merchik.merchik.features.main.tar.TarCommentsContent;
+import ua.com.merchik.merchik.features.main.tar.TarReplyEditor;
 import ua.com.merchik.merchik.toolbar_menus;
 
 public class Tab3Fragment extends Fragment {
@@ -74,9 +73,10 @@ public class Tab3Fragment extends Fragment {
     private String pendingPhotoCommentId;
     private static final String STATE_PHOTO_COMMENT_ID = "photo_comment_id";
 
-    private DialogCreateTAR dialog;
-
-    private Integer photoId;
+    private static final String STATE_REPLY_AUTHOR = "reply_author";
+    private static final String STATE_REPLY_PHOTO_ID = "reply_photo_id";
+    private final TarReplyEditor reply = new TarReplyEditor(
+            this::takeReplyPhoto, this::chooseReplyPhoto, this::saveReply);
     private static final String ARG_TAR_ID = "tar_id";
 
     public static int TARCommentIndex;  // 15.02.23. Для того что б ОБНОВЛЯТЬ комментарии (добавлять фото)
@@ -110,6 +110,13 @@ public class Tab3Fragment extends Fragment {
         tarData = resolveTarData();
         if (savedInstanceState != null) {
             pendingPhotoCommentId = savedInstanceState.getString(STATE_PHOTO_COMMENT_ID);
+            int author = savedInstanceState.getInt(STATE_REPLY_AUTHOR);
+            if (author > 0 && author == Globals.getCurrentUserId() && tarData != null) {
+                reply.open(author);
+                if (savedInstanceState.containsKey(STATE_REPLY_PHOTO_ID)) {
+                    setPhoto(savedInstanceState.getInt(STATE_REPLY_PHOTO_ID));
+                }
+            }
         }
 
         if (tarData != null) {
@@ -119,10 +126,9 @@ public class Tab3Fragment extends Fragment {
 
 
     public void setPhoto(Integer id) {
-        photoId = id;
-        if (dialog != null) {
-            dialog.refreshAdaper(StackPhotoRealm.getById(id));
-        }
+        if (id == null || reply.getAuthorId() == null) return;
+        StackPhotoDB selected = StackPhotoRealm.getById(id);
+        if (selected != null) reply.setPhoto(selected);
     }
 
     public void setPhotoTARComment(Integer id, int tarCommentIndex) {
@@ -147,7 +153,6 @@ public class Tab3Fragment extends Fragment {
             return;
         }
 
-        photoId = id;
         try {
             RealmManager.INSTANCE.executeTransaction(realm -> {
                 TARCommentPhoto.attach(realm, storedComment, photoDB);
@@ -186,7 +191,7 @@ public class Tab3Fragment extends Fragment {
             pendingPhotoCommentId = commentId;
             new MakePhoto().openCamera(requireActivity(), CAMERA_REQUEST_TAR_COMMENT_PHOTO);
         });
-        TarCommentsContent.setContentTarComments(content, commentsViewModel);
+        TarCommentsContent.setContentTarComments(content, commentsViewModel, reply);
         viewModel.getTasksAndReclamations().observe(getViewLifecycleOwner(), data -> {
             if (data != null && data.id != null && (tarId == 0 || data.id == tarId)) {
                 tarData = data;
@@ -231,117 +236,88 @@ public class Tab3Fragment extends Fragment {
     private void addComment() {
         if (!isAdded() || tarData == null) return;
         if (tarData.vinovnikScore != null && tarData.vinovnikScore > 0) {
-            dialog = new DialogCreateTAR(requireContext());
-            dialog.setTitle(getString(R.string.tar_add_comment));
-            dialog.addPhoto(getString(R.string.tar_reply_photo_hint));
-            dialog.setPhotoActions(false, true);
-            dialog.addReplyCommentField(getString(R.string.tar_reply_comment_hint), Globals.userId);
-
-            TarPhotoDataHolder.Companion.instance();
-            dialog.serCustomRecyclerView(new Clicks.click() {
-                @Override
-                public <T> void click(T data) {
-                    int action = (int) data;
-                    if ((action == 1 || action == 2) && !beginPhotoAction()) {
-                        return;
-                    }
-                    // Подготовка данных для сохранения в БД
-                    switch (action) {
-                        case 1:
-                            openPhotoJournal();
-                            break;
-                        case 2:
-                            try {
-                                openPhotoTypePicker();
-                            }catch (Exception e){
-                                photoActionInProgress = false;
-                                Globals.writeToMLOG("ERROR", "Tab3Fragment.setAddButton.case2", "Exception e: " + e);
-                            }
-                            break;
-                    }
-                }
-            });
-            dialog.clickSave(() -> {
-                try {
-                    Globals.writeToMLOG("INFO", "Tab3Fragment.dialog.clickSave", "start");
-                    String res = dialog.comment;
-
-                    boolean photoRequired = isPhotoRequiredForTheme();
-                    if (photoRequired && !hasValidPhoto(dialog.photo)) {
-                        DialogData dialogNoPhoto = new DialogData(requireContext());
-                        dialogNoPhoto.setTitle(getString(R.string.tar_reply_error));
-                        dialogNoPhoto.setText(getString(R.string.tar_reply_photo_required));
-                        dialogNoPhoto.setDialogIco();
-                        dialogNoPhoto.setClose(dialogNoPhoto::dismiss);
-                        dialogNoPhoto.show();
-
-                        Globals.writeToMLOG("INFO", "Tab3Fragment.dialog.clickSave", "У комментария должна быть фотография. Задача: " + this.tarData.id);
-                        dialog.dismiss();
-                        return;
-                    }
-
-                    // Сохранение коммента в БД
-                    Toast.makeText(requireContext(), "Сохраняем в БД: " + res, Toast.LENGTH_SHORT).show();
-
-                    TARCommentsDB row = new TARCommentsDB();
-                    row.setID(String.valueOf(System.currentTimeMillis()));
-                    row.setComment(res);
-                    row.setDt(String.valueOf(System.currentTimeMillis() / 1000));
-                    row.setRId(String.valueOf(tarData.id));
-                    row.startUpdate = true;
-                    row.setTp(String.valueOf(tarData.tp));
-                    int author = Globals.getCurrentUserId();
-                    row.setWho(String.valueOf(author));
-
-                    StackPhotoDB selected = dialog.photo;
-                    RealmManager.INSTANCE.executeTransaction(realm -> {
-                        if (selected != null) TARCommentPhoto.attach(realm, row, selected);
-                        realm.copyToRealm(row);
-                    });
-                    Globals.writeToMLOG("INFO", "Tab3Fragment.dialog.clickSave",
-                            "Saved reply " + row.getID() + ", photo=" + row.getPhoto());
-
-                    tarData.lastAnswer = res;
-                    tarData.lastAnswerUserId = author;
-                    SQL_DB.tarDao().insertData(Collections.singletonList(tarData))
-                            .subscribeOn(Schedulers.io())
-                            .subscribe(new DisposableCompletableObserver() {
-                                @Override
-                                public void onComplete() {
-                                    Log.d("test", "test");
-                                }
-
-                                @Override
-                                public void onError(@io.reactivex.rxjava3.annotations.NonNull Throwable e) {
-                                    Log.d("test", "test");
-                                }
-                            });
-
-
-                    // Моментальная попытка выгрузить комментарий
-//                    Exchange exchange = new Exchange();
-//                    exchange.uploadTARComments(row);
-
-                    Globals.writeToMLOG("INFO", "Tab3Fragment.dialog.clickSave", "dismiss");
-                    dialog.dismiss();
-                }catch (Exception e){
-                    Globals.writeToMLOG("ERROR", "Tab3Fragment.dialog.clickSave", "Exception e: " + e);
-                    Toast.makeText(requireContext(), "Не вдалося зберегти відповідь.", Toast.LENGTH_LONG).show();
-                }
-
-            }, 2);
-            dialog.setClose(dialog::dismiss);
-            dialog.show();
+            reply.open(Globals.getCurrentUserId());
         } else {
-            DialogData dialogData = new DialogData(requireContext());
-            dialogData.setDialogIco();
-            dialogData.setTitle(getString(R.string.tar_reply_error));
-            dialogData.setText(getString(R.string.tar_reply_rate_first));
-            dialogData.setClose(dialogData::dismiss);
-            dialogData.show();
+            showReplyError(R.string.tar_reply_rate_first);
         }
+    }
 
+    private void showReplyError(int message) {
+        DialogData dialogData = new DialogData(requireContext());
+        dialogData.setDialogIco();
+        dialogData.setTitle(getString(R.string.tar_reply_error));
+        dialogData.setText(getString(message));
+        dialogData.setClose(dialogData::dismiss);
+        dialogData.show();
+    }
 
+    private void takeReplyPhoto() {
+        if (!beginPhotoAction()) return;
+        try {
+            openPhotoTypePicker();
+        } catch (Exception e) {
+            photoActionInProgress = false;
+            Globals.writeToMLOG("ERROR", "Tab3Fragment.takeReplyPhoto", "Exception e: " + e);
+        }
+    }
+
+    private void chooseReplyPhoto() {
+        if (beginPhotoAction()) openPhotoJournal();
+    }
+
+    private void saveReply(String res) {
+        if (!isAdded() || tarData == null || reply.getAuthorId() == null) return;
+        try {
+            Globals.writeToMLOG("INFO", "Tab3Fragment.dialog.clickSave", "start");
+            StackPhotoDB selected = reply.getPhoto();
+            if (isPhotoRequiredForTheme() && !hasValidPhoto(selected)) {
+                showReplyError(R.string.tar_reply_photo_required);
+                Globals.writeToMLOG("INFO", "Tab3Fragment.dialog.clickSave", "У комментария должна быть фотография. Задача: " + tarData.id);
+                return;
+            }
+
+            // Сохранение коммента в БД
+            Toast.makeText(requireContext(), "Сохраняем в БД: " + res, Toast.LENGTH_SHORT).show();
+
+            TARCommentsDB row = new TARCommentsDB();
+            row.setID(String.valueOf(System.currentTimeMillis()));
+            row.setComment(res);
+            row.setDt(String.valueOf(System.currentTimeMillis() / 1000));
+            row.setRId(String.valueOf(tarData.id));
+            row.startUpdate = true;
+            row.setTp(String.valueOf(tarData.tp));
+            int author = Globals.getCurrentUserId();
+            row.setWho(String.valueOf(author));
+
+            RealmManager.INSTANCE.executeTransaction(realm -> {
+                if (selected != null) TARCommentPhoto.attach(realm, row, selected);
+                realm.copyToRealm(row);
+            });
+            Globals.writeToMLOG("INFO", "Tab3Fragment.dialog.clickSave",
+                    "Saved reply " + row.getID() + ", photo=" + row.getPhoto());
+
+            tarData.lastAnswer = res;
+            tarData.lastAnswerUserId = author;
+            SQL_DB.tarDao().insertData(Collections.singletonList(tarData))
+                    .subscribeOn(Schedulers.io())
+                    .subscribe(new DisposableCompletableObserver() {
+                        @Override
+                        public void onComplete() {
+                            Log.d("test", "test");
+                        }
+
+                        @Override
+                        public void onError(@io.reactivex.rxjava3.annotations.NonNull Throwable e) {
+                            Log.d("test", "test");
+                        }
+                    });
+
+            Globals.writeToMLOG("INFO", "Tab3Fragment.dialog.clickSave", "dismiss");
+            reply.dismiss();
+        } catch (Exception e) {
+            Globals.writeToMLOG("ERROR", "Tab3Fragment.dialog.clickSave", "Exception e: " + e);
+            Toast.makeText(requireContext(), "Не вдалося зберегти відповідь.", Toast.LENGTH_LONG).show();
+        }
     }
 
     private boolean isPhotoRequiredForTheme() {
@@ -487,6 +463,10 @@ public class Tab3Fragment extends Fragment {
     public void onSaveInstanceState(Bundle outState) {
         super.onSaveInstanceState(outState);
         outState.putString(STATE_PHOTO_COMMENT_ID, pendingPhotoCommentId);
+        if (reply.getAuthorId() != null) {
+            outState.putInt(STATE_REPLY_AUTHOR, reply.getAuthorId());
+            if (reply.getPhoto() != null) outState.putInt(STATE_REPLY_PHOTO_ID, reply.getPhoto().getId());
+        }
     }
 
     @Override
@@ -499,8 +479,6 @@ public class Tab3Fragment extends Fragment {
             commentsViewModel.setContext(null);
             commentsViewModel.setLauncher(null);
         }
-        if (dialog != null) dialog.dismiss();
-        dialog = null;
         fabYouTube = null;
         badgeTextView = null;
         super.onDestroyView();

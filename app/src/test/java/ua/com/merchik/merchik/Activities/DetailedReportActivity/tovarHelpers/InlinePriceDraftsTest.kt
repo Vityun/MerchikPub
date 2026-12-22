@@ -128,7 +128,7 @@ class InlinePriceDraftsTest {
     private val current = InlinePriceField(1, "price", "10", false)
     private val before = InlinePriceField(1, "price_before_promotion", "10", true)
 
-    @Test fun refusingHighPriceLeavesOriginalPriceAndNoSavedPrefixes() {
+    @Test fun refusingHighPricePreservesOriginalPricesWithoutRequestingFocusOrScroll() {
         for (field in listOf(current, before)) {
             val f = Fixture().apply { prices = InlinePriceValues("40", "0", "Product", averageSalary = 15700) }
             val editor = f.controller()
@@ -137,7 +137,10 @@ class InlinePriceDraftsTest {
             editor.finish(field)
             val warning = editor.nextError()!!
             assertEquals("785", warning.draft.exceededLimit!!.toPlainString())
+            editor.markShown(warning)
             editor.refuseDiscount(warning)
+            assertNull(editor.focusRequest.value)
+            assertTrue(f.stored.isEmpty())
             assertEquals(0, f.writes)
             assertEquals("40", f.prices.price)
             assertEquals("0", f.prices.priceMin)

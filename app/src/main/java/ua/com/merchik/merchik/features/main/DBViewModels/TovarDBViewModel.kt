@@ -394,7 +394,7 @@ class TovarDBViewModel @Inject constructor(
 
         val refreshedRows = rows.map { row ->
             if (!isSameTovarOption(row.option, changedTpl) &&
-                !isRelatedPriceOrPromotionRow(row.option, changedTpl)
+                !isRelatedProductRow(row.option, changedTpl)
             ) {
                 row
             } else {
@@ -441,9 +441,10 @@ class TovarDBViewModel @Inject constructor(
         }
     }
 
-    private fun isRelatedPriceOrPromotionRow(row: TovarOptions, changed: TovarOptions): Boolean {
+    private fun isRelatedProductRow(row: TovarOptions, changed: TovarOptions): Boolean {
         val changedControl = changed.getOptionControlName()
         val rowControl = row.getOptionControlName()
+        if (changedControl == OptionControlName.FACE) return rowControl == OptionControlName.ERROR_ID
         return (changedControl == OptionControlName.PRICE &&
                 rowControl == OptionControlName.PRICE_BEFORE_PROMOTION) ||
                 (changedControl == OptionControlName.PRICE_BEFORE_PROMOTION && rowControl == OptionControlName.PRICE) ||
@@ -946,7 +947,8 @@ class TovarDBViewModel @Inject constructor(
                                 val reportPrepare = getCachedReportPrepare(cache.codeDad2, tovarId)
                                     ?: createNewRPRow(
                                         tovarId = tovarId,
-                                        wpDataDB = wpDataDB
+                                        wpDataDB = wpDataDB,
+                                        manuallyAdded = tovarId in manuallyAddedIds
                                     ).also { cache.reportPrepareByTovarId[tovarId] = it }
 
                                 val optionString =
@@ -1349,7 +1351,7 @@ class TovarDBViewModel @Inject constructor(
 
         val updatedMap = current.rowsByItemId.toMutableMap()
         updatedMap[itemId] = rows.map { row ->
-            if (row.rowId == rowId || isRelatedPriceOrPromotionRow(row.option, existingRow.option)) {
+            if (row.rowId == rowId || isRelatedProductRow(row.option, existingRow.option)) {
                 refreshProductCodeRowFromReportPrepare(row, rp)
             } else {
                 row
@@ -3145,7 +3147,6 @@ class TovarDBViewModel @Inject constructor(
                 }
                 saved = ReportPrepareRealm.updateFaceFields(snapshot, source) { table ->
                     table.setFace(FaceValue.input(data))
-                    table.uploadStatus = 1
                     table.setDtChange(System.currentTimeMillis() / 1000)
                 }
             }
@@ -3241,8 +3242,13 @@ class TovarDBViewModel @Inject constructor(
         return saved
     }
 
-    private fun createNewRPRow(tovarId: String, wpDataDB: WpDataDB): ReportPrepareDB {
+    private fun createNewRPRow(
+        tovarId: String,
+        wpDataDB: WpDataDB,
+        manuallyAdded: Boolean = manuallyAddedTovars.any { it.getiD() == tovarId }
+    ): ReportPrepareDB {
         val rp = ReportPrepareDB()
+        rp.pendingPpaAddition = contextUI == ContextUI.TOVAR_FROM_TOVAR_TABS && manuallyAdded
 
         rp.setDt(System.currentTimeMillis().toString())
         rp.setDtReport(System.currentTimeMillis().toString())

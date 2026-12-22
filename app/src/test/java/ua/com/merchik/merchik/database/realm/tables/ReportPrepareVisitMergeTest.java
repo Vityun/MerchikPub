@@ -28,6 +28,30 @@ public class ReportPrepareVisitMergeTest {
                 Collections.singletonList(server)).get(0);
     }
 
+    @Test public void additionSurvivesRefreshAndIdChangeEvenAfterPriceUpload() {
+        ReportPrepareDB local = row(10, "1", false);
+        local.pendingPpaAddition = true;
+        ReportPrepareDB refreshed = change(local, row(12, "1", false)).apply();
+        assertTrue(refreshed.pendingPpaAddition);
+        assertEquals(0, refreshed.getUploadStatus());
+        refreshed.setFace("2");
+        ReportPrepareRealm.finishFaceEdit(refreshed, "");
+        assertEquals("11", refreshed.getErrorId());
+        assertEquals(1, refreshed.getUploadStatus());
+    }
+
+    @Test public void additionDoesNotLeakAcrossVisitsOrProducts() {
+        ReportPrepareDB otherVisit = row(10, "1", false);
+        otherVisit.setCodeDad2("123");
+        otherVisit.pendingPpaAddition = true;
+        ReportPrepareDB otherProduct = row(11, "2", true);
+        otherProduct.pendingPpaAddition = true;
+        ReportPrepareDB planned = row(12, "1", false);
+        ReportPrepareVisitMerge.plan(VISIT, Arrays.asList(otherVisit, otherProduct),
+                Collections.singletonList(planned)).get(0).apply();
+        assertFalse(planned.pendingPpaAddition);
+    }
+
     @Test public void incidentIdsReconcileAndCleanValuesComeFromServer() {
         ReportPrepareDB local = row(683658465, "151651", false);
         local.setFace("0");

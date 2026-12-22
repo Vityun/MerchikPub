@@ -10,6 +10,11 @@ import ua.com.merchik.merchik.Globals;
 
 // Example migration adding a new class
 public class MyMigration implements RealmMigration {
+    static boolean requiresSyncReset(long oldVersion, long newVersion) {
+        // 38 -> 39 adds only a local RP flag. There is no server field to backfill.
+        return oldVersion < newVersion && !(oldVersion == 38 && newVersion == 39);
+    }
+
     @Override
     public void migrate(DynamicRealm realm, long oldVersion, long newVersion) {
 
@@ -19,7 +24,7 @@ public class MyMigration implements RealmMigration {
         Log.e("MyMigration", "oldVersion: " + oldVersion);
         Log.e("MyMigration", "newVersion: " + newVersion);
 
-        if (oldVersion < newVersion) {
+        if (requiresSyncReset(oldVersion, newVersion)) {
             RealmManager.markRealmSchemaMigrated();
         }
 
@@ -422,6 +427,12 @@ public class MyMigration implements RealmMigration {
                 if (!log.hasField("additional_data")) {
                     log.addField("additional_data", String.class);
                 }
+            }
+        }
+        if (newVersion >= 39) {
+            RealmObjectSchema report = schema.get("ReportPrepareDB");
+            if (report != null && !report.hasField("pendingPpaAddition")) {
+                report.addField("pendingPpaAddition", boolean.class);
             }
         }
 

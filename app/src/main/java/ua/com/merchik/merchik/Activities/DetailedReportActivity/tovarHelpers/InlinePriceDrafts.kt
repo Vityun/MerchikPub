@@ -193,7 +193,8 @@ class InlinePriceDrafts(
         edited.remove(error.field)
         finished.remove(error.field)
         persistDrafts()
-        _focusRequest.value = error.field
+        // A focus request also scrolls the list and reopens the keyboard. Keep the viewport on high-price refusal.
+        _focusRequest.value = if (error.draft.exceededLimit != null) null else error.field
     }
 
     fun focusRestored(field: InlinePriceField) {

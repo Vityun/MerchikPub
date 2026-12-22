@@ -102,7 +102,7 @@ class ToolbarAction(@DrawableRes private val icon: Int) {
                     with(LocalDensity.current) {
                         LineSpinFadeLoaderIndicator(
                             modifier = Modifier.size(28.dp),
-                            color = colorResource(R.color.colorInetGreenDark),
+                            color = colorResource(R.color.green_default_petrov),
                             penThickness = 2.3.dp.toPx(),
                             radius = 7.dp.toPx(),
                             elementHeight = 5.dp.toPx()

@@ -16,8 +16,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -32,7 +30,6 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
-import androidx.compose.ui.res.colorResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -46,6 +43,7 @@ import ua.com.merchik.merchik.dataLayer.model.TextField
 import ua.com.merchik.merchik.dialogs.features.dialogMessage.DialogStatus
 import ua.com.merchik.merchik.dialogs.features.dialogMessage.MessageDialog
 import ua.com.merchik.merchik.features.main.DBViewModels.OptionsDBViewModel
+import ua.com.merchik.merchik.features.main.componentsUI.DialogActionButton
 import ua.com.merchik.merchik.features.main.componentsUI.ImageButton
 import ua.com.merchik.merchik.features.main.componentsUI.Tooltip
 
@@ -206,13 +204,12 @@ fun SettingsDialog(viewModel: MainViewModel, onDismiss: () -> Unit) {
                 }
 
                 Row {
-                    Button(
+                    DialogActionButton(
+                        primary = false,
                         onClick = {
                             viewModel.updateContent()
                             onDismiss.invoke()
                         },
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = colorResource(id = R.color.blue)),
                         modifier = Modifier
                             .weight(1f)
                             .padding(5.dp)
@@ -225,7 +222,7 @@ fun SettingsDialog(viewModel: MainViewModel, onDismiss: () -> Unit) {
                         )
                     }
 
-                    Button(
+                    DialogActionButton(
                         onClick = {
                             if (isVisitOptions) {
                                 viewModel.saveSettings(fontSizeOffset = offsetSizeFont)
@@ -237,8 +234,6 @@ fun SettingsDialog(viewModel: MainViewModel, onDismiss: () -> Unit) {
                             }
                             onDismiss.invoke()
                         },
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = colorResource(id = R.color.orange)),
                         modifier = Modifier
                             .weight(1f)
                             .padding(5.dp)

@@ -9,6 +9,7 @@ import static ua.com.merchik.merchik.database.room.RoomManager.SQL_DB;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -33,6 +34,7 @@ import ua.com.merchik.merchik.data.RealmModels.WpDataDB;
 import ua.com.merchik.merchik.database.realm.RealmManager;
 
 public class ReportPrepareRealm {
+    private static final String ADD_PRODUCT_TO_PPA_ERROR_ID = "11";
 
     public static ReportPrepareDB getByIdCopy(Long id) {
         if (id == null) return null;
@@ -104,17 +106,37 @@ public class ReportPrepareRealm {
     public static boolean updateFaceFields(ReportPrepareDB snapshot, RpFaceAudit.Source source,
                                            Consumer<ReportPrepareDB> update) {
         String[] event = {null};
+        ReportPrepareDB[] edited = {null};
         boolean saved = updateFields(snapshot, row -> {
             if (RealmObject.isManaged(row)) {
                 String before = row.getFace();
                 update.accept(row);
+                finishFaceEdit(row, before);
+                edited[0] = row;
                 event[0] = RpFaceAudit.change(row, before, source, null);
             } else {
-                update.accept(row); // The detached UI mirror is not a second edit.
+                update.accept(row);
+                // A stale editor must reflect the decision made on the current visit row.
+                row.pendingPpaAddition = edited[0].pendingPpaAddition;
+                row.setErrorId(edited[0].getErrorId());
+                row.setUploadStatus(edited[0].getUploadStatus());
             }
         });
         if (saved) RpFaceAudit.write(event[0]);
         return saved;
+    }
+
+    static void finishFaceEdit(ReportPrepareDB row, String before) {
+        // The shelf editor also uses this path for quantity-only edits.
+        if (row.pendingPpaAddition && !Objects.equals(before, row.getFace())
+                && FaceValue.rounded(row.getFace()) > 0) {
+            String error = row.getErrorId();
+            if (error == null || error.trim().isEmpty() || "0".equals(error.trim())) {
+                row.setErrorId(ADD_PRODUCT_TO_PPA_ERROR_ID);
+            }
+            row.pendingPpaAddition = false;
+        }
+        row.setUploadStatus(1);
     }
 
     public static boolean updateFields(ReportPrepareDB snapshot, Predicate<ReportPrepareDB> canUpdate,
@@ -178,9 +200,11 @@ public class ReportPrepareRealm {
         owner.executeTransaction(realm -> {
             ReportPrepareIdentityIndex identities = new ReportPrepareIdentityIndex();
             Map<Long, String> pending = new HashMap<>();
+            Set<Long> pendingPpaAdditions = new HashSet<>();
             for (ReportPrepareDB row : realm.where(ReportPrepareDB.class).findAll()) {
                 identities.remember(row.getID(), row.getCodeDad2(), row.getTovarId());
                 if (row.getUploadStatus() == 1) pending.put(row.getID(), row.getCodeDad2());
+                if (row.pendingPpaAddition) pendingPpaAdditions.add(row.getID());
             }
             List<ReportPrepareDB> incomingRows = new ArrayList<>();
             for (ReportPrepareDB incoming : data) {
@@ -204,6 +228,8 @@ public class ReportPrepareRealm {
                     continue;
                 }
                 ReportPrepareDB accepted = RealmObject.isManaged(incoming) ? realm.copyFromRealm(incoming) : incoming;
+                // A price may already have synced while the first face is still pending.
+                accepted.pendingPpaAddition = pendingPpaAdditions.contains(accepted.getID());
                 accepted.setUploadStatus(0);
                 incomingRows.add(accepted);
                 identities.remember(accepted.getID(), accepted.getCodeDad2(), accepted.getTovarId());

@@ -2375,7 +2375,7 @@ public class toolbar_menus extends AppCompatActivity {
                                             .show();
                                 }
 
-                                exchangeAction.setSignalColor(R.color.colorInetGreenDark);
+                                exchangeAction.setSignalColor(R.color.green_default_petrov);
                             }
                         }
                     } catch (Exception e) {
@@ -2419,7 +2419,7 @@ public class toolbar_menus extends AppCompatActivity {
 //                                Globals.showInternetStatusMassage(toolbar_menus.this, internetStatusG);
                                 Toast.makeText(toolbar_menus.this, "Все нормально, сервер merchik онлайн", Toast.LENGTH_LONG).show();
                             } else if (extra != null && extra.equals("SIGNAL")) {
-                                exchangeAction.setSignalColor(R.color.colorInetGreenDark);
+                                exchangeAction.setSignalColor(R.color.green_default_petrov);
                             }
                         }
 

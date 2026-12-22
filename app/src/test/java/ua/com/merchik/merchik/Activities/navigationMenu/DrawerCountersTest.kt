@@ -22,12 +22,14 @@ class DrawerCountersTest {
         assertTrue(counters.copy(unreadChats = 0).badges(160).isEmpty())
     }
 
-    @Test fun onlyTheNotificationsSectionShowsTheUnreadChatBadge() {
+    @Test fun notificationsAndChatShowTheSameUnreadCountAndHideZero() {
         val notifications = 901
-        val counters = DrawerCounters(chatBadgeOwnerId = notifications).copy(unreadChats = 18)
-        assertEquals("18", counters.badges(notifications).single().text)
-        assertTrue(counters.badges(CHATS, parentId = notifications).isEmpty())
-        assertTrue(counters.copy(unreadChats = 0).badges(notifications).isEmpty())
+        val counters = DrawerCounters(chatSectionId = notifications, unreadChats = 18)
+        for (id in listOf(notifications, CHATS)) {
+            assertTrue(counters.isChatRow(id))
+            assertEquals("18", counters.badges(id).single().text)
+            assertTrue(counters.copy(unreadChats = 0).badges(id).isEmpty())
+        }
     }
 
     @Test fun eitherPlanEntryCanShowTheSameDailyPercentageAndOpenTheSameFilters() {
@@ -41,10 +43,10 @@ class DrawerCountersTest {
         assertEquals(expected, counters.badges(135))
     }
 
-    @Test fun expandedPlanDoesNotRepeatTheCountersInItsSubmenu() {
+    @Test fun otherPlanSubmenuItemsHaveNoPlanCounters() {
         val counters = DrawerCounters(plan = PlanCounts(54, 8))
-        assertEquals(3, counters.badges(129).size)
-        assertTrue(counters.badges(135, parentId = 129).isEmpty())
+        assertTrue(counters.badges(141).isEmpty())
+        assertTrue(counters.badges(134).isEmpty())
     }
 
     @Test fun emptyPlanShowsZeroPercent() {

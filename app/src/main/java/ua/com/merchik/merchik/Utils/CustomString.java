@@ -50,6 +50,11 @@ public class CustomString {
                 ContextCompat.getColor(context, R.color.red_error) & 0xFFFFFF);
     }
 
+    public static String goodColorHtml(Context context) {
+        return String.format(Locale.ROOT, "#%06X",
+                ContextCompat.getColor(context, R.color.green_default_petrov) & 0xFFFFFF);
+    }
+
 
     public static SpannableString underlineString(String text) {
         SpannableString spannableSt = new SpannableString(text);

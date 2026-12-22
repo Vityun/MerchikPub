@@ -30,7 +30,7 @@ import ua.com.merchik.merchik.R
 import ua.com.merchik.merchik.features.main.DBViewModels.TarCommentsViewModel
 import ua.com.merchik.merchik.features.main.Main.MainUI
 
-fun setContentTarComments(view: ComposeView, viewModel: TarCommentsViewModel) {
+fun setContentTarComments(view: ComposeView, viewModel: TarCommentsViewModel, reply: TarReplyEditor) {
     view.setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnViewTreeLifecycleDestroyed)
     view.setContent {
         MerchikTheme {
@@ -43,6 +43,7 @@ fun setContentTarComments(view: ComposeView, viewModel: TarCommentsViewModel) {
                 }
                 MainUI(Modifier.weight(1f), viewModel, LocalContext.current)
             }
+            TarReplyDialog(reply)
         }
     }
 }

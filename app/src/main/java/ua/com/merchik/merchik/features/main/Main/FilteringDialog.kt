@@ -27,8 +27,6 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconToggleButton
@@ -85,6 +83,7 @@ import ua.com.merchik.merchik.dialogs.features.dialogMessage.MessageDialog
 import ua.com.merchik.merchik.features.main.DBViewModels.WpDataDBViewModel
 import ua.com.merchik.merchik.features.main.componentsUI.ContextMenu
 import ua.com.merchik.merchik.features.main.componentsUI.DatePicker
+import ua.com.merchik.merchik.features.main.componentsUI.DialogActionButton
 import ua.com.merchik.merchik.features.main.componentsUI.ImageButton
 import ua.com.merchik.merchik.features.main.componentsUI.SearchFieldSpacing
 import ua.com.merchik.merchik.features.main.componentsUI.TextFieldInputRounded
@@ -332,42 +331,8 @@ fun FilteringDialog(
 
 
                 Row {
-                    Button(
-                        onClick = {
-                            val base = uiState.filters ?: Filters()
-
-                            val committed = base.copy(
-                                selectedMode = localSelectedMode
-                            )
-
-                            viewModel.updateFilters(committed)   // ✅ коммит только тут
-                            onChanged(committed)                 // опционально, если надо наружу
-                            viewModel.updateContent()
-
-                            if (showDistanceSlider) viewModel.updateOffsetDistanceMeters(localDistance)
-                            FilteringDialogDataHolder.instance().filters?.let {
-                                onChanged.invoke(
-                                    it.copy(
-                                        selectedMode = localSelectedMode,
-                                        rangeDataByKey = if (plan != null) committed.rangeDataByKey else it.rangeDataByKey
-                                    )
-                                )
-                            }
-                        },
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = colorResource(id = R.color.blue)),
-                        modifier = Modifier
-                            .weight(1f)
-                    ) {
-                        Text(
-                            viewModel.getTranslateString(
-                                stringResource(id = R.string.ui_apply),
-                                5995
-                            )
-                        )
-                    }
-                    Spacer(modifier = Modifier.padding(10.dp))
-                    Button(
+                    DialogActionButton(
+                        primary = false,
                         onClick = {
                             (FilteringDialogDataHolder.instance().filters ?: uiState.filters)?.let {
                                 val isWorkPlan = viewModel is WpDataDBViewModel
@@ -389,8 +354,6 @@ fun FilteringDialog(
                                 }
                             }
                         },
-                        shape = RoundedCornerShape(8.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = colorResource(id = R.color.orange)),
                         modifier = Modifier
                             .weight(1f)
                     ) {
@@ -398,6 +361,39 @@ fun FilteringDialog(
                             viewModel.getTranslateString(
                                 stringResource(id = R.string.ui_clear),
                                 5996
+                            )
+                        )
+                    }
+                    Spacer(modifier = Modifier.padding(10.dp))
+                    DialogActionButton(
+                        onClick = {
+                            val base = uiState.filters ?: Filters()
+
+                            val committed = base.copy(
+                                selectedMode = localSelectedMode
+                            )
+
+                            viewModel.updateFilters(committed)   // ✅ коммит только тут
+                            onChanged(committed)                 // опционально, если надо наружу
+                            viewModel.updateContent()
+
+                            if (showDistanceSlider) viewModel.updateOffsetDistanceMeters(localDistance)
+                            FilteringDialogDataHolder.instance().filters?.let {
+                                onChanged.invoke(
+                                    it.copy(
+                                        selectedMode = localSelectedMode,
+                                        rangeDataByKey = if (plan != null) committed.rangeDataByKey else it.rangeDataByKey
+                                    )
+                                )
+                            }
+                        },
+                        modifier = Modifier
+                            .weight(1f)
+                    ) {
+                        Text(
+                            viewModel.getTranslateString(
+                                stringResource(id = R.string.ui_apply),
+                                5995
                             )
                         )
                     }

@@ -34,7 +34,14 @@ public class TarPhotoSourceWiringTest {
 
     @Test public void longPressAndNewChoiceOpenSameJournalWithoutChangingItsFilters() throws IOException {
         String source = source(FRAGMENT);
-        assertTrue(between(source, "case 1:", "case 2:").contains("openPhotoJournal();"));
+        String dialog = source("features/main/tar/TarReplyDialog.kt");
+        assertTrue(dialog.contains("onClick = editor.takePhoto::run"));
+        assertTrue(dialog.contains("onLongClick = editor.choosePhoto::run"));
+        assertTrue(source.contains("this::takeReplyPhoto, this::chooseReplyPhoto, this::saveReply"));
+        assertTrue(between(source, "private void takeReplyPhoto()", "private void chooseReplyPhoto()")
+                .contains("openPhotoTypePicker();"));
+        assertTrue(between(source, "private void chooseReplyPhoto()", "private void saveReply(")
+                .contains("if (beginPhotoAction()) openPhotoJournal();"));
         assertTrue(between(source, "private void openPhotoSourcePicker(", "private boolean hasValidPhoto(")
                 .contains("this::openPhotoJournal"));
         String journal = between(source, "private void openPhotoJournal()", "private boolean beginPhotoAction()");
