@@ -46,6 +46,7 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import androidx.core.text.HtmlCompat
 import coil.compose.AsyncImage
 import ua.com.merchik.merchik.R
 import ua.com.merchik.merchik.data.LimitedTarReply
@@ -77,15 +78,19 @@ class TarReplyEditor(
 }
 
 @Composable
-internal fun TarReplyDialog(editor: TarReplyEditor) {
+internal fun TarReplyDialog(editor: TarReplyEditor, correction: RejectedComment? = null) {
     val author = editor.authorId ?: return
-    var comment by rememberSaveable(author) { mutableStateOf("") }
-    var attempted by rememberSaveable(author) { mutableStateOf(false) }
+    var comment by rememberSaveable(author, correction?.id) { mutableStateOf(correction?.text.orEmpty()) }
+    var attempted by rememberSaveable(author, correction?.id) { mutableStateOf(correction != null) }
     var showHelp by remember { mutableStateOf(false) }
     val draft = remember(author, comment) { TarReplyDraft(author).apply { setText(comment) } }
     val remaining = draft.remainingForHint(attempted)
     val excess = draft.lengthLimit?.excess() ?: 0
-    val title = stringResource(R.string.tar_add_comment)
+    val title = when {
+        correction == null -> stringResource(R.string.tar_add_comment)
+        correction.preview -> "Тест: виправити коментар"
+        else -> "Виправити коментар"
+    }
     val close = stringResource(R.string.close)
     val help = stringResource(R.string.menu_login_help)
     val shape = RoundedCornerShape(8.dp)
@@ -123,10 +128,38 @@ internal fun TarReplyDialog(editor: TarReplyEditor) {
                         .verticalScroll(rememberScrollState()).padding(12.dp),
                     verticalArrangement = Arrangement.spacedBy(12.dp)
                 ) {
-                    ReplyPhoto(editor)
+                    if (correction == null) ReplyPhoto(editor) else {
+                        val document = correction.document
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(document.title, fontWeight = FontWeight.Bold)
+                            document.customer?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                            document.address?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                        }
+                        val description = remember(document.description) {
+                            HtmlCompat.fromHtml(document.description, HtmlCompat.FROM_HTML_MODE_LEGACY)
+                                .toString().trim()
+                        }
+                        if (description.isNotBlank()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                                Text(document.textLabel, fontWeight = FontWeight.SemiBold)
+                                Text(description, style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                        Text("Причина: ${correction.reason}", color = colorResource(R.color.errorColor))
+                        if (correction.hasPhoto) {
+                            Row(verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                                AsyncImage(model = correction.photoPath, contentDescription = null,
+                                    fallback = painterResource(R.drawable.ic_47), error = painterResource(R.drawable.ic_47),
+                                    modifier = Modifier.size(72.dp).clip(shape))
+                                Text("Прикріплене фото буде збережено.", style = MaterialTheme.typography.bodyMedium)
+                            }
+                        }
+                    }
                     OutlinedTextField(
                         value = comment,
                         onValueChange = { comment = it },
+                        label = if (correction != null) ({ Text("Ваш коментар") }) else null,
                         modifier = Modifier.fillMaxWidth(),
                         placeholder = {
                             Text(stringResource(R.string.tar_reply_comment_hint), color = colorResource(R.color.hintColorDefault))
@@ -173,8 +206,8 @@ internal fun TarReplyDialog(editor: TarReplyEditor) {
                             if (draft.canSave()) editor.save.accept(draft.text) else attempted = true
                         },
                         modifier = Modifier.weight(1f),
-                        enabled = excess == 0
-                    ) { Text(stringResource(R.string.save)) }
+                        enabled = excess == 0 && (correction == null || comment.trim() != correction.text.trim())
+                    ) { Text(if (correction == null) stringResource(R.string.save) else "Зберегти") }
                 }
             }
         }
@@ -183,7 +216,7 @@ internal fun TarReplyDialog(editor: TarReplyEditor) {
         MessageDialog(
             title = title,
             message = stringResource(R.string.tar_reply_help, TarReplyDraft.MIN_LENGTH) +
-                "<br><br>" + stringResource(R.string.tar_reply_photo_hint),
+                if (correction == null) "<br><br>" + stringResource(R.string.tar_reply_photo_hint) else "",
             okButtonName = stringResource(R.string.ok),
             onConfirmAction = { showHelp = false },
             onDismiss = { showHelp = false }

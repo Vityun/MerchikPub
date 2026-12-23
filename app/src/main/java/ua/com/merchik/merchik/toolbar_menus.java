@@ -79,7 +79,6 @@ import ua.com.merchik.merchik.Activities.TaskAndReclamations.TARViewModel;
 import ua.com.merchik.merchik.Activities.WorkPlanActivity.WPDataActivity;
 import ua.com.merchik.merchik.Activities.WorkPlanActivity.feature.WorkPlanNavigation;
 import ua.com.merchik.merchik.Activities.WorkPlanActivity.feature.WorkPlanTarget;
-import ua.com.merchik.merchik.Activities.navigationMenu.MenuHeader;
 import ua.com.merchik.merchik.Activities.navigationMenu.NavigationDrawer;
 import ua.com.merchik.merchik.ServerExchange.CustomExchange.CustomExchange;
 import ua.com.merchik.merchik.ServerExchange.Exchange;
@@ -324,7 +323,7 @@ public class toolbar_menus extends AppCompatActivity {
     }
 
     public void initDrawerStuff(DrawerLayout drawerLayout, Toolbar toolbar, ComposeView navigationView) {
-        NavigationDrawer menu = new NavigationDrawer(this, navigationView, drawerLayout, prepareMenuData(),
+        NavigationDrawer menu = new NavigationDrawer(this, navigationView, drawerLayout,
                 this::itemClick, this::openPlanFromDrawer, () -> {
                     closeDrawerIfVisible();
                     openUnreadChats();
@@ -590,25 +589,6 @@ public class toolbar_menus extends AppCompatActivity {
             }
             System.exit(0);
         }
-    }
-
-    private List<MenuHeader> prepareMenuData() {
-        List<MenuHeader> headers = new ArrayList<>();
-        List<MenuItemFromWebDB> menuItemFromWebDBList = RealmManager.INSTANCE.copyFromRealm(RealmManager.getSiteMenu());
-        for (MenuItemFromWebDB list : menuItemFromWebDBList) {
-            if (list.getParent().equals(0)) {
-                if (list.getSubmenu().size() > 0) {
-                    Integer[] integers = list.getSubmenu().toArray(new Integer[0]);
-                    List<MenuItemFromWebDB> menuItemFromWebDBList1 = RealmManager.INSTANCE.copyFromRealm(RealmManager.getSiteMenuItems(integers));
-                    MenuHeader header = new MenuHeader(list, menuItemFromWebDBList1);
-                    headers.add(header);
-                } else {
-                    MenuHeader header = new MenuHeader(list, new ArrayList<>());
-                    headers.add(header);
-                }
-            }
-        }
-        return headers;
     }
 
     protected boolean closeDrawerIfVisible() {

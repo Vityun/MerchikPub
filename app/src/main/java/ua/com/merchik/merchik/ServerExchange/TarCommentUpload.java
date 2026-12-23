@@ -1,6 +1,5 @@
 package ua.com.merchik.merchik.ServerExchange;
 
-import android.content.Context;
 import android.content.SharedPreferences;
 
 import com.google.gson.JsonObject;
@@ -16,7 +15,6 @@ import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
 import io.reactivex.rxjava3.core.Single;
 import io.reactivex.rxjava3.schedulers.Schedulers;
 import retrofit2.Response;
-import ua.com.merchik.merchik.Activities.MyApplication;
 import ua.com.merchik.merchik.Clock;
 import ua.com.merchik.merchik.Globals;
 import ua.com.merchik.merchik.ServerExchange.VisitUploadBatch.Row;
@@ -31,8 +29,7 @@ final class TarCommentUpload implements TarCommentReconciliation.Gateway {
     private final int user = Globals.getCurrentUserId();
     private final String session = Globals.getCurrentSessionId();
     private final Object realm = RealmManager.INSTANCE;
-    private final SharedPreferences pending = MyApplication.getAppContext()
-            .getSharedPreferences("tar_comment_verification", Context.MODE_PRIVATE);
+    private final SharedPreferences pending = TarCommentIssues.preferences();
 
     private TarCommentUpload() {}
 
@@ -85,7 +82,11 @@ final class TarCommentUpload implements TarCommentReconciliation.Gateway {
             });
             if (!handler.save(receipts) || receipts.isEmpty()) return;
             SharedPreferences.Editor editor = pending.edit();
-            for (Row sent : receipts.keySet()) editor.remove(key(sent));
+            for (Row sent : receipts.keySet()) {
+                String notice = TarCommentIssues.noticeKey(user, sent.id);
+                if (pending.contains(notice)) VisitUploadSync.correctionConfirmed(user, sent.id);
+                editor.remove(key(sent)).remove(notice);
+            }
             editor.apply();
         } finally {
             VisitUploadSync.releaseTaskComments();
@@ -96,11 +97,20 @@ final class TarCommentUpload implements TarCommentReconciliation.Gateway {
 
     @Override public String lookup(Row row) { return pending.getString(key(row), null); }
 
-    @Override public void remember(Map<Row, String> conflicts) {
+    @Override public void remember(Map<Row, TarCommentRetry> changes) {
         SharedPreferences.Editor editor = pending.edit();
-        for (Map.Entry<Row, String> entry : conflicts.entrySet()) {
-            editor.putString(key(entry.getKey()), TarCommentReconciliation.pending(entry.getKey(), entry.getValue()));
-            log("verify comment_id=" + entry.getKey().id + " returned=" + entry.getValue());
+        for (Map.Entry<Row, TarCommentRetry> entry : changes.entrySet()) {
+            Row row = entry.getKey();
+            TarCommentRetry retry = entry.getValue();
+            editor.putString(key(row), retry.encode(row));
+            if (retry.reason != null) {
+                editor.putBoolean(TarCommentIssues.noticeKey(user, row.id), true);
+                log("validation rejected; waiting for edit tar=" + VisitUploadBatch.string(row.data, "id")
+                        + " local_id=" + row.id);
+            } else {
+                log("verify comment_id=" + row.id + " returned=" + retry.returned
+                        + " retry_in_s=" + retry.delaySeconds);
+            }
         }
         if (!editor.commit()) log("failed to persist verification");
     }
@@ -135,14 +145,35 @@ final class TarCommentUpload implements TarCommentReconciliation.Gateway {
     @Override public JsonObject write(List<Row> outgoing) {
         if (!current()) return null;
         try {
+            JsonObject request = VisitUploadBatch.request(outgoing);
             Response<JsonObject> response = RetrofitBuilder.getRetrofitInterface()
-                    .TEST_JSON_UPLOAD(RetrofitBuilder.contentType, VisitUploadBatch.request(outgoing)).execute();
-            if (response.isSuccessful()) return response.body();
+                    .TEST_JSON_UPLOAD(RetrofitBuilder.contentType, request).execute();
+            if (response.isSuccessful()) {
+                logPhotoReplies(outgoing, request, response.body());
+                return response.body();
+            }
             log("set_comment failed http=" + response.code());
         } catch (IOException | RuntimeException error) {
             log("set_comment failed " + error.getClass().getSimpleName());
         }
         return null;
+    }
+
+    private static void logPhotoReplies(List<Row> outgoing, JsonObject request, JsonObject body) {
+        try {
+            for (int i = 0; i < outgoing.size(); i++) {
+                JsonObject data = request.getAsJsonArray("data").get(i).getAsJsonObject();
+                String hash = VisitUploadBatch.string(data, "photo_hash");
+                if (!TarCommentPhotoLinks.hasHash(hash)) continue;
+                JsonObject item = TarCommentReconciliation.result(outgoing.get(i), body, i, outgoing.size());
+                log("set_comment tar_id=" + VisitUploadBatch.string(data, "id")
+                        + " photo_id=" + (data.has("photo_id") ? VisitUploadBatch.string(data, "photo_id") : "omitted")
+                        + " photo_hash=" + hash
+                        + " returned_comment_id=" + (item == null ? "unconfirmed" : TarCommentReconciliation.commentId(item)));
+            }
+        } catch (RuntimeException ignored) {
+            // Diagnostics must never turn a successful set_comment into a retry.
+        }
     }
 
     private static void log(String message) {

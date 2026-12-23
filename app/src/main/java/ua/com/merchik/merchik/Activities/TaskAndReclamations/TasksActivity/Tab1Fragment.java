@@ -30,7 +30,6 @@ import androidx.lifecycle.ViewModelProvider;
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 
 import java.io.File;
-import java.util.Collections;
 import java.util.List;
 import java.util.Locale;
 
@@ -224,6 +223,12 @@ public class Tab1Fragment extends Fragment {
         ratingBar2 = v.findViewById(R.id.ratingBar4);
         // Pika блок для последнего комментария, кликнув на котором перейти в закладку комментариев
         goToTab3 = v.findViewById(R.id.lastComment);
+        if (data.id != null) {
+            SQL_DB.tarDao().observeLastAnswer(data.id).observe(getViewLifecycleOwner(), answer -> {
+                String displayed = goToTab3.getVisibility() == View.GONE ? null : goToTab3.getText().toString();
+                if (!java.util.Objects.equals(displayed, answer)) setTextData(answer);
+            });
+        }
 
         // Pika - вопрос как сделать так чтоб моя переменная secFrag теперь ссылалась именно на тот
         // экземпляр класса который создан и его меню уже отображено
@@ -251,7 +256,7 @@ public class Tab1Fragment extends Fragment {
     /**
      * 22.03.2021
      */
-    private void setData() {
+    private void setTextData(String lastAnswer) {
         SpannableStringBuilder stringData = new SpannableStringBuilder();
 
         try {
@@ -394,7 +399,7 @@ public class Tab1Fragment extends Fragment {
         }
 
         try {
-            CharSequence answer = Html.fromHtml("<b>Ответ: </b>" + data.lastAnswer + "<br>");
+            CharSequence answer = Html.fromHtml("<b>Ответ: </b>" + lastAnswer + "<br>");
             stringData.append(answer);
         } catch (Exception e) {
         }
@@ -454,13 +459,16 @@ public class Tab1Fragment extends Fragment {
         textViewData.setText(stringData);
 
         // Pika
-        if (data.lastAnswer != null) {
+        if (lastAnswer != null) {
             goToTab3.setVisibility(View.VISIBLE);
-            goToTab3.setText(data.lastAnswer);
+            goToTab3.setText(lastAnswer);
         } else {
             goToTab3.setVisibility(View.GONE);
         }
+    }
 
+    private void setData() {
+        setTextData(data.lastAnswer);
         StackPhotoDB firstPhoto = findPhoto(data.photo, data.photoHash);
         StackPhotoDB secondPhoto = findPhoto(data.photo2, null);
         boolean hasPreview = bindPhoto(imageView, firstPhoto);
@@ -565,7 +573,7 @@ public class Tab1Fragment extends Fragment {
     private void saveRatingTAR(int rate, boolean fromUser) {
         boolean changed = fromUser && !java.util.Objects.equals(data.voteScore, rate);
         data.voteScore = rate;
-        SQL_DB.tarDao().insertData(Collections.singletonList(data))
+        SQL_DB.tarDao().saveTaskRating(data.id, rate)
                 .doOnComplete(VisitRecoveryEdits.afterTaskSave(data, changed))
                 .subscribeOn(Schedulers.io())
                 .subscribe(new DisposableCompletableObserver() {
@@ -595,7 +603,8 @@ public class Tab1Fragment extends Fragment {
         if (comment != null && !comment.equals("")) {
             data.vinovnikScoreComment = comment;
         }
-        SQL_DB.tarDao().insertData(Collections.singletonList(data))
+        SQL_DB.tarDao().saveObjectivityRating(data.id, rate, data.vinovnikScoreDt,
+                        data.vinovnikScoreUserId, data.vinovnikScoreComment)
                 .doOnComplete(VisitRecoveryEdits.afterTaskSave(data, changed))
                 .subscribeOn(Schedulers.io())
                 .subscribe(new DisposableCompletableObserver() {

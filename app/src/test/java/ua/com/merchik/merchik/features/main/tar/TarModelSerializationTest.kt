@@ -39,7 +39,7 @@ class TarModelSerializationTest {
     }
 
     @Test fun commentSerializationPreservesCardFilterAndPhotoKeys() {
-        assertKeys(TarCommentItem(), setOf(
+        assertKeys(TarCommentItem(pending = true, rejection = "Comment too short"), setOf(
             "id", "dt", "time", "who", "author", "comment", "photo", "photoHash", "hasPhoto"
         ))
     }

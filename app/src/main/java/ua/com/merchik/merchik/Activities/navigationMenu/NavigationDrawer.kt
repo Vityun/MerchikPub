@@ -43,7 +43,10 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.drawerlayout.widget.DrawerLayout
+import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.preference.PreferenceManager
+import io.realm.RealmChangeListener
+import io.realm.RealmResults
 import ua.com.merchik.merchik.Activities.Features.ui.theme.Typography
 import ua.com.merchik.merchik.Activities.WorkPlanActivity.feature.WorkPlanTarget
 import ua.com.merchik.merchik.Globals
@@ -70,7 +73,6 @@ class NavigationDrawer(
     owner: OnBackPressedDispatcherOwner,
     host: ComposeView,
     drawer: DrawerLayout,
-    headers: List<MenuHeader>,
     onSelect: OnSelect,
     onPlan: Consumer<WorkPlanTarget>,
     onUnreadChats: Runnable
@@ -79,31 +81,42 @@ class NavigationDrawer(
         fun select(anchor: View, id: Int)
     }
 
-    private var counters by mutableStateOf(DrawerCounters(
-        chatSectionId = headers.firstOrNull { header ->
-            header.items.any { it.getID() == CHATS }
-        }?.menuItemFromWebDB?.getID()
-    ))
+    private var counters by mutableStateOf(DrawerCounters())
 
     fun setUnreadChatCount(count: Long) { counters = counters.copy(unreadChats = count) }
     fun setActiveTaskCount(count: Long) { counters = counters.copy(activeTasks = count) }
     fun setActiveReclamationCount(count: Long) { counters = counters.copy(activeReclamations = count) }
 
     init {
+        var visible by mutableStateOf(false)
         host.setContent {
+            var menu by remember { mutableStateOf(DrawerMenu(emptyList())) }
+            LifecycleStartEffect(Unit) {
+                val rows = RealmManager.getSiteMenu()
+                val listener = RealmChangeListener<RealmResults<MenuItemFromWebDB>> { results ->
+                    menu = DrawerMenu(RealmManager.INSTANCE.copyFromRealm(results))
+                }
+                rows.addChangeListener(listener)
+                // Synchronous queries do not notify for the initial contents or changes while stopped.
+                listener.onChange(rows)
+                onStopOrDispose {
+                    if (rows.isValid) rows.removeChangeListener(listener)
+                }
+            }
+            val plan = remember(menu, visible) {
+                if (visible && menu.hasPlan) todayPlanCounts() else null
+            }
             MaterialTheme(typography = Typography) {
-                DrawerContent(headers, counters, onSelect, onPlan, onUnreadChats)
+                DrawerContent(
+                    menu.headers, counters.copy(plan = plan, chatSectionId = menu.chatSectionId),
+                    onSelect, onPlan, onUnreadChats
+                )
             }
         }
 
-        val planIds = setOf(PLAN, PLAN_SUBMENU)
-        val hasPlan = headers.any { header ->
-            header.menuItemFromWebDB.getID() in planIds || header.items.any { it.getID() in planIds }
-        }
         val closeOnBack = object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() = drawer.closeDrawer(host)
         }
-        var visible = false
         fun updateVisibility(showing: Boolean) {
             if (visible == showing) return
             visible = showing
@@ -113,7 +126,6 @@ class NavigationDrawer(
             }
             // Register on open so Back takes priority over the screen behind the drawer.
             owner.onBackPressedDispatcher.addCallback(owner, closeOnBack)
-            if (hasPlan) counters = counters.copy(plan = todayPlanCounts())
         }
         drawer.addDrawerListener(object : DrawerLayout.SimpleDrawerListener() {
             override fun onDrawerSlide(drawerView: View, slideOffset: Float) {
@@ -123,6 +135,22 @@ class NavigationDrawer(
         // Android can restore an open drawer without dispatching a slide.
         host.post { updateVisibility(drawer.isDrawerVisible(host)) }
     }
+}
+
+internal class DrawerMenu(rows: List<MenuItemFromWebDB>) {
+    val headers = rows.filter { it.parent == 0 && it.getID() != null }.map { root ->
+        val ids = root.submenu.orEmpty().toSet()
+        // Match the former Realm IN query: keep the row order, not the order of the IDs.
+        MenuHeader(root, if (ids.isEmpty()) emptyList() else rows.filter { it.getID() in ids })
+    }
+    val chatSectionId = headers.firstOrNull { header ->
+        header.items.any { it.getID() == CHATS }
+    }?.menuItemFromWebDB?.getID()
+    val hasPlan = headers.any { header ->
+        header.menuItemFromWebDB.isPlan() || header.items.any { it.isPlan() }
+    }
+
+    private fun MenuItemFromWebDB.isPlan() = getID() == PLAN || getID() == PLAN_SUBMENU
 }
 
 private fun todayPlanCounts(): PlanCounts {

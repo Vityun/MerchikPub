@@ -424,7 +424,7 @@ abstract class MainViewModel(
     open fun onSelectedButtonClick() {
     }
 
-    protected open fun persistInlineRowValue(
+    protected open suspend fun persistInlineRowValue(
         itemId: Long,
         row: ProductCodeEditorRowUi,
         newValue: String,
@@ -1029,24 +1029,11 @@ abstract class MainViewModel(
 
         val finalValue2 = newValue2 ?: row.value2
 
-        val persisted = persistInlineRowValue(
-            itemId = itemId,
-            row = row,
-            newValue = newValue,
-            newValue2 = finalValue2,
-            source = source
-        )
-
-        if (!persisted) return
-
-        updateInlineRowState(
-            itemId = itemId,
-            rowId = rowId,
-            value = newValue,
-            value2 = finalValue2
-        )
-
-        onInlineRowPersisted(itemId, rowId)
+        viewModelScope.launch {
+            if (!persistInlineRowValue(itemId, row, newValue, finalValue2, source)) return@launch
+            updateInlineRowState(itemId, rowId, newValue, finalValue2)
+            onInlineRowPersisted(itemId, rowId)
+        }
     }
 
     protected fun replaceCurrentItemByStableId(updatedItem: DataItemUI) {

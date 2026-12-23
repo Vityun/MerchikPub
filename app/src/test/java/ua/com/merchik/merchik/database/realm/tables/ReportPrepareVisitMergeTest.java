@@ -35,7 +35,7 @@ public class ReportPrepareVisitMergeTest {
         assertTrue(refreshed.pendingPpaAddition);
         assertEquals(0, refreshed.getUploadStatus());
         refreshed.setFace("2");
-        ReportPrepareRealm.finishFaceEdit(refreshed, "");
+        ReportPrepareRealm.finishFaceEdit(refreshed, "", true);
         assertEquals("11", refreshed.getErrorId());
         assertEquals(1, refreshed.getUploadStatus());
     }

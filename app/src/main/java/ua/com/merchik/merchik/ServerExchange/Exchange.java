@@ -1936,12 +1936,13 @@ public class Exchange {
 
     public void uploadTARComments(TARCommentsDB tarCommentsDB) {
         List<VisitUploadBatch.Row> rows = new ArrayList<>();
-        if (tarCommentsDB != null) {
-            rows.add(VisitUploadRows.commentRow(tarCommentsDB));
-        } else {
-            for (TARCommentsDB comment : TARCommentsRealm.getTARCommentToUpload()) {
-                rows.add(VisitUploadRows.commentRow(comment));
-            }
+        TarCommentPhotoLinks links = new TarCommentPhotoLinks();
+        List<TARCommentsDB> comments = tarCommentsDB == null
+                ? new ArrayList<>(TARCommentsRealm.getTARCommentToUpload()) : Collections.singletonList(tarCommentsDB);
+        for (TARCommentsDB comment : comments) {
+            links.prepare(RealmManager.INSTANCE, comment, false);
+            VisitUploadBatch.Row row = VisitUploadRows.commentRow(comment);
+            if (TarCommentReconciliation.canSync(row)) rows.add(row);
         }
         if (rows.isEmpty()) return;
         TarCommentUpload.send(rows, receipts -> {

@@ -2,6 +2,7 @@ package ua.com.merchik.merchik.features.main.DBViewModels
 
 import android.app.Application
 import android.content.Context
+import android.content.SharedPreferences
 import android.net.Uri
 import androidx.core.text.HtmlCompat
 import androidx.lifecycle.SavedStateHandle
@@ -14,6 +15,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import ua.com.merchik.merchik.Globals
 import ua.com.merchik.merchik.ServerExchange.PhotoDownload
+import ua.com.merchik.merchik.ServerExchange.TarCommentIssues
 import ua.com.merchik.merchik.Utils.PhotoEvidencePolicy
 import ua.com.merchik.merchik.ViewHolders.Clicks
 import ua.com.merchik.merchik.data.RealmModels.StackPhotoDB
@@ -35,6 +37,7 @@ import ua.com.merchik.merchik.features.main.Main.ItemFilter
 import ua.com.merchik.merchik.features.main.Main.ItemFilterChoice
 import ua.com.merchik.merchik.features.main.Main.MainViewModel
 import ua.com.merchik.merchik.features.main.tar.TarCommentItem
+import ua.com.merchik.merchik.features.main.tar.TarCommentNotices
 import ua.com.merchik.merchik.features.main.tar.tarCommentsSubtitle
 import java.io.File
 import java.util.function.Consumer
@@ -65,11 +68,18 @@ class TarCommentsViewModel @Inject constructor(
     private val listener = RealmChangeListener<RealmResults<TARCommentsDB>> { data ->
         rows = data.map { row ->
             val author = row.who?.toIntOrNull()?.let { UsersRealm.getUsersDBById(it)?.nm }
-            TarCommentItem.from(row, author, plainText(row.comment))
+            TarCommentItem.from(row, author, plainText(row.comment)).copy(rejection = TarCommentIssues.reason(row))
         }
         _loading.value = false
         rebuild()
         loadPhotos()
+    }
+
+    // A text rejection changes the verification marker, not the Realm object.
+    private val verificationListener = SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+        if (key != null && rows.any { key == "${Globals.getCurrentUserId()}:${it.id}" }) {
+            results?.takeIf { it.isLoaded && it.isValid }?.let { listener.onChange(it) }
+        }
     }
 
     fun configure(id: Int, type: Int, text: String?) {
@@ -95,6 +105,7 @@ class TarCommentsViewModel @Inject constructor(
             results = realm!!.where(TARCommentsDB::class.java)
                 .equalTo("rId", tarId.toString()).sort("dt", Sort.DESCENDING).findAllAsync()
             results!!.addChangeListener(listener)
+            TarCommentIssues.preferences().registerOnSharedPreferenceChangeListener(verificationListener)
         } catch (failure: Exception) {
             stopObserving()
             _loading.value = false
@@ -104,6 +115,7 @@ class TarCommentsViewModel @Inject constructor(
     }
 
     fun stopObserving() {
+        TarCommentIssues.preferences().unregisterOnSharedPreferenceChangeListener(verificationListener)
         results?.removeChangeListener(listener)
         results = null
         realm?.close()
@@ -141,6 +153,10 @@ class TarCommentsViewModel @Inject constructor(
 
     override fun onClickItem(itemUI: DataItemUI, context: Context) {
         val row = itemUI.rawObj.filterIsInstance<TarCommentItem>().firstOrNull() ?: return
+        if (row.rejection != null) {
+            TarCommentNotices.edit(context, row.id)
+            return
+        }
         textDialog?.dismiss()
         textDialog = DialogData(context).also { dialog ->
             dialog.setTitle("Коментар")

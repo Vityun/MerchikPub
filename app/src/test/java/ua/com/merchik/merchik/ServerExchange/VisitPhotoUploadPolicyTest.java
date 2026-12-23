@@ -126,6 +126,27 @@ public class VisitPhotoUploadPolicyTest {
         assertTrue(VisitPhotoUploadPolicy.ready(batch, photo));
     }
 
+    @Test public void replyNeedsItsFileUploadedButNotItsServerId() {
+        VisitUploadBatch batch = new VisitUploadBatch();
+        batch.userId = 252634;
+        StackPhotoDB file = photo(4707);
+        file.setUser_id(batch.userId);
+        batch.replyFileHashes.add(file.getPhoto_hash());
+        assertFalse(VisitPhotoUploadPolicy.allReady(batch, Collections.emptyList()));
+        assertFalse(VisitPhotoUploadPolicy.record(batch, file, true,
+                json("{state:true,list:[{state:false,error_type:'missing_geo_coord'}]}")));
+        batch.photoHttpReceipts.put("4707", "hash:" + file.getPhoto_hash());
+        assertFalse(VisitPhotoUploadPolicy.allReady(batch, Collections.singletonList(file)));
+        assertTrue(VisitPhotoUploadPolicy.record(batch, file, true, json("{state:true,list:[{state:true}]}")));
+        assertTrue(VisitPhotoUploadPolicy.allReady(batch, Collections.singletonList(file)));
+        batch.photoHttpReceipts.clear();
+        file.setUpload_to_server(123L);
+        assertNull(file.getPhotoServerId());
+        assertTrue(VisitPhotoUploadPolicy.allReady(batch, Collections.singletonList(file)));
+        file.setUser_id(1);
+        assertFalse(VisitPhotoUploadPolicy.allReady(batch, Collections.singletonList(file)));
+    }
+
     @Test public void aggregateFalseWithPerPhotoErrorStillCountsAsHttpReceipt() {
         assertTrue(VisitPhotoUploadPolicy.acceptsResponse(true,
                 json("{state:false,list:[{state:false,error:'Invalid photo'}]}")));

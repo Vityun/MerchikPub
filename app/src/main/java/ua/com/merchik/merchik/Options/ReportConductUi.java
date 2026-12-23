@@ -23,6 +23,7 @@ import ua.com.merchik.merchik.dialogs.DialogData;
 import ua.com.merchik.merchik.dialogs.features.DialogDismissListener;
 import ua.com.merchik.merchik.dialogs.features.MessageDialogBuilder;
 import ua.com.merchik.merchik.dialogs.features.dialogMessage.DialogStatus;
+import ua.com.merchik.merchik.features.main.tar.TarCommentNotices;
 
 /** Owns only visible UI; durable decisions and requests live in ReportConductManager. */
 public final class ReportConductUi {
@@ -74,6 +75,7 @@ public final class ReportConductUi {
         }
         ReportConductManager.flushPending();
         OvertimeOfferManager.resume(dad2);
+        TarCommentNotices.checkReport(activity, dad2);
     }
 
     public static boolean begin(Context context, long dad2) {
@@ -86,6 +88,7 @@ public final class ReportConductUi {
         Session session = SESSIONS.get(activity);
         if (session != null && (session.conducting || session.resultShowing || session.overtimeShowing)) return false;
         if (!ReportConductManager.begin(dad2, requestWorkEnd, requestedEnd)) {
+            if (TarCommentNotices.checkReport(activity, dad2)) return false;
             Toast.makeText(context, "Команда вже збережена та очікує передачі на сервер.", Toast.LENGTH_LONG).show();
             return false;
         }
@@ -209,6 +212,7 @@ public final class ReportConductUi {
         session.dialogToken = null;
         if (dismiss != null) dismiss.run();
         deferOvertimeOffer(session.dad2);
+        TarCommentNotices.checkReport(activity(context), session.dad2);
     }
 
     private static void deferOvertimeOffer(long dad2) {

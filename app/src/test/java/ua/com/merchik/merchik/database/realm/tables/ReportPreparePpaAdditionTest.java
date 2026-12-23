@@ -24,15 +24,20 @@ public class ReportPreparePpaAdditionTest {
     }
 
     private static void enter(ReportPrepareDB row, String value) {
+        enter(row, value, true);
+    }
+
+    private static void enter(ReportPrepareDB row, String value, boolean addToPpa) {
         String before = row.getFace();
         row.setFace(FaceValue.input(value));
-        ReportPrepareRealm.finishFaceEdit(row, before);
+        ReportPrepareRealm.finishFaceEdit(row, before, addToPpa);
     }
 
     @Test public void firstPositiveFaceAndErrorAreInOneUpload() {
         ReportPrepareDB row = added();
         row.setNotes("original note");
         assertEquals(0, row.getUploadStatus());
+        assertTrue(ReportPrepareRealm.needsPpaConfirmation(row, FaceValue.input("2,5")));
         enter(row, "2,5");
 
         assertEquals(1, row.getUploadStatus());
@@ -47,11 +52,28 @@ public class ReportPreparePpaAdditionTest {
         assertFalse(body.has("pendingPpaAddition"));
     }
 
+    @Test public void refusingUploadsOnlyFacesAndDoesNotAskAgain() {
+        ReportPrepareDB row = added();
+        assertTrue(ReportPrepareRealm.needsPpaConfirmation(row, "2"));
+        enter(row, "2", false);
+
+        assertEquals(1, row.getUploadStatus());
+        assertFalse(row.pendingPpaAddition);
+        JsonObject body = ReportPrepareUploadPolicy.snapshot(ReportPrepareRealm.uploadSnapshot(row)).getAsJsonObject();
+        assertEquals("2", body.get("face").getAsString());
+        assertEquals("0", body.get("error_id").getAsString());
+        assertFalse(ReportPrepareRealm.needsPpaConfirmation(row, "3"));
+        enter(row, "3");
+        assertEquals("0", row.getErrorId());
+    }
+
     @Test public void zeroDoesNotConsumeThePendingAddition() {
         ReportPrepareDB row = added();
+        assertFalse(ReportPrepareRealm.needsPpaConfirmation(row, "0"));
         enter(row, "0");
         assertEquals("0", row.getErrorId());
         assertTrue(row.pendingPpaAddition);
+        assertTrue(ReportPrepareRealm.needsPpaConfirmation(row, "1"));
         enter(row, "1");
         assertEquals("11", row.getErrorId());
     }
@@ -60,6 +82,7 @@ public class ReportPreparePpaAdditionTest {
         ReportPrepareDB row = new ReportPrepareDB();
         row.setErrorId("0");
         row.setFace("");
+        assertFalse(ReportPrepareRealm.needsPpaConfirmation(row, "1"));
         enter(row, "1");
         assertEquals("0", row.getErrorId());
         assertEquals(1, row.getUploadStatus());
@@ -69,6 +92,7 @@ public class ReportPreparePpaAdditionTest {
         ReportPrepareDB row = added();
         row.setErrorId("7");
         row.setErrorComment("selected manually");
+        assertFalse(ReportPrepareRealm.needsPpaConfirmation(row, "2"));
         enter(row, "2");
         assertEquals("7", row.getErrorId());
         assertEquals("selected manually", row.getErrorComment());
@@ -88,7 +112,8 @@ public class ReportPreparePpaAdditionTest {
         ReportPrepareDB row = added();
         row.setFace("1");
         row.setAmount(9);
-        ReportPrepareRealm.finishFaceEdit(row, "1");
+        assertFalse(ReportPrepareRealm.needsPpaConfirmation(row, "1"));
+        ReportPrepareRealm.finishFaceEdit(row, "1", false);
         assertTrue(row.pendingPpaAddition);
         assertEquals("0", row.getErrorId());
     }

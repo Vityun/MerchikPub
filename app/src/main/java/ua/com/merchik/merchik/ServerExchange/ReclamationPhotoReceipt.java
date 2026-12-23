@@ -20,15 +20,27 @@ final class ReclamationPhotoReceipt {
         return true;
     }
 
-    static String confirmed(String requestedComment, String sentPhoto) {
-        // A create allocates the comment ID. Only an update addressed to that ID confirms the pair.
-        return PhotoEvidencePolicy.hasServerPhotoId(requestedComment) && PhotoEvidencePolicy.hasServerPhotoId(sentPhoto)
+    static String confirmed(String confirmedComment, String sentPhoto) {
+        return PhotoEvidencePolicy.hasServerPhotoId(confirmedComment) && PhotoEvidencePolicy.hasServerPhotoId(sentPhoto)
                 ? sentPhoto : null;
     }
 
+    static String forReply(VisitUploadBatch.Row sent, TARCommentsDB row) {
+        if (PhotoEvidencePolicy.hasServerPhotoId(row.photo)) return confirmed(row.getID(), row.photo);
+        // Only a successful submission with the ID omitted confirms a hash-only attachment.
+        String hash = VisitUploadBatch.string(sent.data, "photo_hash");
+        return !sent.data.has("photo_id") && TarCommentPhotoLinks.hasHash(hash) && hash.equals(row.photo_hash)
+                ? "hash:" + hash : null;
+    }
+
+    static boolean confirmedByHash(TARCommentsDB row) {
+        return TarCommentPhotoLinks.hasHash(row.photo_hash) && ("hash:" + row.photo_hash).equals(row.confirmedPhotoId);
+    }
+
     static boolean pending(TARCommentsDB row) {
-        return !PhotoEvidencePolicy.hasServerPhotoId(row.photo) || !row.photo.equals(row.confirmedPhotoId)
-                || row.commentId == null || row.commentId <= 0 || !String.valueOf(row.commentId).equals(row.getID());
+        if (row.commentId == null || row.commentId <= 0 || !String.valueOf(row.commentId).equals(row.getID())) return true;
+        return !confirmedByHash(row) && (!PhotoEvidencePolicy.hasServerPhotoId(row.photo)
+                || !row.photo.equals(row.confirmedPhotoId));
     }
 
     static Integer downloadedCommentId(TARCommentsDB row) {

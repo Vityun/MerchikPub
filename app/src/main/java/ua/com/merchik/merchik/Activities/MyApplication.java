@@ -32,6 +32,7 @@ import ua.com.merchik.merchik.branding.SeasonalBranding;
 import ua.com.merchik.merchik.database.realm.RealmManager;
 import ua.com.merchik.merchik.database.room.RoomManager;
 import ua.com.merchik.merchik.features.main.chat.ChatNotifications;
+import ua.com.merchik.merchik.features.main.tar.TarCommentNotices;
 import ua.com.merchik.merchik.websocket.WebSocketLifecycle;
 import ua.com.merchik.merchik.websocket.WebSocketManager;
 
@@ -88,11 +89,13 @@ public class MyApplication extends Application {
                 SeasonalBranding.refresh();
                 VisitReassignmentUi.onActivityResumed(activity);
                 ChatNotifications.onResume(activity);
+                TarCommentNotices.onResume(activity);
                 sockets.onResume(activity);
             }
 
             @Override
             public void onActivityPaused(Activity activity) {
+                TarCommentNotices.onPause(activity);
                 ChatNotifications.onPause(activity);
                 sockets.onPause(activity);
             }

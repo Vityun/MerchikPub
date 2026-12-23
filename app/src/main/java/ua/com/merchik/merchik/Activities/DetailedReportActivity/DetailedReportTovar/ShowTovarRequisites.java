@@ -38,6 +38,7 @@ import kotlin.Unit;
 import retrofit2.Call;
 import ua.com.merchik.merchik.Activities.DetailedReportActivity.RecyclerViewOptionControlHint;
 import ua.com.merchik.merchik.Activities.DetailedReportActivity.tovarHelpers.FaceSaveGuard;
+import ua.com.merchik.merchik.Activities.DetailedReportActivity.tovarHelpers.ProductFaceSave;
 import ua.com.merchik.merchik.Activities.DetailedReportActivity.tovarHelpers.PriceSaveGuard;
 import ua.com.merchik.merchik.Clock;
 import ua.com.merchik.merchik.Globals;
@@ -271,8 +272,8 @@ public class ShowTovarRequisites {
                 }
                 dialog.setExpandableListView(createExpandableAdapter(dialog.context, groupPos), () -> {
                     if (dialog.getOperationResult() != null) {
-                        if (!operetionSaveRPToDB(tpl, reportPrepareDB, dialog.getOperationResult(), dialog.getOperationResult2(), null)) return;
-                        dialogShowRule2(list, tpl, reportPrepareDB, tovarId, cd2, clientId, finalBalanceData1, finalBalanceDate1, clickType);
+                        saveRequisite(tpl, reportPrepareDB, dialog.getOperationResult(), dialog.getOperationResult2(), null, () ->
+                                dialogShowRule2(list, tpl, reportPrepareDB, tovarId, cd2, clientId, finalBalanceData1, finalBalanceDate1, clickType));
                     }
                 });
             } else {
@@ -352,15 +353,12 @@ public class ShowTovarRequisites {
                                 for (ReportHintList item : reportHint.getList()) {
                                     if (tpl.getOrderField().equals(item.getField())) {
 
-                                        dialog.setAdditionalOperation(setAdapter(tpl, reportHint.getList(), value -> dialog.runPriceOperation(value, () -> {
-                                                    if (!operetionSaveRPToDB(tpl, reportPrepareDB, value, dialog.getOperationResult2(), null)) return;
-                                                    Toast.makeText(context, "Внесено: " + value, Toast.LENGTH_LONG).show();
-//                                            refreshElement(cd2, list.getiD());
-//                                            notifyItemChanged(adapterPosition);
-                                                    dialog.dismiss();
-//                                            dialogShowRule(list, tpl, reportPrepareDB, tovarId, cd2, clientId, finalBalanceData1, finalBalanceDate1, clickType);
-                                                })), setLayout()
-                                        );
+                                        dialog.setAdditionalOperation(setAdapter(tpl, reportHint.getList(), value ->
+                                                dialog.runPriceOperation(value, () ->
+                                                        saveRequisite(tpl, reportPrepareDB, value, dialog.getOperationResult2(), null, () -> {
+                                                            Toast.makeText(context, "Внесено: " + value, Toast.LENGTH_LONG).show();
+                                                            dialog.dismiss();
+                                                        }))), setLayout());
                                     }
                                 }
 //                            dialog.show();
@@ -783,7 +781,8 @@ public class ShowTovarRequisites {
      * <p>
      * Функционал в зависимости от операции
      */
-    private boolean operetionSaveRPToDB(TovarOptions tpl, ReportPrepareDB rp, String data, String data2, TovarDB tovarDB) {
+    private void saveRequisite(TovarOptions tpl, ReportPrepareDB rp, String data, String data2, TovarDB tovarDB,
+                               Runnable onSaved) {
         if (rp == null && tovarDB != null) {
             rp = RealmManager.getTovarReportPrepare(String.valueOf(wpDataDB.getCode_dad2()), tovarDB.getiD());
             if (rp == null) rp = createNewRPRow(tovarDB);
@@ -791,12 +790,12 @@ public class ShowTovarRequisites {
         ReportPrepareDB current = ReportPrepareRealm.getCurrentCopy(rp);
         if (current == null) {
             Toast.makeText(context, "Запись товара не найдена. Обновите список товаров.", Toast.LENGTH_LONG).show();
-            return false;
+            return;
         }
 
         if (data == null || data.equals("")) {
             Toast.makeText(context, "Для сохранения - внесите данные", Toast.LENGTH_SHORT).show();
-            return false;
+            return;
         }
 
         ReportPrepareDB snapshot = rp;
@@ -807,38 +806,25 @@ public class ShowTovarRequisites {
                     ? ua.com.merchik.merchik.Utils.CountValue.nonNegative(data) : 0;
         } catch (NumberFormatException e) {
             Toast.makeText(context, "Вкажіть невід'ємну кількість у межах 0–2147483647", Toast.LENGTH_LONG).show();
-            return false;
+            return;
         }
         boolean saved;
         switch (tpl.getOptionControlName()) {
             case PRICE:
                 Log.e("SAVE_TO_REPORT_OPT", "PRICE: " + data);
-                return PriceSaveGuard.savePrice(context, snapshot, data, false);
+                if (PriceSaveGuard.savePrice(context, snapshot, data, false)) onSaved.run();
+                return;
 
             case PRICE_BEFORE_PROMOTION:
                 Log.e("SAVE_TO_REPORT_OPT", "PRICE_BEFORE_PROMOTION: " + data);
-                return PriceSaveGuard.savePrice(context, snapshot, data, true);
+                if (PriceSaveGuard.savePrice(context, snapshot, data, true)) onSaved.run();
+                return;
 
             case FACE:
                 Log.e("SAVE_TO_REPORT_OPT", "FACE: " + data);
-                FaceSaveGuard.FaceSaveCheckResult result =
-                        FaceSaveGuard.canSaveFace(context, wpDataDB, current, data);
-
-                if (result.isError()) {
-//                    new MessageDialogBuilder(Globals.unwrap(context))
-//                            .setTitle("Изменения не сохранены")
-//                            .setMessage(result.getError())
-//                            .setStatus(DialogStatus.ERROR)
-//                            .setOnConfirmAction(() -> Unit.INSTANCE)
-//                            .show();
-                    return false;
-                }
-                saved = ReportPrepareRealm.updateFaceFields(snapshot, RpFaceAudit.Source.MANUAL, table -> {
-                    table.setFace(FaceValue.input(data));
-                    table.setUploadStatus(1);
-                    table.setDtChange(System.currentTimeMillis() / 1000);
-                });
-                break;
+                if (FaceSaveGuard.canSaveFace(context, wpDataDB, current, data).isError()) return;
+                ProductFaceSave.saveThen(context, snapshot, FaceValue.input(data), RpFaceAudit.Source.MANUAL, onSaved);
+                return;
 
             case EXPIRE_LEFT:
                 Log.e("SAVE_TO_REPORT_OPT", "EXPIRE_LEFT: " + data);
@@ -930,12 +916,13 @@ public class ShowTovarRequisites {
                 break;
 
             default:
-                return false;
+                return;
         }
         if (!saved) {
             Toast.makeText(context, "Запись товара не найдена. Обновите список товаров.", Toast.LENGTH_LONG).show();
+        } else {
+            onSaved.run();
         }
-        return saved;
     }
 
 
@@ -1051,9 +1038,11 @@ public class ShowTovarRequisites {
 
 
     private void pushOkButtonRequisites(TovarOptions tpl, ReportPrepareDB reportPrepareDB, DialogData dialog, String cd2, TovarDB list, String tovarId, String clientId, String finalBalanceData1, String finalBalanceDate1, boolean clickType) {
-        if (!operetionSaveRPToDB(tpl, reportPrepareDB, dialog.getOperationResult(), dialog.getOperationResult2(), null)) return;
-        Toast.makeText(context, "Внесено: " + dialog.getOperationResult(), Toast.LENGTH_LONG).show();
-        dialogShowRule2(list, tpl, reportPrepareDB, tovarId, cd2, clientId, finalBalanceData1, finalBalanceDate1, clickType);
+        String value = dialog.getOperationResult();
+        saveRequisite(tpl, reportPrepareDB, value, dialog.getOperationResult2(), null, () -> {
+            Toast.makeText(context, "Внесено: " + value, Toast.LENGTH_LONG).show();
+            dialogShowRule2(list, tpl, reportPrepareDB, tovarId, cd2, clientId, finalBalanceData1, finalBalanceDate1, clickType);
+        });
     }
 
 }

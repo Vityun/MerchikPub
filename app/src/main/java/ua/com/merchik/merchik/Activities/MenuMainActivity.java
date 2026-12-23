@@ -30,7 +30,6 @@ import okhttp3.ResponseBody;
 import retrofit2.Call;
 import retrofit2.Callback;
 import retrofit2.Response;
-import ua.com.merchik.merchik.BuildConfig;
 import ua.com.merchik.merchik.Globals;
 import ua.com.merchik.merchik.R;
 import ua.com.merchik.merchik.Utils.CodeGenerator;
@@ -38,7 +37,7 @@ import ua.com.merchik.merchik.data.RealmModels.AppUsersDB;
 import ua.com.merchik.merchik.database.realm.tables.AppUserRealm;
 import ua.com.merchik.merchik.dialogs.features.MessageDialogBuilder;
 import ua.com.merchik.merchik.dialogs.features.dialogMessage.DialogStatus;
-import ua.com.merchik.merchik.features.main.chat.ChatNotifications;
+import ua.com.merchik.merchik.features.main.tar.TarCommentNotices;
 import ua.com.merchik.merchik.retrofit.LogExchangeProbe;
 import ua.com.merchik.merchik.retrofit.RetrofitBuilder;
 import ua.com.merchik.merchik.toolbar_menus;
@@ -60,10 +59,7 @@ public class MenuMainActivity extends toolbar_menus {
 
         try {
             View test = findViewById(R.id.fab);
-            test.setOnClickListener(button -> {
-                if (BuildConfig.DEBUG) requestPremiumOptions();
-                else ChatNotifications.showPreview(this);
-            });
+            test.setOnClickListener(button -> TarCommentNotices.showPreview(this));
             test.setOnLongClickListener(button -> {
                 testLong();
                 return true;

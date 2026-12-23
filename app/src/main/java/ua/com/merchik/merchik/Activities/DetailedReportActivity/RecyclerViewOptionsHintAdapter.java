@@ -17,6 +17,7 @@ import java.util.Collections;
 import ua.com.merchik.merchik.Activities.DetailedReportActivity.tovarHelpers.PriceSaveGuard;
 import ua.com.merchik.merchik.Activities.DetailedReportActivity.tovarHelpers.PriceDisplay;
 import ua.com.merchik.merchik.Activities.DetailedReportActivity.tovarHelpers.FaceSaveGuard;
+import ua.com.merchik.merchik.Activities.DetailedReportActivity.tovarHelpers.ProductFaceSave;
 import ua.com.merchik.merchik.Utils.FaceValue;
 import ua.com.merchik.merchik.Utils.RpFaceAudit;
 import ua.com.merchik.merchik.R;
@@ -67,12 +68,11 @@ public class RecyclerViewOptionsHintAdapter extends RecyclerView.Adapter<Recycle
                             Toast.makeText(mContext, "Вкажіть коректну кількість фейсів.", Toast.LENGTH_LONG).show();
                             return;
                         }
-                        saved = ReportPrepareRealm.updateFaceFields(reportPrepareTovar, RpFaceAudit.Source.HISTORY, current -> {
-                            current.setFace(face);
-                            current.setUploadStatus(1);
-                            current.setDtChange(currentTime);
+                        ProductFaceSave.saveThen(mContext, reportPrepareTovar, face, RpFaceAudit.Source.HISTORY, () -> {
+                            Toast.makeText(mContext, "Внесено: " + recentItem.getValue(), Toast.LENGTH_LONG).show();
+                            dialog.dismiss();
                         });
-                        break;
+                        return;
 
                     case ("price") :
                         dialog.hide();

@@ -69,6 +69,33 @@ public interface TarDao {
     @Query(HOME_QUERY)
     Flowable<List<HomeRow>> observeHome(int userId, int tp, long dt, int tarId);
 
+    String COMMENT_DOCUMENT = "SELECT tar.id, tar.tp, tar.dt, tar.id_1c AS id1c, tar.comment, tar.client, tar.addr, " +
+            "COALESCE(NULLIF(TRIM(cl.nm), ''), tar.client_nm) AS customer, " +
+            "COALESCE(NULLIF(TRIM(addr.nm), ''), tar.addr_nm) AS address " +
+            "FROM tasks_and_reclamations tar " +
+            "LEFT JOIN address addr ON tar.addr = addr.id " +
+            "LEFT JOIN client cl ON tar.client = cl.id ";
+
+    @Query(COMMENT_DOCUMENT + "WHERE tar.id = :id")
+    CommentDocument commentDocument(int id);
+
+    @Query(COMMENT_DOCUMENT + "WHERE tar.tp = 1 AND tar.id > 0 AND TRIM(tar.comment) != '' " +
+            "AND (tar.vinovnik = :userId OR tar.vinovnik2 = :userId OR tar.zamena_user_id = :userId) " +
+            "ORDER BY (tar.state = 0) DESC, tar.dt DESC, tar.id DESC LIMIT 1")
+    CommentDocument previewTask(int userId);
+
+    class CommentDocument {
+        public int id;
+        public Integer tp;
+        public Long dt;
+        public String id1c;
+        public String comment;
+        public String client;
+        public Integer addr;
+        public String customer;
+        public String address;
+    }
+
     String ACTIVE_COUNT_QUERY = "SELECT COUNT(*) FROM tasks_and_reclamations "
             + "WHERE tp = :tp AND state = 0 AND dt > :dt "
             + "AND (vinovnik = :userId OR vinovnik2 = :userId OR zamena_user_id = :userId)";
@@ -132,6 +159,21 @@ public interface TarDao {
 
     @Query("SELECT * FROM tasks_and_reclamations WHERE id = :id")
     TasksAndReclamationsSDB getById(int id);
+
+    @Query("UPDATE tasks_and_reclamations SET last_answer = :replacement " +
+            "WHERE id = :id AND last_answer_user_id = :user AND last_answer = :original")
+    int correctLastAnswer(int id, int user, String original, String replacement);
+
+    @Query("SELECT last_answer FROM tasks_and_reclamations WHERE id = :id")
+    LiveData<String> observeLastAnswer(int id);
+
+    // A rating can be saved from a tab opened before the last reply was corrected.
+    @Query("UPDATE tasks_and_reclamations SET vote_score = :score WHERE id = :id")
+    Completable saveTaskRating(int id, int score);
+
+    @Query("UPDATE tasks_and_reclamations SET vinovnik_score = :score, vinovnik_score_dt = :time, " +
+            "vinovnik_score_user_id = :user, vinovnik_score_comment = :comment, voteDtUpload = 0 WHERE id = :id")
+    Completable saveObjectivityRating(int id, int score, long time, int user, String comment);
 
     @Query("DELETE FROM tasks_and_reclamations WHERE id = :id")
     void deleteByIdSync(int id);

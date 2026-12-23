@@ -58,7 +58,7 @@ public class TARCommentsDB extends RealmObject {
     public Long dtUpdate;
 
     public boolean startUpdate;
-    // Local receipt for reclamation/set_comment, not the currently selected attachment.
+    // Local set_comment receipt: server photo ID or "hash:<hash>" when sent without an ID.
     public String confirmedPhotoId;
 
     public String getID() {

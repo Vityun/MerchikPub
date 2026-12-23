@@ -113,19 +113,20 @@ public class ReportPrepareRealm {
         return updateFields(snapshot, current -> true, update);
     }
 
-    public static boolean updateFaceFields(ReportPrepareDB snapshot, RpFaceAudit.Source source,
-                                           Consumer<ReportPrepareDB> update) {
+    public static boolean updateFace(ReportPrepareDB snapshot, RpFaceAudit.Source source,
+                                     String face, boolean addToPpa) {
         String[] event = {null};
         ReportPrepareDB[] edited = {null};
+        long now = System.currentTimeMillis() / 1000;
         boolean saved = updateFields(snapshot, row -> {
+            String before = row.getFace();
+            row.setFace(face);
+            row.setDtChange(now);
             if (RealmObject.isManaged(row)) {
-                String before = row.getFace();
-                update.accept(row);
-                finishFaceEdit(row, before);
+                finishFaceEdit(row, before, addToPpa);
                 edited[0] = row;
                 event[0] = RpFaceAudit.change(row, before, source, null);
             } else {
-                update.accept(row);
                 // A stale editor must reflect the decision made on the current visit row.
                 row.pendingPpaAddition = edited[0].pendingPpaAddition;
                 row.setErrorId(edited[0].getErrorId());
@@ -136,14 +137,23 @@ public class ReportPrepareRealm {
         return saved;
     }
 
-    static void finishFaceEdit(ReportPrepareDB row, String before) {
-        // The shelf editor also uses this path for quantity-only edits.
-        if (row.pendingPpaAddition && !Objects.equals(before, row.getFace())
-                && FaceValue.rounded(row.getFace()) > 0) {
-            String error = row.getErrorId();
-            if (error == null || error.trim().isEmpty() || "0".equals(error.trim())) {
-                row.setErrorId(ADD_PRODUCT_TO_PPA_ERROR_ID);
-            }
+    private static boolean firstPositiveFace(ReportPrepareDB row, String before, String face) {
+        return row.pendingPpaAddition && !Objects.equals(before, face) && FaceValue.rounded(face) > 0;
+    }
+
+    private static boolean hasNoError(ReportPrepareDB row) {
+        String error = row.getErrorId();
+        return error == null || error.trim().isEmpty() || "0".equals(error.trim());
+    }
+
+    public static boolean needsPpaConfirmation(ReportPrepareDB row, String face) {
+        return row != null && firstPositiveFace(row, row.getFace(), face) && hasNoError(row);
+    }
+
+    static void finishFaceEdit(ReportPrepareDB row, String before, boolean addToPpa) {
+        if (firstPositiveFace(row, before, row.getFace())) {
+            // Recheck the live error after the dialog; either answer consumes the offer.
+            if (addToPpa && hasNoError(row)) row.setErrorId(ADD_PRODUCT_TO_PPA_ERROR_ID);
             row.pendingPpaAddition = false;
         }
         row.setUploadStatus(1);

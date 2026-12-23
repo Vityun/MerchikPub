@@ -13,6 +13,8 @@ import ua.com.merchik.merchik.features.main.options.PhotoReportCountPolicy;
 
 /** Only the conduct barrier; this policy never acknowledges normal photo uploads or metadata. */
 public final class VisitPhotoUploadPolicy {
+    private static final String ACCEPTED_REPLY = "accepted-reply:";
+
     private VisitPhotoUploadPolicy() { }
 
     public static boolean acceptsResponse(boolean successful, JsonObject body) {
@@ -55,8 +57,9 @@ public final class VisitPhotoUploadPolicy {
     public static boolean record(VisitUploadBatch batch, StackPhotoDB sent, boolean successful, JsonObject body) {
         String identity = identity(sent);
         if (identity == null || !acceptsResponse(successful, body)) return false;
-        if (sent.getCode_dad2() == batch.dad2 && requiresWarehouseComment(sent)) {
-            // A rejected file cannot acquire the server ID needed to address its comment.
+        boolean reply = batch.replyFileHashes.contains(sent.getPhoto_hash());
+        if (reply || (sent.getCode_dad2() == batch.dad2 && requiresWarehouseComment(sent))) {
+            // A successful HTTP exchange can still contain a rejected attachment.
             JsonElement list = body == null ? null : body.get("list");
             if (list == null || !list.isJsonArray() || list.getAsJsonArray().size() != 1
                     || !list.getAsJsonArray().get(0).isJsonObject()) return false;
@@ -65,7 +68,7 @@ public final class VisitPhotoUploadPolicy {
                     && !"photo_already_exist".equals(VisitUploadBatch.string(row, "error_type"))) return false;
         }
         if (batch.photoHttpReceipts == null) batch.photoHttpReceipts = new java.util.LinkedHashMap<>();
-        batch.photoHttpReceipts.put(String.valueOf(sent.getId()), identity);
+        batch.photoHttpReceipts.put(String.valueOf(sent.getId()), reply ? ACCEPTED_REPLY + identity : identity);
         return true;
     }
 
@@ -79,14 +82,23 @@ public final class VisitPhotoUploadPolicy {
         if (alreadyUploaded(photo)) return true;
         String identity = identity(photo);
         String receipt = batch.photoHttpReceipts == null ? null : batch.photoHttpReceipts.get(String.valueOf(photo.getId()));
+        if (receipt != null && receipt.equals(ACCEPTED_REPLY + identity)) return true;
+        // A legacy HTTP receipt alone may have been recorded for a rejected file.
+        if (batch.replyFileHashes.contains(photo.getPhoto_hash())) return false;
         // A receipt obtained before hash recovery still identifies the same capture.
         return receipt != null && (Objects.equals(identity, receipt)
                 || (photo.getCode_dad2() == batch.dad2 && requiresWarehouseComment(photo) && receipt.equals(fileIdentity(photo))));
     }
 
     public static boolean allReady(VisitUploadBatch batch, List<StackPhotoDB> photos) {
-        for (StackPhotoDB photo : photos) if (!ready(batch, photo)) return false;
-        return true;
+        Set<String> missing = new HashSet<>(batch.replyFileHashes);
+        for (StackPhotoDB photo : photos) {
+            if (!ready(batch, photo)) return false;
+            if (!missing.isEmpty() && Integer.valueOf(batch.userId).equals(photo.getUser_id())) {
+                missing.remove(photo.getPhoto_hash());
+            }
+        }
+        return missing.isEmpty();
     }
 
     public static Set<String> pendingServerIds(VisitUploadBatch batch, List<StackPhotoDB> photos) {

@@ -82,7 +82,7 @@ public final class ReclamationAnswerScope {
                 && row.lastAnswer != null && !row.lastAnswer.trim().isEmpty();
     }
 
-    static TARCommentsDB currentReply(TasksAndReclamationsSDB task) {
+    public static TARCommentsDB currentReply(TasksAndReclamationsSDB task) {
         return currentReply(task, TARCommentsRealm.getTARCommentByTarId(String.valueOf(task.id)));
     }
 

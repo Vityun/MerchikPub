@@ -21,6 +21,7 @@ import java.util.List;
 import io.realm.RealmObject;
 import ua.com.merchik.merchik.Activities.DetailedReportActivity.DetailedReportTovar.TovarRequisites;
 import ua.com.merchik.merchik.Activities.DetailedReportActivity.tovarHelpers.FaceSaveGuard;
+import ua.com.merchik.merchik.Activities.DetailedReportActivity.tovarHelpers.ProductFaceSave;
 import ua.com.merchik.merchik.Activities.DetailedReportActivity.tovarHelpers.PromotionRequisite;
 import ua.com.merchik.merchik.Global.UnlockCode;
 import ua.com.merchik.merchik.Globals;
@@ -230,19 +231,12 @@ public class OptionControlFaceCount<T> extends OptionControl {
             ReportPrepareDB latest = RealmManager.getTovarReportPrepare(String.valueOf(dad2), productId);
             WpDataDB visit = WpDataRealm.getWpDataRowByDad2Id(dad2);
             if (FaceSaveGuard.canSaveFace(editorContext, visit, latest, rawValue).isError()) return;
-            boolean saved = ReportPrepareRealm.updateFaceFields(latest, RpFaceAudit.Source.MANUAL, row -> {
-                row.setFace(value);
-                row.setUploadStatus(1);
-                row.setDtChange(System.currentTimeMillis() / 1000);
+            ProductFaceSave.saveThen(editorContext, latest, value, RpFaceAudit.Source.MANUAL, () -> {
+                wpDataDB = visit;
+                Toast.makeText(editorContext, "Внесено фейсов: " + value, Toast.LENGTH_SHORT).show();
+                if (editor.isDialogShow()) editor.setOnDismissAction(next);
+                else next.run();
             });
-            if (!saved) {
-                Toast.makeText(editorContext, "Запись товара не найдена. Обновите список товаров.", Toast.LENGTH_LONG).show();
-                return;
-            }
-            wpDataDB = visit;
-            // Number dismisses itself after a successful submission; only then show step two.
-            editor.setOnDismissAction(next);
-            Toast.makeText(editorContext, "Внесено фейсов: " + value, Toast.LENGTH_SHORT).show();
         });
         editor.show();
     }

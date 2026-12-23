@@ -1,5 +1,6 @@
 package ua.com.merchik.merchik.data.TestJsonUpload;
 
+import ua.com.merchik.merchik.Utils.PhotoEvidencePolicy;
 import ua.com.merchik.merchik.data.RealmModels.TARCommentsDB;
 
 public class TARCommentDataListUpload {
@@ -19,7 +20,7 @@ public class TARCommentDataListUpload {
         data.comment = row.getComment();
         data.dt = row.getDt();
         if (row.commentId != null && row.commentId > 0) data.comment_id = String.valueOf(row.commentId);
-        if (row.getPhoto() != null && !row.getPhoto().isEmpty()) data.photo_id = row.getPhoto();
+        if (PhotoEvidencePolicy.hasServerPhotoId(row.getPhoto())) data.photo_id = row.getPhoto();
         if (row.photo_hash != null && !row.photo_hash.isEmpty()) data.photo_hash = row.photo_hash;
         return data;
     }

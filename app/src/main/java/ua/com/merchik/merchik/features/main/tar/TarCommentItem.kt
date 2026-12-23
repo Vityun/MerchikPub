@@ -19,7 +19,9 @@ data class TarCommentItem(
     val comment: String = "",
     val photo: String = "",
     val photoHash: String = "",
-    val hasPhoto: Int = 0
+    val hasPhoto: Int = 0,
+    @Transient val pending: Boolean = false,
+    @Transient val rejection: String? = null
 ) : DataObjectUI {
     override fun getHidedFieldsOnUI() = "who,photo,photoHash,hasPhoto"
     override fun getIdResImage() = if (hasPhoto == 1) R.mipmap.merchik_m else R.drawable.ic_47
@@ -52,6 +54,7 @@ data class TarCommentItem(
                 who = row.who.orEmpty(), author = author?.takeIf { it.isNotBlank() } ?: row.who.orEmpty(),
                 comment = plainComment, photo = row.photo.orEmpty().trim(),
                 photoHash = hash,
+                pending = row.startUpdate,
                 hasPhoto = if (PhotoEvidencePolicy.hasServerPhotoId(row.photo)
                     || PhotoEvidencePolicy.isUsableHash(hash)) 1 else 0
             )

@@ -200,6 +200,8 @@ import ua.com.merchik.merchik.features.main.chat.ChatConversationViewModel
 import ua.com.merchik.merchik.features.main.DBViewModels.TarHomeViewModel
 import ua.com.merchik.merchik.features.main.DBViewModels.TarCommentsViewModel
 import ua.com.merchik.merchik.features.main.tar.TarAddCommentItem
+import ua.com.merchik.merchik.features.main.tar.TarCommentItem
+import ua.com.merchik.merchik.features.main.tar.TarCommentStatus
 import ua.com.merchik.merchik.features.main.DBViewModels.OrderDataSDBViewModel
 import ua.com.merchik.merchik.features.main.DBViewModels.SamplePhotoSDBViewModel
 import ua.com.merchik.merchik.features.main.DBViewModels.TovarDBViewModel
@@ -3247,6 +3249,7 @@ fun ItemUI(
                     }
                 }
 
+            if (rawObj is TarCommentItem) TarCommentStatus(rawObj)
             AnimatedVisibility(
                 visible = productCodeExpanded && productCodeRows.isNotEmpty(),
                 enter = expandVertically() + fadeIn(),

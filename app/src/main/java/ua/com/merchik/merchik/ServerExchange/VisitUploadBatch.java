@@ -9,6 +9,7 @@ import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import ua.com.merchik.merchik.Utils.PhotoEvidencePolicy;
 import ua.com.merchik.merchik.data.RealmModels.TARCommentsDB;
 
 /** Durable snapshots: a legacy uploader clearing a dirty flag is not an upload acknowledgement. */
@@ -64,6 +65,7 @@ public final class VisitUploadBatch {
     public Map<String, Row> rows = new LinkedHashMap<>();
     // Rebuilt from live Realm receipts on every collect, including the final dispatch check.
     final transient Map<String, String> pendingReclamationPhotos = new LinkedHashMap<>();
+    final transient java.util.Set<String> replyFileHashes = new java.util.HashSet<>();
 
     boolean observeReclamationPhoto(boolean required, TARCommentsDB comment) {
         if (!required || !ReclamationPhotoReceipt.pending(comment)) return false;
@@ -152,6 +154,18 @@ public final class VisitUploadBatch {
 
     public boolean tracks(Kind kind, Object id) { return rows.containsKey(kind + ":" + id); }
 
+    // Only expedite a wait for this reply. A transport retry for any other row keeps its deadline.
+    boolean retryCorrectedComment(String id) {
+        if (complete || retryAfter <= 0) return false;
+        Row comment = rows.get(Kind.TAR_COMMENT + ":" + id);
+        if (comment == null || comment.acknowledgement != null) return false;
+        for (Row row : rows.values()) {
+            if (row != comment && (row.acknowledgement == null || !row.applied)) return false;
+        }
+        retryAfter = 0;
+        return true;
+    }
+
     // Only a full live visit snapshot can retire legacy edits from a saved conduct journal.
     // The independent Realm upload queue retains the edits. Always apply durable receipts first.
     void reconcileRequiredComments(List<Row> current) {
@@ -211,6 +225,7 @@ public final class VisitUploadBatch {
         for (Row row : rows.values()) {
             if (row.acknowledgement != null || deferred.contains(row.kind)) continue;
             if (row.missingCommentField() != null) continue;
+            if (row.kind == Kind.TAR_COMMENT && !TarCommentReconciliation.canSync(row)) continue;
             if (waitsForPhotoId(row, photosWithoutServerId)) continue;
             if (!result.isEmpty() && result.get(0).kind != row.kind) continue;
             if (!result.isEmpty() && row.kind == Kind.AR
@@ -304,6 +319,9 @@ public final class VisitUploadBatch {
                 // Persisted/replayed payloads must not carry the legacy conduct command either.
                 payload.remove("status_set");
                 payload.remove("set_status");
+            }
+            if (kind == Kind.TAR_COMMENT && !PhotoEvidencePolicy.hasServerPhotoId(string(payload, "photo_id"))) {
+                payload.remove("photo_id"); // Also handle journals saved before the hash-only protocol.
             }
             data.add(payload);
         }

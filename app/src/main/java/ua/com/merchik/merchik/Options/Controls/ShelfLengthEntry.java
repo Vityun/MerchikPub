@@ -17,6 +17,7 @@ import java.util.Map;
 import java.util.Set;
 
 import ua.com.merchik.merchik.Activities.DetailedReportActivity.tovarHelpers.FaceSaveGuard;
+import ua.com.merchik.merchik.Activities.DetailedReportActivity.tovarHelpers.ProductFaceSave;
 import ua.com.merchik.merchik.Globals;
 import ua.com.merchik.merchik.data.RealmModels.OptionsDB;
 import ua.com.merchik.merchik.data.RealmModels.ReportPrepareDB;
@@ -152,11 +153,18 @@ public final class ShelfLengthEntry {
                         editor.rejectNumberInput(MISSING);
                         return;
                     }
-                    if (face && FaceSaveGuard.canSaveFace(ctx, WpDataRealm.getWpDataRowByDad2Id(dad2),
-                            latest, String.valueOf(value)).isError()) return;
-                    if (!ReportPrepareRealm.updateFaceFields(latest, RpFaceAudit.Source.MANUAL, row -> {
-                        if (face) row.setFace(String.valueOf(value));
-                        else row.setAmount(value);
+                    if (face) {
+                        String input = String.valueOf(value);
+                        if (FaceSaveGuard.canSaveFace(ctx, WpDataRealm.getWpDataRowByDad2Id(dad2),
+                                latest, input).isError()) return;
+                        ProductFaceSave.saveThen(ctx, latest, input, RpFaceAudit.Source.MANUAL, () -> {
+                            if (editor.isDialogShow()) editor.setOnDismissAction(next);
+                            else next.run();
+                        });
+                        return;
+                    }
+                    if (!ReportPrepareRealm.updateFields(latest, row -> {
+                        row.setAmount(value);
                         row.setDtChange(System.currentTimeMillis() / 1000);
                         row.setUploadStatus(1);
                     })) {

@@ -5,6 +5,7 @@ import java.io.File;
 import io.realm.Realm;
 import ua.com.merchik.merchik.Globals;
 import ua.com.merchik.merchik.ServerExchange.StackPhotoSyncPolicy;
+import ua.com.merchik.merchik.ServerExchange.TarCommentPhotoLinks;
 import ua.com.merchik.merchik.Utils.PhotoEvidencePolicy;
 import ua.com.merchik.merchik.Utils.PhotoPickerUtils;
 import ua.com.merchik.merchik.data.RealmModels.StackPhotoDB;
@@ -27,9 +28,8 @@ public final class TARCommentPhoto {
             throw new IllegalStateException("Selected reply photo has changed");
         }
         boolean uploaded = PhotoEvidencePolicy.hasServerPhotoId(current.getPhotoServerId());
-        if (!uploaded && (!PhotoEvidencePolicy.isUsableHash(current.getPhoto_hash())
-                || "null".equalsIgnoreCase(current.getPhoto_hash().trim()))) {
-            throw new IllegalStateException("Reply photo has no server ID or usable hash");
+        if (!TarCommentPhotoLinks.hasHash(current.getPhoto_hash())) {
+            throw new IllegalStateException("Reply photo has no usable hash");
         }
         reply.setPhoto(uploaded ? current.getPhotoServerId() : "0");
         reply.photo_hash = current.getPhoto_hash();

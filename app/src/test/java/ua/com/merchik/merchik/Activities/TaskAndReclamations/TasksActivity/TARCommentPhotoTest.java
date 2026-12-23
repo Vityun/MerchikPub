@@ -54,6 +54,16 @@ public class TARCommentPhotoTest {
         assertFalse(photo.isDviUpload());
     }
 
+    @Test public void uploadedSelectionWithoutHashCannotCreateAnUnsendableDraft() {
+        StackPhotoDB photo = photo(31, "81726", 1);
+        photo.setPhoto_hash(null);
+        TARCommentsDB reply = new TARCommentsDB();
+        assertThrows(IllegalStateException.class, () -> TARCommentPhoto.attach(reply, photo, photo));
+        assertNull(reply.photo);
+        assertEquals(Integer.valueOf(1), photo.getDvi());
+        assertFalse(photo.isDviUpload());
+    }
+
     private static StackPhotoDB photo(int type, String serverId, Integer dvi) {
         StackPhotoDB photo = new StackPhotoDB();
         photo.setId(5);

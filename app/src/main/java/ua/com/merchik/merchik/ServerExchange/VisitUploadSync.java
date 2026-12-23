@@ -14,7 +14,7 @@ import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.Iterator;
-import java.util.LinkedHashSet;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -64,15 +64,27 @@ public final class VisitUploadSync {
     }
 
     // Only the prompt send is in memory; startUpdate remains in Realm until acknowledged.
-    private static final Set<String> linkedComments = new LinkedHashSet<>();
+    private enum Prompt { PHOTO_LINK, CORRECTION }
+    private static final Map<String, Prompt> linkedComments = new LinkedHashMap<>();
     private static int linkedCommentsUser;
 
     static void sendLinkedComments(int user, Set<String> ids) {
+        enqueueComments(user, ids, Prompt.PHOTO_LINK);
+    }
+
+    static void sendCorrection(int user, String id) {
+        enqueueComments(user, java.util.Collections.singleton(id), Prompt.CORRECTION);
+    }
+
+    private static void enqueueComments(int user, Set<String> ids, Prompt prompt) {
         MAIN.post(() -> {
             if (user <= 0 || user != Globals.getCurrentUserId()) return;
             if (linkedCommentsUser != user) linkedComments.clear();
             linkedCommentsUser = user;
-            linkedComments.addAll(ids);
+            for (String id : ids) {
+                if (prompt == Prompt.CORRECTION) linkedComments.put(id, prompt);
+                else linkedComments.putIfAbsent(id, prompt);
+            }
             sendNextLinkedComment();
         });
     }
@@ -83,18 +95,42 @@ public final class VisitUploadSync {
             linkedComments.clear();
             return;
         }
-        Iterator<String> it = linkedComments.iterator();
+        Iterator<Map.Entry<String, Prompt>> it = linkedComments.entrySet().iterator();
         while (it.hasNext()) {
-            String id = it.next();
+            Map.Entry<String, Prompt> entry = it.next();
+            String id = entry.getKey();
+            Prompt prompt = entry.getValue();
             it.remove();
             TARCommentsDB row = TARCommentsRealm.getTARCommentById(id);
-            if (row != null && row.startUpdate && id.equals(String.valueOf(row.commentId))
-                    && String.valueOf(linkedCommentsUser).equals(row.getWho())
-                    && PhotoEvidencePolicy.hasServerPhotoId(row.getPhoto())) {
+            if (row == null || !row.startUpdate || !String.valueOf(linkedCommentsUser).equals(row.getWho())) continue;
+            // A resolved photo can wake a new draft as well as a legacy binding.
+            if (PhotoEvidencePolicy.hasServerPhotoId(row.getPhoto()) || prompt == Prompt.CORRECTION) {
                 new Exchange().uploadTARComments(row);
-                return;
+                if (TASK_COMMENTS.get()) return;
             }
         }
+    }
+
+    static void correctionConfirmed(int user, String id) {
+        // Wake only journals waiting for this reply. The normal snapshot and all other
+        // receipts are still required before an approved document_complete can run.
+        MAIN.post(() -> {
+            if (user != Globals.getCurrentUserId()) return;
+            String needle = "\"TAR_COMMENT:" + id + "\"";
+            for (Map.Entry<String, ?> entry : prefs().getAll().entrySet()) {
+                if (!entry.getKey().startsWith(user + ":") || !(entry.getValue() instanceof String)) continue;
+                String saved = (String) entry.getValue();
+                if (!saved.contains(needle)) continue;
+                try {
+                    VisitUploadBatch batch = JSON.fromJson(saved, VisitUploadBatch.class);
+                    if (active != null && active.batch.dad2 == batch.dad2) continue;
+                    if (batch.retryCorrectedComment(id)) save(batch);
+                } catch (RuntimeException error) {
+                    Globals.writeToMLOG("ERROR", "VisitUpload/correction", error.getClass().getSimpleName());
+                }
+            }
+            resume();
+        });
     }
 
     private static SharedPreferences prefs() {

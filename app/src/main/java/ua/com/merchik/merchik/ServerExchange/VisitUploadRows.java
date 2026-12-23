@@ -68,7 +68,7 @@ final class VisitUploadRows {
         List<ReclamationAnswerScope.Reply> replies = ReclamationAnswerScope.requiredReplies(wp, batch.userId);
         TarCommentPhotoLinks links = new TarCommentPhotoLinks();
         for (ReclamationAnswerScope.Reply reply : replies) {
-            if (reply.photoRequired) links.restoreRequiredBinding(INSTANCE, reply.comment);
+            links.prepare(INSTANCE, reply.comment, reply.photoRequired);
         }
         Snapshot snapshot = new Snapshot(photos(wp, batch, room, replies));
         List<VisitUploadBatch.Row> result = snapshot.rows;
@@ -201,9 +201,15 @@ final class VisitUploadRows {
                 else serverIds.add(String.valueOf(row.photo));
             }
         }
+        batch.replyFileHashes.clear();
         for (ReclamationAnswerScope.Reply reply : replies) {
             TARCommentsDB row = reply.comment;
-            if (!row.startUpdate && !(reply.photoRequired && ReclamationPhotoReceipt.pending(row))) continue;
+            // A comment can be accepted before the file, even when selected from another visit.
+            if (!row.startUpdate && !ReclamationPhotoReceipt.confirmedByHash(row)
+                    && !(reply.photoRequired && ReclamationPhotoReceipt.pending(row))) continue;
+            if (!PhotoEvidencePolicy.hasServerPhotoId(row.getPhoto()) && TarCommentPhotoLinks.hasHash(row.photo_hash)) {
+                batch.replyFileHashes.add(row.photo_hash);
+            }
             if (PhotoEvidencePolicy.isUsableHash(row.photo_hash)) hashes.add(row.photo_hash);
             if (PhotoEvidencePolicy.hasServerPhotoId(row.getPhoto())) serverIds.add(row.getPhoto());
         }
@@ -213,10 +219,14 @@ final class VisitUploadRows {
         if (!serverIds.isEmpty()) query.or().in("photoServerId", serverIds.toArray(new String[0]));
         List<StackPhotoDB> result = new ArrayList<>();
         for (StackPhotoDB photo : query.findAll()) {
-            if (ReportPhotos.isReady(photo) || (photo.getCode_dad2() == wp.getCode_dad2()
-                    && VisitPhotoUploadPolicy.requiresWarehouseComment(photo)
-                    && VisitPhotoUploadPolicy.alreadyUploaded(photo))) result.add(INSTANCE.copyFromRealm(photo));
-            else batch.discardUnavailablePhoto(photo.getId());
+            boolean requiredWarehouse = photo.getCode_dad2() == wp.getCode_dad2()
+                    && VisitPhotoUploadPolicy.requiresWarehouseComment(photo);
+            if (ReportPhotos.isReady(photo) || (requiredWarehouse && VisitPhotoUploadPolicy.alreadyUploaded(photo))
+                    || (batch.replyFileHashes.contains(photo.getPhoto_hash()) && VisitPhotoUploadPolicy.ready(batch, photo))) {
+                result.add(INSTANCE.copyFromRealm(photo));
+            } else {
+                batch.discardUnavailablePhoto(photo.getId());
+            }
         }
         return result;
     }
@@ -298,7 +308,8 @@ final class VisitUploadRows {
         if (commentId == null && TarCommentReconciliation.validId(r.getID())) commentId = r.getID();
         return data("id", r.getRId(), "comment", r.getComment(), "dt", r.getDt(),
                 "comment_id", commentId,
-                "photo_id", r.getPhoto(), "photo_hash", r.photo_hash, "report_id", r.getReportId());
+                "photo_id", PhotoEvidencePolicy.hasServerPhotoId(r.getPhoto()) ? r.getPhoto() : null,
+                "photo_hash", r.photo_hash, "report_id", r.getReportId());
     }
 
     private static JsonObject mark(AdditionalRequirementsMarkDB r) {
@@ -377,13 +388,14 @@ final class VisitUploadRows {
             throw new IllegalStateException("Unconfirmed TAR comment identity");
         }
         // A newer attachment or text edit must remain pending after replacing the primary key.
-        boolean same = comment(copy).equals(sent.data);
+        boolean same = TarCommentReconciliation.sameReply(sent.data, comment(copy));
         copy.setID(id);
         copy.commentId = Integer.valueOf(id);
         if (same && verified && VisitUploadBatch.positiveId(ack.get("photo_id"))) {
             copy.setPhoto(VisitUploadBatch.string(ack, "photo_id"));
         }
-        copy.confirmedPhotoId = same ? ReclamationPhotoReceipt.confirmed(verified ? id : requested, copy.photo) : null;
+        copy.confirmedPhotoId = same && (verified || TarCommentReconciliation.direct(sent, ack))
+                ? ReclamationPhotoReceipt.forReply(sent, copy) : null;
         copy.startUpdate = !same;
         if (!same) copy.dtUpdate = now;
     }

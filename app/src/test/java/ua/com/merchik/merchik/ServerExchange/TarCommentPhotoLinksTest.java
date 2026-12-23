@@ -48,7 +48,7 @@ public class TarCommentPhotoLinksTest {
         assertEquals(Long.valueOf(10), row.dtUpdate);
     }
 
-    @Test public void earlyPhotoWaitsForServerCommentIdentity() {
+    @Test public void ignoresUnqueuedDraftAndMismatchedServerIdentity() {
         TARCommentsDB row = draft();
         assertFalse(TarCommentPhotoLinks.attach(row, USER, HASH, "60325242", 1));
         assertEquals("0", row.getPhoto());

@@ -23,6 +23,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlin.coroutines.resume
 import org.json.JSONArray
 import org.json.JSONObject
 import retrofit2.Call
@@ -32,6 +34,7 @@ import ua.com.merchik.merchik.Activities.DetailedReportActivity.DetailedReportTo
 import ua.com.merchik.merchik.MakePhoto.ProductPhotoCapture
 import ua.com.merchik.merchik.Activities.DetailedReportActivity.RecycleViewDRAdapterTovar.ViewHolder.getArticle
 import ua.com.merchik.merchik.Activities.DetailedReportActivity.tovarHelpers.FaceSaveGuard
+import ua.com.merchik.merchik.Activities.DetailedReportActivity.tovarHelpers.ProductFaceSave
 import ua.com.merchik.merchik.Activities.DetailedReportActivity.tovarHelpers.PriceSaveGuard
 import ua.com.merchik.merchik.Activities.DetailedReportActivity.tovarHelpers.PromotionRequisite
 import ua.com.merchik.merchik.Activities.DetailedReportActivity.tovarHelpers.InlinePriceDrafts
@@ -650,7 +653,7 @@ class TovarDBViewModel @Inject constructor(
     override fun getFieldsForCommentsImage(): List<String>? =
         if (isVisitProductEditor) listOf("nm") else null
 
-    override fun persistInlineRowValue(
+    override suspend fun persistInlineRowValue(
         itemId: Long,
         row: ProductCodeEditorRowUi,
         newValue: String,
@@ -688,6 +691,8 @@ class TovarDBViewModel @Inject constructor(
             )
 
             true
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: Exception) {
             Globals.writeToMLOG(
                 "ERROR",
@@ -2634,7 +2639,7 @@ class TovarDBViewModel @Inject constructor(
         wpDataDB: WpDataDB,
         dismissOnSave: Boolean = true,
         onResult: (Boolean) -> Unit
-    ) {
+    ) = viewModelScope.launch {
         val value1 = dialog.getOperationResult()
         val value2 = dialog.getOperationResult2()
         val cd2 = wpDataDB.code_dad2.toString()
@@ -3084,7 +3089,7 @@ class TovarDBViewModel @Inject constructor(
         return adapter
     }
 
-    private fun operetionSaveRPToDB(
+    private suspend fun operetionSaveRPToDB(
         tpl: TovarOptions,
         rp: ReportPrepareDB?,
         data: String?,
@@ -3145,10 +3150,15 @@ class TovarDBViewModel @Inject constructor(
                 if (result.isError) {
                     return false
                 }
-                saved = ReportPrepareRealm.updateFaceFields(snapshot, source) { table ->
-                    table.setFace(FaceValue.input(data))
-                    table.setDtChange(System.currentTimeMillis() / 1000)
+                val outcome = suspendCancellableCoroutine<ProductFaceSave.Result> { continuation ->
+                    ProductFaceSave.save(context, snapshot, current, FaceValue.input(data), source) {
+                        continuation.resume(it)
+                    }
                 }
+                // Do not offer or automatically transfer this edit after an explicit "No".
+                if (outcome == ProductFaceSave.Result.CURRENT_ONLY) return true
+                if (outcome == ProductFaceSave.Result.FAILED) return false
+                saved = true
             }
 
             OptionControlName.EXPIRE_LEFT -> {

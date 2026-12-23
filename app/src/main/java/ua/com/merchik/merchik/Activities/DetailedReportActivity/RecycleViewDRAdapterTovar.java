@@ -71,6 +71,7 @@ import kotlin.jvm.functions.Function0;
 import retrofit2.Call;
 import ua.com.merchik.merchik.Activities.DetailedReportActivity.DetailedReportTovar.TovarRequisites;
 import ua.com.merchik.merchik.Activities.DetailedReportActivity.tovarHelpers.FaceSaveGuard;
+import ua.com.merchik.merchik.Activities.DetailedReportActivity.tovarHelpers.ProductFaceSave;
 import ua.com.merchik.merchik.Activities.DetailedReportActivity.tovarHelpers.PriceSaveGuard;
 import ua.com.merchik.merchik.Clock;
 import ua.com.merchik.merchik.Filter.MyFilter;
@@ -806,15 +807,15 @@ public class RecycleViewDRAdapterTovar extends RecyclerView.Adapter<RecycleViewD
                                             });
                                             dialogBadData.setCancel("Ні", () -> {
                                                 dialogBadData.dismiss();
-                                                operetionSaveRPToDB(tpl, finalReportPrepareTovar1, data, data2, list);
+                                                saveRequisite(tpl, finalReportPrepareTovar1, data, data2, list, RpFaceAudit.Source.MANUAL, () -> {});
                                             });
                                             dialogBadData.setClose(dialogBadData::dismiss);
                                             dialogBadData.show();
                                         } else {
-                                            operetionSaveRPToDB(tpl, finalReportPrepareTovar1, data, data2, list);
+                                            saveRequisite(tpl, finalReportPrepareTovar1, data, data2, list, RpFaceAudit.Source.MANUAL, () -> {});
                                         }
                                     } else {
-                                        operetionSaveRPToDB(tpl, finalReportPrepareTovar1, data, data2, list, source);
+                                        saveRequisite(tpl, finalReportPrepareTovar1, data, data2, list, source, () -> {});
                                     }
                                 }
                         );
@@ -852,15 +853,15 @@ public class RecycleViewDRAdapterTovar extends RecyclerView.Adapter<RecycleViewD
                                             });
                                             dialogBadData.setCancel("Ні", () -> {
                                                 dialogBadData.dismiss();
-                                                operetionSaveRPToDB(tpl, finalReportPrepareTovar1, data, data2, list);
+                                                saveRequisite(tpl, finalReportPrepareTovar1, data, data2, list, RpFaceAudit.Source.MANUAL, () -> {});
                                             });
                                             dialogBadData.setClose(dialogBadData::dismiss);
                                             dialogBadData.show();
                                         } else {
-                                            operetionSaveRPToDB(tpl, finalReportPrepareTovar1, data, data2, list);
+                                            saveRequisite(tpl, finalReportPrepareTovar1, data, data2, list, RpFaceAudit.Source.MANUAL, () -> {});
                                         }
                                     } else {
-                                        operetionSaveRPToDB(tpl, finalReportPrepareTovar1, data, data2, list, source);
+                                        saveRequisite(tpl, finalReportPrepareTovar1, data, data2, list, source, () -> {});
                                     }
                                 }
                         );
@@ -1376,9 +1377,12 @@ public class RecycleViewDRAdapterTovar extends RecyclerView.Adapter<RecycleViewD
 
                     dialog.setExpandableListView(createExpandableAdapter(dialog.context, groupPos), () -> {
                         if (dialog.getOperationResult() != null) {
-                            if (!operetionSaveRPToDB(tpl, reportPrepareDB, dialog.getOperationResult(), dialog.getOperationResult2(), null)) return;
-                            refreshElement(cd2, list.getiD());
-                            dialogShowRule(list, tpl, reportPrepareDB, tovarId, cd2, clientId, finalBalanceData1, finalBalanceDate1, clickType);
+                            saveRequisite(tpl, reportPrepareDB, dialog.getOperationResult(), dialog.getOperationResult2(), null, RpFaceAudit.Source.MANUAL, () -> {
+                                refreshElement(cd2, list.getiD());
+                                dialogShowRule(list, tpl, reportPrepareDB, tovarId, cd2, clientId, finalBalanceData1, finalBalanceDate1, clickType);
+                                notifyItemChanged(adapterPosition);
+                            });
+                            return;
                         }
 
                         notifyItemChanged(adapterPosition);
@@ -1458,16 +1462,17 @@ public class RecycleViewDRAdapterTovar extends RecyclerView.Adapter<RecycleViewD
                                 if (reportHint.getState()) {
                                     for (ReportHintList item : reportHint.getList()) {
                                         if (tpl.getOrderField().equals(item.getField())) {
-                                            dialog.setAdditionalOperation(setAdapter(tpl, reportHint.getList(), value -> dialog.runPriceOperation(value, () -> {
-                                                if (!operetionSaveRPToDB(tpl, reportPrepareDB, value, dialog.getOperationResult2(), null)) return;
-                                                Toast.makeText(mContext, "Внесено: " + value, Toast.LENGTH_LONG).show();
-                                                refreshElement(cd2, list.getiD());
-                                                if (adapterPosition != RecyclerView.NO_POSITION) {
-                                                    notifyItemChanged(adapterPosition);
-                                                }
-                                                dialog.dismiss();
-                                                dialogShowRule(list, tpl, reportPrepareDB, tovarId, cd2, clientId, finalBalanceData1, finalBalanceDate1, clickType);
-                                            })), setLayout());
+                                            dialog.setAdditionalOperation(setAdapter(tpl, reportHint.getList(), value ->
+                                                    dialog.runPriceOperation(value, () ->
+                                                            saveRequisite(tpl, reportPrepareDB, value, dialog.getOperationResult2(), null, RpFaceAudit.Source.MANUAL, () -> {
+                                                                Toast.makeText(mContext, "Внесено: " + value, Toast.LENGTH_LONG).show();
+                                                                refreshElement(cd2, list.getiD());
+                                                                if (adapterPosition != RecyclerView.NO_POSITION) {
+                                                                    notifyItemChanged(adapterPosition);
+                                                                }
+                                                                dialog.dismiss();
+                                                                dialogShowRule(list, tpl, reportPrepareDB, tovarId, cd2, clientId, finalBalanceData1, finalBalanceDate1, clickType);
+                                                            }))), setLayout());
                                         }
                                     }
 //                            dialog.show();
@@ -1500,10 +1505,12 @@ public class RecycleViewDRAdapterTovar extends RecyclerView.Adapter<RecycleViewD
          * (то что должно происходить при нажатии на Ок в модальном окне при внесении реквизитов)
          */
         private void pushOkButtonRequisites(TovarOptions tpl, ReportPrepareDB reportPrepareDB, DialogData dialog, String cd2, TovarDB list, String tovarId, String clientId, String finalBalanceData1, String finalBalanceDate1, boolean clickType) {
-            if (!operetionSaveRPToDB(tpl, reportPrepareDB, dialog.getOperationResult(), dialog.getOperationResult2(), null)) return;
-            Toast.makeText(mContext, "Внесено: " + dialog.getOperationResult(), Toast.LENGTH_LONG).show();
-            refreshElement(cd2, list.getiD());
-            dialogShowRule(list, tpl, reportPrepareDB, tovarId, cd2, clientId, finalBalanceData1, finalBalanceDate1, clickType);
+            String value = dialog.getOperationResult();
+            saveRequisite(tpl, reportPrepareDB, value, dialog.getOperationResult2(), null, RpFaceAudit.Source.MANUAL, () -> {
+                Toast.makeText(mContext, "Внесено: " + value, Toast.LENGTH_LONG).show();
+                refreshElement(cd2, list.getiD());
+                dialogShowRule(list, tpl, reportPrepareDB, tovarId, cd2, clientId, finalBalanceData1, finalBalanceDate1, clickType);
+            });
         }
 
         /**
@@ -1931,11 +1938,8 @@ public class RecycleViewDRAdapterTovar extends RecyclerView.Adapter<RecycleViewD
          * <p>
          * Функционал в зависимости от операции
          */
-        private boolean operetionSaveRPToDB(TovarOptions tpl, ReportPrepareDB rp, String data, String data2, TovarDB tovarDB) {
-            return operetionSaveRPToDB(tpl, rp, data, data2, tovarDB, RpFaceAudit.Source.MANUAL);
-        }
-
-        private boolean operetionSaveRPToDB(TovarOptions tpl, ReportPrepareDB rp, String data, String data2, TovarDB tovarDB, RpFaceAudit.Source source) {
+        private void saveRequisite(TovarOptions tpl, ReportPrepareDB rp, String data, String data2, TovarDB tovarDB, RpFaceAudit.Source source,
+                                   Runnable onSaved) {
             if (rp == null && tovarDB != null) {
                 rp = RealmManager.getTovarReportPrepare(String.valueOf(wpDataDB.getCode_dad2()), tovarDB.getiD());
                 if (rp == null) rp = createNewRPRow(tovarDB);
@@ -1943,12 +1947,12 @@ public class RecycleViewDRAdapterTovar extends RecyclerView.Adapter<RecycleViewD
             ReportPrepareDB current = ReportPrepareRealm.getCurrentCopy(rp);
             if (current == null) {
                 Toast.makeText(mContext, "Запись товара не найдена. Обновите список товаров.", Toast.LENGTH_LONG).show();
-                return false;
+                return;
             }
 
             if (data == null || data.isEmpty()) {
                 Toast.makeText(mContext, "Для сохранения - внесите данные", Toast.LENGTH_SHORT).show();
-                return false;
+                return;
             }
 
             ReportPrepareDB snapshot = rp;
@@ -1959,38 +1963,25 @@ public class RecycleViewDRAdapterTovar extends RecyclerView.Adapter<RecycleViewD
                         ? ua.com.merchik.merchik.Utils.CountValue.nonNegative(data) : 0;
             } catch (NumberFormatException e) {
                 Toast.makeText(mContext, "Вкажіть невід'ємну кількість у межах 0–2147483647", Toast.LENGTH_LONG).show();
-                return false;
+                return;
             }
             boolean saved;
             switch (tpl.getOptionControlName()) {
                 case PRICE:
                     Log.e("SAVE_TO_REPORT_OPT", "PRICE: " + data);
-                    return PriceSaveGuard.savePrice(mContext, snapshot, data, false);
+                    if (PriceSaveGuard.savePrice(mContext, snapshot, data, false)) onSaved.run();
+                    return;
 
                 case PRICE_BEFORE_PROMOTION:
                     Log.e("SAVE_TO_REPORT_OPT", "PRICE_BEFORE_PROMOTION: " + data);
-                    return PriceSaveGuard.savePrice(mContext, snapshot, data, true);
+                    if (PriceSaveGuard.savePrice(mContext, snapshot, data, true)) onSaved.run();
+                    return;
 
                 case FACE:
                     Log.e("SAVE_TO_REPORT_OPT", "FACE: " + data);
-                    FaceSaveGuard.FaceSaveCheckResult result =
-                            FaceSaveGuard.canSaveFace(mContext,wpDataDB, current, data);
-
-                    if (result.isError()) {
-//                        new MessageDialogBuilder(Globals.unwrap(mContext))
-//                                .setTitle("Изменения не сохранены")
-//                                .setMessage(result.getError())
-//                                .setStatus(DialogStatus.ERROR)
-//                                .setOnConfirmAction(() -> Unit.INSTANCE)
-//                                .show();
-                        return false;
-                    }
-                    saved = ReportPrepareRealm.updateFaceFields(snapshot, source, table -> {
-                        table.setFace(FaceValue.input(data));
-                        table.setUploadStatus(1);
-                        table.setDtChange(System.currentTimeMillis() / 1000);
-                    });
-                    break;
+                    if (FaceSaveGuard.canSaveFace(mContext, wpDataDB, current, data).isError()) return;
+                    ProductFaceSave.saveThen(mContext, snapshot, FaceValue.input(data), source, onSaved);
+                    return;
 
                 case EXPIRE_LEFT:
                     Log.e("SAVE_TO_REPORT_OPT", "EXPIRE_LEFT: " + data);
@@ -2087,12 +2078,13 @@ public class RecycleViewDRAdapterTovar extends RecyclerView.Adapter<RecycleViewD
                     break;
 
                 default:
-                    return false;
+                    return;
             }
             if (!saved) {
                 Toast.makeText(mContext, "Запись товара не найдена. Обновите список товаров.", Toast.LENGTH_LONG).show();
+            } else {
+                onSaved.run();
             }
-            return saved;
         }
 
 

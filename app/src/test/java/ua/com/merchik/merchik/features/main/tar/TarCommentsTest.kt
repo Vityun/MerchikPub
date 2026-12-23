@@ -8,6 +8,7 @@ import ua.com.merchik.merchik.dataLayer.common.filterAndSortDataItems
 import ua.com.merchik.merchik.dataLayer.model.DataItemUI
 import ua.com.merchik.merchik.dataLayer.model.FieldValue
 import ua.com.merchik.merchik.dataLayer.model.TextField
+import ua.com.merchik.merchik.database.room.DaoInterfaces.TarDao
 import ua.com.merchik.merchik.features.main.DBViewModels.tarCommentsFilters
 import ua.com.merchik.merchik.features.main.Main.Filters
 import ua.com.merchik.merchik.features.main.Main.RangeDate
@@ -17,6 +18,53 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 
 class TarCommentsTest {
+    @Test fun previewUsesRealDocumentButNeverAnExistingReply() {
+        val task = TarDao.CommentDocument().apply {
+            id = 123
+            tp = 1
+            id1c = "АЗдч-3974064"
+            dt = LocalDate.parse("2026-12-22").atStartOfDay(java.time.ZoneId.systemDefault()).toEpochSecond()
+            customer = "Клієнт"
+            address = "Київ, вул. Хрещатик, 1"
+            comment = "Виправте звіт та надайте фото вітрини."
+        }
+        val issue = RejectedComment.preview(57, task)
+        assertTrue(issue.preview)
+        assertTrue(issue.id.isEmpty())
+        assertEquals("123", issue.parent)
+        assertEquals("Завдання АЗдч-3974064 від 22.12.2026\nКлієнт\nКиїв, вул. Хрещатик, 1",
+            issue.document.summary)
+        assertEquals("Текст завдання", issue.document.textLabel)
+        assertEquals(task.comment, issue.document.description)
+        assertEquals("Виконано", issue.text)
+        assertNotEquals(issue.text, issue.document.description)
+    }
+
+    @Test fun reclamationWithoutDirectoryNamesUsesIdsAndDoesNotInventADate() {
+        val task = TarDao.CommentDocument().apply {
+            tp = 0
+            id1c = " "
+            customer = "null"
+            client = "71"
+            addr = 404
+            dt = 0
+            comment = "Немає фото товару."
+        }
+        val doc = TarNoticeDocument(task, "309")
+        assertEquals("Рекламація №309\nКлієнт №71\nАдреса №404", doc.summary)
+        assertEquals("Текст рекламації", doc.textLabel)
+        assertEquals(task.comment, doc.description)
+        assertEquals("Завдання №41", TarNoticeDocument(null, "41", 1).summary)
+    }
+
+    @Test fun pendingFlagSurvivesDetachingAndChangesOnConfirmation() {
+        val row = TARCommentsDB().apply { startUpdate = true }
+        val pending = TarCommentItem.from(row, null, "")
+        row.startUpdate = false
+        assertTrue(pending.pending)
+        assertFalse(TarCommentItem.from(row, null, "").pending)
+    }
+
     @Test fun subtitleUsesTaskOrReclamationContext() {
         assertEquals("Текст завдання: Task", tarCommentsSubtitle(1, "Task"))
         assertEquals("Текст рекламації: Claim", tarCommentsSubtitle(0, "Claim"))
