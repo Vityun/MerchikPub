@@ -28,7 +28,6 @@ import io.reactivex.rxjava3.disposables.CompositeDisposable;
 import io.reactivex.rxjava3.functions.Consumer;
 import io.reactivex.rxjava3.observers.DisposableCompletableObserver;
 import ua.com.merchik.merchik.Activities.ReferencesActivity.Chat.ChatGrpAdapter;
-import ua.com.merchik.merchik.Activities.ReferencesActivity.Chat.ChatFrag;
 import ua.com.merchik.merchik.Activities.Features.ui.ComposeFunctions;
 import ua.com.merchik.merchik.Clock;
 import ua.com.merchik.merchik.Globals;
@@ -99,9 +98,9 @@ public class ReferencesActivity extends toolbar_menus {
         findViewById(R.id.filter).setVisibility(View.GONE);
         chatViewModel = new ViewModelProvider(this).get(ChatSDBViewModel.class);
         chatViewModel.setContext(this);
-        if (getIntent().getBooleanExtra(EXTRA_UNREAD_CHATS, false)) {
+        if (getIntent().hasExtra(EXTRA_UNREAD_CHATS)) {
+            chatViewModel.showChats(getIntent().getBooleanExtra(EXTRA_UNREAD_CHATS, false));
             getIntent().removeExtra(EXTRA_UNREAD_CHATS);
-            chatViewModel.showUnreadOnly();
         }
         setChatTitle();
         ComposeView composeView = findViewById(R.id.references_chat_compose_container);
@@ -120,13 +119,13 @@ public class ReferencesActivity extends toolbar_menus {
         params.endToEnd = ConstraintLayout.LayoutParams.PARENT_ID;
         activity_title.setVisibility(View.GONE);
         parent.addView(titleView, params);
-        ComposeFunctions.setContentChatTitle(titleView, chatViewModel, this::openUnreadChats);
+        ComposeFunctions.setContentChatTitle(titleView, chatViewModel, () -> openChats(true));
     }
 
     @Override
-    protected void openUnreadChats() {
+    protected void openChats(boolean unreadOnly) {
         if (chatViewModel == null) {
-            super.openUnreadChats();
+            super.openChats(unreadOnly);
             return;
         }
         FragmentManager manager = getSupportFragmentManager();
@@ -134,20 +133,7 @@ public class ReferencesActivity extends toolbar_menus {
         if (manager.findFragmentByTag(CHAT_FRAGMENT_TAG) != null) {
             manager.popBackStack(CHAT_FRAGMENT_TAG, FragmentManager.POP_BACK_STACK_INCLUSIVE);
         }
-        chatViewModel.showUnreadOnly();
-    }
-
-    public void openChat(int chatId) {
-        FragmentManager manager = getSupportFragmentManager();
-        if (chatViewModel == null || manager.isStateSaved() || isFinishing()
-                || findViewById(R.id.references_chat_host).getVisibility() == View.VISIBLE) return;
-        findViewById(R.id.references_chat_host).setVisibility(View.VISIBLE);
-        findViewById(R.id.references_chat_compose_container).setVisibility(View.GONE);
-        findViewById(R.id.include).setVisibility(View.VISIBLE);
-        manager.beginTransaction()
-                .replace(R.id.references_chat_host, ChatFrag.newInstance(chatId), CHAT_FRAGMENT_TAG)
-                .addToBackStack(CHAT_FRAGMENT_TAG)
-                .commit();
+        chatViewModel.showChats(unreadOnly);
     }
 
     private void updateChatVisibility() {

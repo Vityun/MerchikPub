@@ -56,7 +56,7 @@ import ua.com.merchik.merchik.R
 import ua.com.merchik.merchik.database.realm.RealmManager
 import ua.com.merchik.merchik.dialogs.features.indicator.LineSpinFadeLoaderIndicator
 import ua.com.merchik.merchik.features.main.componentsUI.AutoResizeText
-import ua.com.merchik.merchik.features.main.componentsUI.DialogActionButton
+import ua.com.merchik.merchik.features.main.componentsUI.DialogActions
 import ua.com.merchik.merchik.features.main.componentsUI.ImageButton
 import java.util.regex.Pattern
 
@@ -446,99 +446,36 @@ fun MessageDialog(
                     if (confirmAction != null || cancelAction != null) {
                         Spacer(modifier = Modifier.height(if (compactLayout) 4.dp else 8.dp))
 
-                        when {
-                            confirmAction != null && cancelAction != null -> {
-                                DialogActionRow(confirmButtonFirst, cancelButton = { primary ->
-                                    DialogActionButton(
-                                        primary = primary,
-                                        onClick = {
-                                            cancelAction()
-                                            closeDialog(DialogCloseReason.CANCEL)
-                                        },
-                                        modifier = Modifier.weight(1f)
-                                    ) {
-                                        Text(cancelButtonName, style = LocalTextStyle.current.withDialogFontSize())
-                                    }
-                                }, confirmButton = { primary ->
-                                    Box(modifier = Modifier.weight(1f)) {
-                                        DialogActionButton(
-                                            primary = primary,
-                                            onClick = {
-                                                if (confirmEnabled) {
-                                                    confirmAction()
-                                                    closeDialog(DialogCloseReason.CONFIRM)
-                                                }
-                                            },
-                                            enabled = confirmEnabled,
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            Text(okButtonName, style = LocalTextStyle.current.withDialogFontSize())
-                                        }
-                                        if (!confirmEnabled) {
-                                            Box(Modifier.matchParentSize().then(disabledConfirmHintModifier))
-                                        }
-                                    }
-                                })
-                            }
-
-                            cancelAction != null -> {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Spacer(modifier = Modifier.weight(1f))
-                                    DialogActionButton(
-                                        onClick = {
-                                            cancelAction()
-                                            closeDialog(DialogCloseReason.CANCEL)
-                                        },
-                                        modifier = Modifier
-                                            .weight(1f)
-                                            .fillMaxWidth()
-                                    ) {
-                                        AutoResizeText(
-                                            text = cancelButtonName,
-                                            modifier = Modifier.fillMaxWidth(),
-                                            style = MaterialTheme.typography.labelLarge.withDialogFontSize(),
-                                            maxLines = 1,
-                                            minTextSize = (12f + fontSizeOffsetSp).sp,
-                                            step = 1.sp
-                                        )
-                                    }
+                        DialogActions(
+                            cancelText = cancelButtonName,
+                            onCancel = cancelAction?.let { action ->
+                                {
+                                    action()
+                                    closeDialog(DialogCloseReason.CANCEL)
                                 }
-                            }
-
-                            confirmAction != null -> {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                                ) {
-                                    Spacer(modifier = Modifier.weight(1f))
-                                    Box(modifier = Modifier.weight(1f)) {
-                                        DialogActionButton(
-                                            onClick = {
-                                                if (confirmEnabled) {
-                                                    confirmAction()
-                                                    closeDialog(DialogCloseReason.CONFIRM)
-                                                }
-                                            },
-                                            enabled = confirmEnabled,
-                                            modifier = Modifier.fillMaxWidth()
-                                        ) {
-                                            AutoResizeText(
-                                                text = okButtonName,
-                                                modifier = Modifier.fillMaxWidth(),
-                                                style = MaterialTheme.typography.labelLarge.withDialogFontSize(),
-                                                maxLines = 1,
-                                                minTextSize = (12f + fontSizeOffsetSp).sp,
-                                                step = 1.sp
-                                            )
-                                        }
-                                        if (!confirmEnabled) {
-                                            Box(Modifier.matchParentSize().then(disabledConfirmHintModifier))
-                                        }
-                                    }
+                            },
+                            confirmText = okButtonName,
+                            onConfirm = confirmAction?.let { action ->
+                                {
+                                    action()
+                                    closeDialog(DialogCloseReason.CONFIRM)
                                 }
+                            },
+                            confirmEnabled = confirmEnabled,
+                            singleConfirmFirst = confirmButtonFirst,
+                            disabledConfirmHint = disabledConfirmHintModifier
+                        ) { label ->
+                            if (confirmAction != null && cancelAction != null) {
+                                Text(label, style = LocalTextStyle.current.withDialogFontSize())
+                            } else {
+                                AutoResizeText(
+                                    text = label,
+                                    modifier = Modifier.fillMaxWidth(),
+                                    style = MaterialTheme.typography.labelLarge.withDialogFontSize(),
+                                    maxLines = 1,
+                                    minTextSize = (12f + fontSizeOffsetSp).sp,
+                                    step = 1.sp
+                                )
                             }
                         }
                     }
@@ -549,20 +486,6 @@ fun MessageDialog(
         }
     }
     Log.e("additionalEarningsDialogData", "MessageDialog --")
-}
-
-@Composable
-private fun DialogActionRow(
-    confirmButtonFirst: Boolean,
-    cancelButton: @Composable RowScope.(primary: Boolean) -> Unit,
-    confirmButton: @Composable RowScope.(primary: Boolean) -> Unit
-) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        val leftButton = if (confirmButtonFirst) confirmButton else cancelButton
-        val rightButton = if (confirmButtonFirst) cancelButton else confirmButton
-        leftButton(false)
-        rightButton(true)
-    }
 }
 
 //@Composable

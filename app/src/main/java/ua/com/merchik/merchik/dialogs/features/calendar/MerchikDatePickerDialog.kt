@@ -39,7 +39,6 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -57,7 +56,6 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ColorFilter
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.colorResource
-import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
@@ -67,6 +65,7 @@ import androidx.compose.ui.window.DialogProperties
 import ua.com.merchik.merchik.R
 import ua.com.merchik.merchik.Utils.AppDiagnostics
 import ua.com.merchik.merchik.Translate
+import ua.com.merchik.merchik.features.main.componentsUI.DialogActions
 import ua.com.merchik.merchik.features.main.componentsUI.ImageButton
 import kotlinx.coroutines.launch
 import java.time.LocalDate
@@ -411,45 +410,19 @@ fun MerchikDatePickerDialog(
                         }
                     }
 
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(top = 8.dp),
-                        horizontalArrangement = Arrangement.End,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        TextButton(onClick = onDismiss) {
-                            Text(
-                                text = "Скасувати",
-                                style = TextStyle(
-                                    color = colorResource(R.color.orange),
-                                    fontWeight = FontWeight.Black
-                                )
-                            )
-                        }
-
-                        TextButton(
-                            enabled = selectedDateAllowed,
-                            onClick = {
-                                if (selectedDateAllowed) {
-                                    onDateSelected(selectedDate)
-                                    onDismiss()
-                                }
+                    DialogActions(
+                        cancelText = "Скасувати",
+                        onCancel = onDismiss,
+                        confirmText = "ОК",
+                        onConfirm = {
+                            if (selectedDateAllowed) {
+                                onDateSelected(selectedDate)
+                                onDismiss()
                             }
-                        ) {
-                            Text(
-                                text = "ОК",
-                                style = TextStyle(
-                                    color = if (selectedDateAllowed) {
-                                        colorResource(R.color.blue)
-                                    } else {
-                                        disabledDateColor
-                                    },
-                                    fontWeight = FontWeight.Black
-                                )
-                            )
-                        }
-                    }
+                        },
+                        confirmEnabled = selectedDateAllowed,
+                        modifier = Modifier.padding(top = 8.dp)
+                    )
                 }
             }
         }

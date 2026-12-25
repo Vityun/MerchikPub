@@ -4,6 +4,7 @@ import static ua.com.merchik.merchik.database.realm.RealmManager.INSTANCE;
 import static ua.com.merchik.merchik.database.realm.RealmManager.getLastIdLogDB;
 
 import java.util.List;
+import java.util.Objects;
 
 import ua.com.merchik.merchik.Options.OvertimeOfferPolicy;
 import ua.com.merchik.merchik.data.RealmModels.LogDB;
@@ -59,14 +60,36 @@ public class LogRealm {
         }
     }
 
-    public static void insertOnceForObjectAndTheme(LogDB event) {
+    public static void saveOvertimeChoice(LogDB event) {
         INSTANCE.executeTransaction(realm -> {
-            if (getLogByODADandTheme(event.getObj_id(), event.getTp()) != null) return;
+            LogDB existing = realm.where(LogDB.class)
+                    .equalTo("tp", OvertimeOfferPolicy.ACHIEVEMENT_THEME)
+                    .equalTo("author", event.getAuthor())
+                    .not().beginsWith("comments", OvertimeOfferPolicy.TEST_PREFIX)
+                    .beginGroup().equalTo("code_dad2", event.getCode_dad2())
+                    .or().equalTo("obj_id", event.getObj_id()).endGroup()
+                    .findFirst();
+            if (existing != null) {
+                updateOvertimeChoice(existing, event);
+                return;
+            }
             event.setId(getLastIdLogDB() + 1);
             realm.insert(event);
         });
     }
 
+    static void updateOvertimeChoice(LogDB row, LogDB choice) {
+        if (Objects.equals(row.getObj_id2(), choice.getObj_id2())
+                && Objects.equals(row.getCode_dad2(), choice.getCode_dad2())
+                && Objects.equals(row.getComments(), choice.getComments())) return;
+        // Keep the original element_id and upload receipt: log/save may insert on replay.
+        row.setCode_dad2(choice.getCode_dad2());
+        row.setObj_id2(choice.getObj_id2());
+        row.setComments(choice.getComments());
+        row.setDt_action(choice.getDt_action());
+    }
+
+    // Legacy refusals only. New events describe the dialog choice, not the saved achievement.
     public static boolean clearOvertimeRefusal(long dad2, int author) {
         boolean[] updated = {false};
         INSTANCE.executeTransaction(realm -> {

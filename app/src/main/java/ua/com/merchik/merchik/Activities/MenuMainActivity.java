@@ -21,6 +21,8 @@ import java.nio.charset.StandardCharsets;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.Objects;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
 
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers;
 import io.reactivex.rxjava3.core.Observable;
@@ -30,14 +32,16 @@ import okhttp3.ResponseBody;
 import retrofit2.Call;
 import retrofit2.Callback;
 import retrofit2.Response;
+import ua.com.merchik.merchik.BuildConfig;
 import ua.com.merchik.merchik.Globals;
+import ua.com.merchik.merchik.Options.OvertimeLogProbe;
 import ua.com.merchik.merchik.R;
 import ua.com.merchik.merchik.Utils.CodeGenerator;
 import ua.com.merchik.merchik.data.RealmModels.AppUsersDB;
 import ua.com.merchik.merchik.database.realm.tables.AppUserRealm;
 import ua.com.merchik.merchik.dialogs.features.MessageDialogBuilder;
 import ua.com.merchik.merchik.dialogs.features.dialogMessage.DialogStatus;
-import ua.com.merchik.merchik.features.main.tar.TarCommentNotices;
+import ua.com.merchik.merchik.features.main.chat.ChatNotifications;
 import ua.com.merchik.merchik.retrofit.LogExchangeProbe;
 import ua.com.merchik.merchik.retrofit.RetrofitBuilder;
 import ua.com.merchik.merchik.toolbar_menus;
@@ -47,6 +51,7 @@ public class MenuMainActivity extends toolbar_menus {
     private static final String PROBE_RAW_FILE = "log_list_test.raw.json";
     private Call<ResponseBody> activeRequest;
     private Disposable optionsProbe;
+    private Disposable overtimeProbe;
 
     @Override
     public void onCreate(Bundle savedInstanceState) {
@@ -59,7 +64,7 @@ public class MenuMainActivity extends toolbar_menus {
 
         try {
             View test = findViewById(R.id.fab);
-            test.setOnClickListener(button -> TarCommentNotices.showPreview(this));
+            if (BuildConfig.DEBUG) test.setOnClickListener(button -> ChatNotifications.showPreview(this));
             test.setOnLongClickListener(button -> {
                 testLong();
                 return true;
@@ -76,6 +81,41 @@ public class MenuMainActivity extends toolbar_menus {
             String res = CodeGenerator.getCode();
             Toast.makeText(getApplicationContext(), "" + res, Toast.LENGTH_LONG).show();
         }
+    }
+
+    private void testOvertimeLog() {
+        if (overtimeProbe != null && !overtimeProbe.isDisposed()) return;
+        int user = Globals.getCurrentUserId();
+        String session = Globals.getCurrentSessionId();
+        String title = "log / save · 1378";
+        if (user <= 0 || !Globals.autoSend) {
+            showProbeResult(title, false, "Увійдіть у застосунок та увімкніть автообмін.");
+            return;
+        }
+        Toast.makeText(this, "Тест 1378: очікуємо на вигрузку журналу…", Toast.LENGTH_LONG).show();
+        overtimeProbe = OvertimeLogProbe.enqueue(user, session)
+                .timeout(60, TimeUnit.SECONDS, AndroidSchedulers.mainThread())
+                .flatMap(sent -> {
+                    checkProbeSession(user, session);
+                    return RetrofitBuilder.getSilentRetrofitInterface()
+                            .TEST_JSON_UPLOAD_RX(RetrofitBuilder.contentType, LogExchangeProbe.listRequest())
+                            .subscribeOn(Schedulers.io())
+                            .map(body -> {
+                                checkProbeSession(user, session);
+                                return "ДАД2: " + sent.getCode_dad2() + "\n" + OvertimeLogProbe.verify(body, sent);
+                            });
+                })
+                .observeOn(AndroidSchedulers.mainThread())
+                .subscribe(result -> {
+                    Globals.writeToMLOG("INFO", OvertimeLogProbe.TAG + "/LIST", result.replace('\n', ' '));
+                    showProbeResult(title, true, result);
+                }, error -> {
+                    String message = error instanceof TimeoutException ? "Немає підтвердження за 60 секунд."
+                            : error instanceof IllegalStateException ? error.getMessage()
+                            : "Помилка перевірки: " + error.getClass().getSimpleName();
+                    Globals.writeToMLOG("ERROR", OvertimeLogProbe.TAG, message);
+                    showProbeResult(title, false, message);
+                });
     }
 
     private void requestPremiumOptions() {
@@ -224,6 +264,7 @@ public class MenuMainActivity extends toolbar_menus {
 
     @Override
     protected void onDestroy() {
+        if (overtimeProbe != null) overtimeProbe.dispose();
         if (optionsProbe != null) optionsProbe.dispose();
         if (activeRequest != null) {
             activeRequest.cancel();

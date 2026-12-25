@@ -9,6 +9,7 @@ public final class OvertimeOfferPolicy {
     public static final String VITMARK = "9382";
     public static final int SUPPR_THEME = 1132;
     public static final int ACHIEVEMENT_THEME = 1378;
+    public static final String TEST_PREFIX = "ТЕСТ: ";
     public static final String DECLINED_PREFIX = "ВІДМОВИВСЯ! ";
     public static final int DEFAULT_OVERTIME_PERCENT = 30;
     static final int MIN_OVERTIME_PERCENT = 10;

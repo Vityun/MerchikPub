@@ -2,6 +2,7 @@ package ua.com.merchik.merchik.features.main.DBViewModels
 
 import android.app.Application
 import android.content.Context
+import android.content.Intent
 import android.widget.Toast
 import androidx.lifecycle.SavedStateHandle
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -11,13 +12,14 @@ import io.reactivex.rxjava3.disposables.Disposable
 import io.reactivex.rxjava3.schedulers.Schedulers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
-import ua.com.merchik.merchik.Activities.ReferencesActivity.ReferencesActivity
+import ua.com.merchik.merchik.Activities.Features.FeaturesActivity
 import ua.com.merchik.merchik.Globals
 import ua.com.merchik.merchik.R
 import ua.com.merchik.merchik.data.Database.Room.Chat.ChatGrpSDB
 import ua.com.merchik.merchik.data.Database.Room.Chat.ChatListItem
 import ua.com.merchik.merchik.data.Database.Room.Chat.ChatSDB
 import ua.com.merchik.merchik.dataLayer.ContextUI
+import ua.com.merchik.merchik.dataLayer.LaunchOrigin
 import ua.com.merchik.merchik.dataLayer.MainRepository
 import ua.com.merchik.merchik.dataLayer.ModeUI
 import ua.com.merchik.merchik.dataLayer.NameUIRepository
@@ -28,6 +30,7 @@ import ua.com.merchik.merchik.features.main.Main.Filters
 import ua.com.merchik.merchik.features.main.Main.ItemFilter
 import ua.com.merchik.merchik.features.main.Main.ItemFilterChoice
 import ua.com.merchik.merchik.features.main.Main.MainViewModel
+import ua.com.merchik.merchik.features.main.chat.ChatConversationViewModel
 import javax.inject.Inject
 
 data class ChatConversation(val chat: ChatGrpSDB, val messages: List<ChatSDB>)
@@ -58,6 +61,7 @@ class ChatSDBViewModel @Inject constructor(
     savedStateHandle: SavedStateHandle
 ) : MainViewModel(application, repository, nameUIRepository, savedStateHandle) {
     override val table = ChatListItem::class
+    internal override val usesSharedSelection: Boolean get() = typeWindow == "container"
     private var rows: List<ChatListItem> = emptyList()
     private var listSubscription: Disposable? = null
     private val _loading = MutableStateFlow(true)
@@ -114,13 +118,22 @@ class ChatSDBViewModel @Inject constructor(
         filters = (uiState.value.filters ?: Filters()).withChatReadFilter()
     }
 
-    fun showUnreadOnly() {
-        updateFilters(Filters().withChatReadFilter(unreadOnly = true))
+    fun showChats(unreadOnly: Boolean) {
+        updateFilters(Filters().withChatReadFilter(unreadOnly))
     }
 
     override fun onClickItem(itemUI: DataItemUI, context: Context) {
+        openConversation(itemUI, context, null)
+    }
+
+    fun openConversation(itemUI: DataItemUI, context: Context, origin: LaunchOrigin?) {
         val chat = itemUI.rawObj.filterIsInstance<ChatListItem>().firstOrNull() ?: return
-        (context as? ReferencesActivity)?.openChat(chat.id)
+        val intent = Intent(context, FeaturesActivity::class.java)
+            .putExtra("viewModel", ChatConversationViewModel::class.java.name)
+            .putExtra("contextUI", ContextUI.CHATS_IN_CONTAINER.name)
+            .putExtra(FeaturesActivity.EXTRA_CHAT_ID, chat.id)
+        FeaturesActivity.setAnchoredOrigin(intent, origin)
+        context.startActivity(intent)
     }
 
     override fun onClickAdditionalContent() {

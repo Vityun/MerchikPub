@@ -32,12 +32,12 @@ class DrawerCountersTest {
         }
     }
 
-    @Test fun eitherPlanEntryCanShowTheSameDailyPercentageAndOpenTheSameFilters() {
+    @Test fun eitherPlanEntryShowsTheSamePercentageAndOpensTheSameFilters() {
         val counters = DrawerCounters(plan = PlanCounts(planned = 54, completed = 8))
         val expected = listOf(
             DrawerBadge("14%", WorkPlanTarget.REMAINING),
             DrawerBadge("8", WorkPlanTarget.COMPLETED),
-            DrawerBadge("54", WorkPlanTarget.TODAY)
+            DrawerBadge("54", WorkPlanTarget.ALL)
         )
         assertEquals(expected, counters.badges(129))
         assertEquals(expected, counters.badges(135))

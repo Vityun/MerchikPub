@@ -1127,8 +1127,8 @@ public final class OptionsRowFactory<T> {
                                         .setStatus(DialogStatus.NORMAL)
                                         .setSubTitle("Поточна думка, ви можете її змінити")
                                         .setMessage(opinionName)
-                                        .setOnConfirmAction(() -> Unit.INSTANCE)
-                                        .setOnCancelAction("Змiнити", () -> {
+                                        .setOnCancelAction("Закрити", () -> Unit.INSTANCE)
+                                        .setOnConfirmAction("Змінити", () -> {
                                             new OptionButtonUserOpinion<>(mContext, dataDB, optionsButtons, type, NULL, null);
                                             return Unit.INSTANCE;
                                         })

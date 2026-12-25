@@ -53,7 +53,7 @@ import ua.com.merchik.merchik.data.LimitedTarReply
 import ua.com.merchik.merchik.data.RealmModels.StackPhotoDB
 import ua.com.merchik.merchik.data.TarReplyDraft
 import ua.com.merchik.merchik.dialogs.features.dialogMessage.MessageDialog
-import ua.com.merchik.merchik.features.main.componentsUI.DialogActionButton
+import ua.com.merchik.merchik.features.main.componentsUI.DialogActions
 import ua.com.merchik.merchik.features.main.componentsUI.ImageButton
 import java.util.function.Consumer
 
@@ -199,16 +199,15 @@ internal fun TarReplyDialog(editor: TarReplyEditor, correction: RejectedComment?
                         color = colorResource(if (excess > 0) R.color.errorColor else R.color.colorDescription)
                     )
                 }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    DialogActionButton(editor::dismiss, Modifier.weight(1f), primary = false) { Text(close) }
-                    DialogActionButton(
-                        onClick = {
-                            if (draft.canSave()) editor.save.accept(draft.text) else attempted = true
-                        },
-                        modifier = Modifier.weight(1f),
-                        enabled = excess == 0 && (correction == null || comment.trim() != correction.text.trim())
-                    ) { Text(if (correction == null) stringResource(R.string.save) else "Зберегти") }
-                }
+                DialogActions(
+                    cancelText = close,
+                    onCancel = editor::dismiss,
+                    confirmText = if (correction == null) stringResource(R.string.save) else "Зберегти",
+                    onConfirm = {
+                        if (draft.canSave()) editor.save.accept(draft.text) else attempted = true
+                    },
+                    confirmEnabled = excess == 0 && (correction == null || comment.trim() != correction.text.trim())
+                )
             }
         }
     }

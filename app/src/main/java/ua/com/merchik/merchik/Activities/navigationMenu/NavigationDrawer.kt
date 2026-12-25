@@ -23,8 +23,10 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
@@ -47,6 +49,8 @@ import androidx.lifecycle.compose.LifecycleStartEffect
 import androidx.preference.PreferenceManager
 import io.realm.RealmChangeListener
 import io.realm.RealmResults
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import ua.com.merchik.merchik.Activities.Features.ui.theme.Typography
 import ua.com.merchik.merchik.Activities.WorkPlanActivity.feature.WorkPlanTarget
 import ua.com.merchik.merchik.Globals
@@ -54,19 +58,16 @@ import ua.com.merchik.merchik.R
 import ua.com.merchik.merchik.Translate
 import ua.com.merchik.merchik.branding.SeasonalBranding
 import ua.com.merchik.merchik.data.RealmModels.MenuItemFromWebDB
-import ua.com.merchik.merchik.data.RealmModels.WpDataDB
 import ua.com.merchik.merchik.data.VisitReassignmentStore
 import ua.com.merchik.merchik.dataLayer.model.MenuLeading
 import ua.com.merchik.merchik.database.realm.RealmManager
+import ua.com.merchik.merchik.features.main.DBViewModels.WorkPlanPeriod
 import ua.com.merchik.merchik.features.main.Main.ContextMenuRow
 import ua.com.merchik.merchik.features.main.Main.InlineSubmenu
 import ua.com.merchik.merchik.features.main.Main.MenuRowDivider
 import ua.com.merchik.merchik.features.main.Main.MenuSectionDivider
 import ua.com.merchik.merchik.features.main.Main.SubmenuArrow
 import ua.com.merchik.merchik.features.main.componentsUI.CounterBadge
-import java.time.LocalDate
-import java.time.ZoneId
-import java.util.Date
 import java.util.function.Consumer
 
 class NavigationDrawer(
@@ -103,9 +104,7 @@ class NavigationDrawer(
                     if (rows.isValid) rows.removeChangeListener(listener)
                 }
             }
-            val plan = remember(menu, visible) {
-                if (visible && menu.hasPlan) todayPlanCounts() else null
-            }
+            val plan = if (visible && menu.hasPlan) drawerPlanCounts() else null
             MaterialTheme(typography = Typography) {
                 DrawerContent(
                     menu.headers, counters.copy(plan = plan, chatSectionId = menu.chatSectionId),
@@ -153,25 +152,26 @@ internal class DrawerMenu(rows: List<MenuItemFromWebDB>) {
     private fun MenuItemFromWebDB.isPlan() = getID() == PLAN || getID() == PLAN_SUBMENU
 }
 
-private fun todayPlanCounts(): PlanCounts {
-    val user = Globals.userId
-    if (user <= 0 || user == 14041) return PlanCounts(0, 0)
-    val zone = ZoneId.systemDefault()
-    val today = LocalDate.now(zone)
-    val visits = RealmManager.INSTANCE.where(WpDataDB::class.java)
-        .equalTo("user_id", user)
-        .greaterThanOrEqualTo("dt", Date.from(today.atStartOfDay(zone).toInstant()))
-        .lessThan("dt", Date.from(today.plusDays(1).atStartOfDay(zone).toInstant()))
-        .findAll()
-    val reassignments = VisitReassignmentStore.get()
-    var planned = 0
-    var completed = 0
-    for (visit in visits) {
-        if (reassignments.wasReassigned(user, visit.id, visit.code_dad2)) continue
-        planned++
-        if (visit.status == 1) completed++
+@Composable
+private fun drawerPlanCounts(): PlanCounts? {
+    val user = Globals.getCurrentUserId()
+    if (user <= 0) return null
+    val plan by WorkPlanDrawer.plan.collectAsState()
+    plan?.takeIf { it.userId == user }?.let { return it.counts }
+
+    // A drawer can open before the first plan tab has been created.
+    val defaults by produceState<PlanCounts?>(null, user) {
+        value = withContext(Dispatchers.IO) {
+            val visits = RealmManager.getAllWorkPlanWithOutRNO_LIST()
+            val period = WorkPlanPeriod(visits)
+            val reassignments = VisitReassignmentStore.get()
+            PlanCounts.fromVisits(visits.asSequence().filter { visit ->
+                visit.user_id == user && period.contains(visit) &&
+                    !reassignments.wasReassigned(user, visit.id, visit.code_dad2)
+            })
+        }
     }
-    return PlanCounts(planned, completed)
+    return defaults
 }
 
 @Composable

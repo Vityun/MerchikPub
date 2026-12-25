@@ -70,6 +70,19 @@ class DateFilterTest {
         assertTrue(WorkPlanPeriod(visits, today, ZoneOffset.UTC).hasHiddenVisits)
     }
 
+    @Test fun initialDrawerPeriodMatchesThePlanBeforeItsFirstLoad() {
+        for (visits in listOf(
+            listOf(visit(-2), visit(-1), visit(-1, 1132), visit(0), visit(4), visit(5)),
+            listOf(visit(-1, 1132), visit(0, 1132), visit(4, 1132), visit(5, 1132))
+        )) {
+            val period = WorkPlanPeriod(visits, today, ZoneOffset.UTC)
+            val drawerIds = visits.mapIndexedNotNull { index, row ->
+                (index + 1L).takeIf { period.contains(row) }
+            }
+            assertEquals(visiblePlanIds(visits), drawerIds)
+        }
+    }
+
     @Test fun supprOnlyKeepsItsOriginalCalendarBounds() {
         val visits = listOf(visit(-1, 1132), visit(0, 1132), visit(4, 1132), visit(5, 1132))
         val period = WorkPlanPeriod(visits, today, ZoneOffset.UTC)
@@ -141,11 +154,11 @@ class DateFilterTest {
     }
 
     @Test fun resetClearsQueryBoundsOnlyOutsideWorkPlan() {
-        val dialog = source("Main/FilteringDialog.kt")
+        val dialog = source("Main/FilteringDialog.kt").lineSequence().joinToString("\n") { it.trim() }
         assertTrue(dialog.contains("val isWorkPlan = viewModel is WpDataDBViewModel"))
         assertTrue(dialog.contains("if (!isWorkPlan && it.rangeDataByKey?.enabled == true) {\n" +
-            "                                    viewModel.setStartDate(null)\n" +
-            "                                    viewModel.setEndDate(null)"))
+            "viewModel.setStartDate(null)\n" +
+            "viewModel.setEndDate(null)"))
     }
 
     @Test fun achievementsKeepTheirVisitBasedPeriod() {

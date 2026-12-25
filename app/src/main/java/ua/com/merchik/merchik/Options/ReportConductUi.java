@@ -263,7 +263,6 @@ public final class ReportConductUi {
                     .setTitle("Перепрацювання")
                     .setStatus(DialogStatus.NORMAL)
                     .setMessage(OvertimeOfferManager.message(offer))
-                    .setConfirmButtonFirst(true)
                     .setOnConfirmAction("ТАК", () -> {
                         if (ownsOvertimeDialog(activity, session, token)) {
                             OvertimeOfferManager.recordOfferChoice(offer, false);

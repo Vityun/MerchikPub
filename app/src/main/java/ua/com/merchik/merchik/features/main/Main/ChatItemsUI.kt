@@ -23,8 +23,10 @@ import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.produceState
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -46,6 +48,7 @@ import kotlinx.coroutines.delay
 import ua.com.merchik.merchik.R
 import ua.com.merchik.merchik.Utils.text.NativeTextParser
 import ua.com.merchik.merchik.data.Database.Room.Chat.ChatListItem
+import ua.com.merchik.merchik.dataLayer.LaunchOrigin
 import ua.com.merchik.merchik.dataLayer.ModeUI
 import ua.com.merchik.merchik.dataLayer.model.DataItemUI
 import ua.com.merchik.merchik.dataLayer.model.SettingsItemUI
@@ -91,9 +94,9 @@ fun ChatItemsUI(
     val columnNamesVisible = uiState.settingsItems.any { it.key == "column_name" && it.isEnabled }
     val chatCard: @Composable (DataItemUI) -> Unit = { item ->
         ChatItemUI(item, uiState.settingsItems, fontOffset, showSelection, today,
-            onClick = {
+            onClick = { origin ->
                 focusManager.clearFocus()
-                viewModel.onClickItem(item, context)
+                viewModel.openConversation(item, context, origin)
             },
             onCheckedChange = { viewModel.updateItemSelect(it, item) })
     }
@@ -149,10 +152,11 @@ private fun ChatItemUI(
     fontOffset: Float,
     showSelection: Boolean,
     today: LocalDate,
-    onClick: () -> Unit,
+    onClick: (LaunchOrigin?) -> Unit,
     onCheckedChange: (Boolean) -> Unit
 ) {
     val chat = item.rawObj.filterIsInstance<ChatListItem>().firstOrNull() ?: return
+    var origin by remember(chat.id) { mutableStateOf<LaunchOrigin?>(null) }
     val visibleKeys = settings.filter { it.isEnabled }.map { it.key }.toSet()
     val showLabels = "column_name" in visibleKeys
     val hasUnread = chat.kolUnread > 0
@@ -163,7 +167,8 @@ private fun ChatItemUI(
         Modifier.padding(horizontal = 8.dp, vertical = 6.dp).fillMaxWidth()
             .shadow(4.dp, shape).clip(shape).border(1.dp, Color.LightGray, shape)
             .background(if (item.selected) colorResource(R.color.selected_item) else Color.White)
-            .clickable(onClick = onClick).padding(10.dp),
+            .captureLaunchOrigin { origin = it }
+            .clickable { onClick(origin) }.padding(10.dp),
         verticalArrangement = Arrangement.spacedBy(6.dp)
     ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {

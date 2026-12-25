@@ -20,6 +20,7 @@ import okio.Buffer;
 import retrofit2.Response;
 import retrofit2.Retrofit;
 import retrofit2.converter.gson.GsonConverterFactory;
+import ua.com.merchik.merchik.data.RealmModels.LogDB;
 import ua.com.merchik.merchik.data.UploadToServ.LogUploadToServ;
 
 import static org.junit.Assert.*;
@@ -47,6 +48,7 @@ public class LogExchangeProbeTest {
     }
 
     private final List<String> trace = new ArrayList<>();
+    private final List<String> overtime = new ArrayList<>();
     private final List<String> parts = new ArrayList<>();
     private int sends;
 
@@ -69,6 +71,7 @@ public class LogExchangeProbeTest {
                 .addConverterFactory(GsonConverterFactory.create())
                 .callFactory(ExchangeRequestTiming.calls(client, () -> 0L, (time, stage, details) -> {
                     if (stage.startsWith("LOG_SAVE_777/")) trace.add(stage + " " + details);
+                    if (stage.startsWith("LOG_SAVE_1378/")) overtime.add(stage + " " + details);
                 })).build().create(RetrofitInterface.class);
         return api.LOG("log", "save", Arrays.asList(rows)).execute();
     }
@@ -95,6 +98,34 @@ public class LogExchangeProbeTest {
     @Test public void otherTopicsProduceNoSurveyTrace() throws IOException {
         save(200, "{}", row("1", "1378"), row("2", "1285"));
         assertTrue(trace.isEmpty());
+    }
+
+    @Test public void tracesOvertimeFromEncodedPartAndOnlyItsReceiptInMixedBatch() throws IOException {
+        LogDB choice = new LogDB(54, 2000L, "private comment", 1378, "42", 17,
+                1041226031282061812L, 40, null, null, null);
+        choice.setCode_dad2("1041226031282061812");
+        choice.setObj_id2("0");
+        choice.setAdditional_data("private data");
+        String raw = "{\"log\":{\"54\":{\"ID\":\"456\"},\"23\":{\"ID\":\"789\"}}}";
+        Response<JsonObject> reply = save(200, raw, row("23", "777"), LogUploadToServ.forExchange(choice, 2050));
+        assertEquals(1, sends);
+        assertEquals(JsonParser.parseString(raw), reply.body());
+        assertEquals(2, trace.size());
+        assertEquals(2, overtime.size());
+        assertTrue(overtime.get(0).startsWith("LOG_SAVE_1378/REQUEST "));
+        assertTrue(overtime.get(0).contains("\"code_dad2\":\"1041226031282061812\""));
+        assertTrue(overtime.get(0).contains("\"obj_id2\":\"0\""));
+        assertFalse(overtime.get(0).contains("private"));
+        assertTrue(overtime.get(1).contains("element_id=54"));
+        assertTrue(overtime.get(1).contains("\"ID\":\"456\""));
+        assertFalse(overtime.get(1).contains("789"));
+    }
+
+    @Test public void overtimeProbeDoesNotConsumeAnHttpError() throws IOException {
+        Response<JsonObject> reply = save(503, "service unavailable", row("54", "1378"));
+        assertEquals("service unavailable", reply.errorBody().string());
+        assertTrue(overtime.get(1).contains("http=503"));
+        assertEquals(1, sends);
     }
 
     @Test public void httpErrorBodyRemainsReadable() throws IOException {

@@ -46,7 +46,7 @@ import ua.com.merchik.merchik.dialogs.features.dialogMessage.DialogStatus
 import ua.com.merchik.merchik.dialogs.features.dialogMessage.MessageDialog
 import ua.com.merchik.merchik.features.main.chat.ChatConversationViewModel
 import ua.com.merchik.merchik.features.main.componentsUI.ContextMenu
-import ua.com.merchik.merchik.features.main.componentsUI.DialogActionButton
+import ua.com.merchik.merchik.features.main.componentsUI.DialogActions
 import ua.com.merchik.merchik.features.main.componentsUI.ImageButton
 
 
@@ -307,41 +307,13 @@ fun SortingDialog(viewModel: MainViewModel, onDismiss: () -> Unit) {
 
                         }
                     }
-                    Row {
-                        DialogActionButton(
-                            primary = false,
-                            onClick = {
-                                // Нажали "Отмена" -> НИЧЕГО не шлём во viewModel
-                                onDismiss.invoke()
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(5.dp)
-                        ) {
-                            Text(
-                                viewModel.getTranslateString(
-                                    stringResource(id = R.string.ui_cancel),
-                                    5994
-                                )
-                            )
-                        }
-
-                        DialogActionButton(
-                            onClick = {
-                                // 👇 ТОЛЬКО ТУТ передаём локальное состояние во viewModel
-                                applyAndDismiss()
-                            },
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(5.dp)
-                        ) {
-                            Text(
-                                viewModel.getTranslateString(
-                                    stringResource(id = R.string.save)
-                                )
-                            )
-                        }
-                    }
+                    DialogActions(
+                        cancelText = viewModel.getTranslateString(stringResource(R.string.ui_cancel), 5994),
+                        onCancel = onDismiss,
+                        confirmText = viewModel.getTranslateString(stringResource(R.string.save)),
+                        onConfirm = { applyAndDismiss() },
+                        modifier = Modifier.padding(5.dp)
+                    )
                 }
             }
         }

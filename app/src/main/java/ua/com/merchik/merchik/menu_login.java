@@ -2710,7 +2710,7 @@ public class menu_login extends AppCompatActivity {
                 .setSubTitle("Відповідь від сервера")
                 .setStatus(DialogStatus.ERROR)
                 .setMessage(msg)
-                .setOnCancelAction("Оновити", () -> {
+                .setOnConfirmAction("Оновити", () -> {
                     try {
                         Intent intent = new Intent(Intent.ACTION_VIEW,
                                 Uri.parse("market://details?id=" + appPackageName));

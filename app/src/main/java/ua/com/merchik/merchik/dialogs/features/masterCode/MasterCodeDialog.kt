@@ -23,8 +23,6 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.DateRange
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.IconToggleButton
@@ -62,6 +60,7 @@ import androidx.compose.ui.window.DialogProperties
 import kotlinx.coroutines.delay
 import ua.com.merchik.merchik.R
 import ua.com.merchik.merchik.dialogs.features.calendar.MerchikDatePickerDialog
+import ua.com.merchik.merchik.features.main.componentsUI.DialogActions
 import ua.com.merchik.merchik.features.main.componentsUI.ImageButton
 import java.time.LocalDate
 import java.time.format.DateTimeFormatter
@@ -329,38 +328,14 @@ fun MasterCodeDialog(onDismiss: () -> Unit) {
                     )
                 }
                 error?.let { Text(stringResource(it), color = colorResource(R.color.red_error), style = MaterialTheme.typography.bodyMedium) }
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = if (authorized) Arrangement.spacedBy(8.dp) else Arrangement.End
-                ) {
-                    if (authorized) {
-                        Button(
-                            onClick = onDismiss,
-                            modifier = Modifier.weight(1f),
-                            shape = shape,
-                            colors = ButtonDefaults.buttonColors(containerColor = colorResource(R.color.blue), contentColor = Color.White)
-                        ) {
-                            Text(stringResource(R.string.master_code_close))
-                        }
-                        Button(
-                            onClick = { generate() },
-                            modifier = Modifier.weight(1f),
-                            shape = shape,
-                            colors = ButtonDefaults.buttonColors(containerColor = colorResource(R.color.orange), contentColor = Color.White)
-                        ) {
-                            Text(stringResource(R.string.master_code_create))
-                        }
-                    } else {
-                        Button(
-                            onClick = { if (blocked) onDismiss() else authorize() },
-                            modifier = Modifier.widthIn(min = 120.dp),
-                            shape = shape,
-                            colors = ButtonDefaults.buttonColors(containerColor = colorResource(R.color.orange), contentColor = Color.White)
-                        ) {
-                            Text(stringResource(if (blocked) R.string.master_code_close else R.string.ok))
-                        }
+                DialogActions(
+                    cancelText = stringResource(R.string.master_code_close),
+                    onCancel = if (authorized || blocked) onDismiss else null,
+                    confirmText = stringResource(if (authorized) R.string.master_code_create else R.string.ok),
+                    onConfirm = if (blocked && !authorized) null else {
+                        { if (authorized) generate() else authorize() }
                     }
-                }
+                )
             }
         }
     }

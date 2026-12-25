@@ -9,6 +9,7 @@ import android.widget.Toast
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.platform.ComposeView
 import androidx.fragment.app.FragmentActivity
 import io.reactivex.rxjava3.android.schedulers.AndroidSchedulers
@@ -33,14 +34,22 @@ object ChatNotifications {
     private var subscription: Disposable? = null
     private var previewRequest: Disposable? = null
     private var previewTimer: Disposable? = null
+    private var previewRestore: Disposable? = null
     private var previewSequence: ChatNoticePreview? = null
+    internal var previewChatCount by mutableStateOf<Int?>(null)
+        private set
     private var live = emptyList<ChatNotice>()
     private var previews = emptyList<ChatNotice>()
     private var displayed by mutableStateOf(emptyList<ChatNotice>())
     private var clearing by mutableStateOf(false)
+    private var settingsAnchor by mutableStateOf<Rect?>(null)
+    private var enabledDemoTypes = (1..4).toSet()
 
     private val focusListener = ViewTreeObserver.OnWindowFocusChangeListener { focused ->
-        if (focused) refresh() else detach()
+        // The settings dialog belongs to this overlay and temporarily owns window focus.
+        if (settingsAnchor == null) {
+            if (focused) refresh() else detach()
+        }
     }
 
     fun isForeground() = host != null
@@ -80,6 +89,8 @@ object ChatNotifications {
         overlay = null
         displayed = emptyList()
         clearing = false
+        settingsAnchor = null
+        restoreBadgeWhenDone()
     }
 
     private fun checkAccount(): Boolean {
@@ -90,6 +101,7 @@ object ChatNotifications {
             stopPreview()
             openChats.clear()
             queue = ChatNoticeQueue()
+            enabledDemoTypes = (1..4).toSet()
             userId = current
             session = token
         }
@@ -154,9 +166,10 @@ object ChatNotifications {
 
     private fun render() {
         val activity = host ?: return
-        if (clearing || !activity.hasWindowFocus() || activity.isFinishing || activity.isDestroyed) return
+        if (clearing || settingsAnchor != null || !activity.hasWindowFocus() ||
+            activity.isFinishing || activity.isDestroyed) return
+        previews = previews.filterNot { test -> live.any { it.id == test.id } }
         schedulePreview()
-        previews = previews.filterNot { test -> live.any { it.chatId == test.chatId } }
         displayed = live + previews
         if (displayed.isEmpty()) {
             removeOverlay()
@@ -168,12 +181,25 @@ object ChatNotifications {
             id = View.generateViewId()
             setContent {
                 MerchikTheme {
+                    val anchor = settingsAnchor
                     ChatNoticeStack(
                         displayed, clearing, ::open, ::dismiss, ::dismissAll,
+                        settingsOpen = anchor != null,
+                        onSettings = ::openSettings,
                         takeFeedback = queue::takeFeedback
                     ) {
                         removeOverlay()
                         if (live.isNotEmpty() || previews.isNotEmpty() || previewSequence != null) render()
+                    }
+                    if (anchor != null) {
+                        ChatNoticeSettings(
+                            anchor, enabledDemoTypes,
+                            onSave = { enabledDemoTypes = it },
+                            onDismiss = {
+                                settingsAnchor = null
+                                if (activity.hasWindowFocus()) refresh()
+                            }
+                        )
                     }
                 }
             }
@@ -184,6 +210,11 @@ object ChatNotifications {
     private fun hideChat(chatId: Int) {
         live = live.filterNot { it.chatId == chatId }
         previews = previews.filterNot { it.chatId == chatId }
+        afterRemoval()
+    }
+
+    private fun afterRemoval() {
+        restoreBadgeWhenDone()
         if (queue.isEmpty) {
             subscription?.dispose()
             subscription = null
@@ -191,19 +222,15 @@ object ChatNotifications {
         render()
     }
 
-    private fun dismiss(notice: ChatNotice, onlyTop: Boolean) {
-        if (clearing || notice !in displayed) return
-        queue.dismiss(notice, onlyTop)
-        val next = if (onlyTop) notice.withoutTop() else null
-        if (next == null) return hideChat(notice.chatId)
-        // Keep this deck in its current slot while the user swipes through it.
-        if (notice.preview) previews = previews.map { if (it == notice) next else it }
-        else live = live.map { if (it == notice) next else it }
-        render()
+    private fun dismiss(notice: ChatNotice) {
+        if (clearing || settingsAnchor != null || notice !in displayed) return
+        queue.dismiss(notice)
+        if (notice.preview) previews = previews - notice else live = live - notice
+        afterRemoval()
     }
 
     private fun dismissAll() {
-        if (clearing) return
+        if (clearing || settingsAnchor != null) return
         // Freeze only the visible snapshot. New arrivals during the exit belong to the next batch.
         clearing = true
         subscription?.dispose()
@@ -213,13 +240,20 @@ object ChatNotifications {
         queue.dismissAll()
     }
 
+    private fun openSettings(anchor: Rect) {
+        if (clearing || settingsAnchor != null) return
+        previewTimer?.dispose()
+        previewTimer = null
+        settingsAnchor = anchor
+    }
+
     private fun open(notice: ChatNotice) {
         val activity = host ?: return
         val manager = activity.supportFragmentManager
-        if (clearing || !checkAccount() || notice !in displayed || manager.isStateSaved ||
+        if (clearing || settingsAnchor != null || !checkAccount() || notice !in displayed || manager.isStateSaved ||
             manager.findFragmentByTag(ChatNoticeDialog.TAG) != null) return
         ChatNoticeDialog.create(notice.chatId, userId, notice.preview).showNow(manager, ChatNoticeDialog.TAG)
-        dismiss(notice, onlyTop = false)
+        dismiss(notice)
     }
 
     private fun stopPreview() {
@@ -227,13 +261,27 @@ object ChatNotifications {
         previewRequest = null
         previewTimer?.dispose()
         previewTimer = null
+        previewRestore?.dispose()
+        previewRestore = null
+        previewChatCount = null
         previewSequence = null
         previews = emptyList()
         queue.resetPreviewFeedback()
     }
 
+    // Keep the result visible after the last animation, even when switching activities.
+    private fun restoreBadgeWhenDone() {
+        if (previewSequence?.finished != true || previews.isNotEmpty() || clearing || previewRestore != null) return
+        previewRestore = Completable.timer(5, TimeUnit.SECONDS, AndroidSchedulers.mainThread())
+            .subscribe { stopPreview() }
+    }
+
     private fun schedulePreview() {
         val sequence = previewSequence ?: return
+        if (sequence.finished) {
+            restoreBadgeWhenDone()
+            return
+        }
         if (previewTimer != null) return
         previewTimer = Completable.timer(
             sequence.delayMillis(SystemClock.uptimeMillis()), TimeUnit.MILLISECONDS, AndroidSchedulers.mainThread()
@@ -243,8 +291,8 @@ object ChatNotifications {
                 return@subscribe
             }
             val row = sequence.takeNext(SystemClock.uptimeMillis())
-            if (sequence.finished) previewSequence = null
-            if (row != null && row.chatId !in openChats && live.none { it.chatId == row.chatId }) {
+            if (row != null && row.chatId !in openChats && live.none { it.id == row.id }) {
+                previewChatCount = sequence.recordArrival(row.chatId)
                 previews = previews.addPreview(row, System.currentTimeMillis() / 1000)
             }
             render()
@@ -256,6 +304,7 @@ object ChatNotifications {
         if (activity !== host || !checkAccount()) return
         val startedAt = SystemClock.uptimeMillis()
         stopPreview()
+        previewChatCount = 0
         render()
         val owner = queue
         val db = RoomManager.SQL_DB
@@ -267,11 +316,13 @@ object ChatNotifications {
             .subscribe({ sequence ->
                 if (checkAccount() && owner === queue && db === RoomManager.SQL_DB) {
                     if (sequence.finished) {
+                        stopPreview()
                         host?.let { Toast.makeText(it, R.string.chats_empty, Toast.LENGTH_SHORT).show() }
                     } else previewSequence = sequence
                     render()
-                }
+                } else stopPreview()
             }, { error ->
+                stopPreview()
                 Globals.writeToMLOG("ERROR", "ChatNotifications/preview", error.toString())
                 host?.let { Toast.makeText(it, R.string.chat_load_error, Toast.LENGTH_SHORT).show() }
             })

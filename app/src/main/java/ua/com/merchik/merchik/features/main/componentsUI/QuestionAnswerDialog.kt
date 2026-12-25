@@ -38,8 +38,6 @@ import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.InlineTextContent
 import androidx.compose.foundation.text.appendInlineContent
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -536,91 +534,81 @@ internal fun QuestionAnswerDialog(
                             }
                         }
 
-                        Row {
-                            Button(
-                                onClick = { onDismiss.invoke() },
-                                shape = RoundedCornerShape(8.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = colorResource(id = R.color.blue)
-                                ),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(top = 12.dp, end = 6.dp)
-                            ) {
-                                Text("Закрыть")
-                            }
+                        DialogActions(
+                            cancelText = "Закрыть",
+                            onCancel = onDismiss,
+                            confirmText = if (isOneTimePaymentIncrease) "Оформити" else "Сохранить",
+                            confirmEnabled = canSubmit,
+                            modifier = Modifier.padding(top = 12.dp),
+                            onConfirm = submit@{
+                                if (!canSubmit) return@submit
+                                val hasEmptyRequiredFields = questionAnswerHasEmptyRequiredFields(
+                                    isOneTimePaymentIncrease, wantReceivePlan, visitsPerWeekPlan
+                                )
 
-                            Button(
-                                enabled = canSubmit,
-                                onClick = {
-                                    if (!canSubmit) return@Button
-                                    val hasEmptyRequiredFields = questionAnswerHasEmptyRequiredFields(
-                                        isOneTimePaymentIncrease, wantReceivePlan, visitsPerWeekPlan
-                                    )
+                                if (hasEmptyRequiredFields) {
+                                    showValidationErrors = true
+                                    validationShakeTrigger++
 
-                                    if (hasEmptyRequiredFields) {
-                                        showValidationErrors = true
-                                        validationShakeTrigger++
+                                    Toast.makeText(
+                                        context,
+                                        "Заполните обязательные поля",
+                                        Toast.LENGTH_LONG
+                                    ).show()
 
-                                        Toast.makeText(
-                                            context,
-                                            "Заполните обязательные поля",
-                                            Toast.LENGTH_LONG
-                                        ).show()
+                                    return@submit
+                                }
 
-                                        return@Button
-                                    }
+                                submitQuestionAnswer(
+                                    isOneTimePaymentIncrease = isOneTimePaymentIncrease,
+                                    prepareStatement = {
+                                        buildQuestionAnswerSavedText(
+                                            template = statementTemplate,
+                                            userName = wpdata.user_txt.orEmpty(),
+                                            durationFact = avgWorkDurationFact,
+                                            upFact = avgUpOnShowcaseFact,
+                                            cashFact = wantReceiveFact,
+                                            cashPenaltyFact = avgCashPenaltyFact,
+                                            visitsPerWeekFact = calculatedData.visitsPerWeekFact,
+                                            desiredCash = wantReceivePlan,
+                                            desiredVisitsPerWeek = "",
+                                            comment = comment,
+                                            currentVisit = currentVisit
+                                        )
+                                    },
+                                    onOneTimeSave = onSave,
+                                    onPermanentSave = {
+                                        if (!isCheckingRecentComplaint) {
+                                            coroutineScope.launch {
+                                                isCheckingRecentComplaint = true
 
-                                    submitQuestionAnswer(
-                                        isOneTimePaymentIncrease = isOneTimePaymentIncrease,
-                                        prepareStatement = {
-                                            buildQuestionAnswerSavedText(
-                                                template = statementTemplate,
-                                                userName = wpdata.user_txt.orEmpty(),
-                                                durationFact = avgWorkDurationFact,
-                                                upFact = avgUpOnShowcaseFact,
-                                                cashFact = wantReceiveFact,
-                                                cashPenaltyFact = avgCashPenaltyFact,
-                                                visitsPerWeekFact = calculatedData.visitsPerWeekFact,
-                                                desiredCash = wantReceivePlan,
-                                                desiredVisitsPerWeek = "",
-                                                comment = comment,
-                                                currentVisit = currentVisit
-                                            )
-                                        },
-                                        onOneTimeSave = onSave,
-                                        onPermanentSave = {
-                                            if (!isCheckingRecentComplaint) {
-                                                coroutineScope.launch {
-                                                    isCheckingRecentComplaint = true
+                                                val complaintKey = ComplaintKey(
+                                                    themeId = QUESTION_PAY_INCREASE_ID,
+                                                    clientId = wpdata.client_id.orEmpty(),
+                                                    addressId = wpdata.addr_id.toString()
+                                                )
 
-                                                    val complaintKey = ComplaintKey(
-                                                        themeId = QUESTION_PAY_INCREASE_ID,
-                                                        clientId = wpdata.client_id.orEmpty(),
-                                                        addressId = wpdata.addr_id.toString()
+                                                val lastComplaintDate = runCatching {
+                                                    findRecentComplaintDate(complaintKey)
+                                                }.onFailure { error ->
+                                                    Globals.writeToMLOG(
+                                                        "ERROR",
+                                                        "QuestionAnswerDialog/findRecentComplaintDate",
+                                                        "Exception: $error"
                                                     )
+                                                }.getOrNull()
 
-                                                    val lastComplaintDate = runCatching {
-                                                        findRecentComplaintDate(complaintKey)
-                                                    }.onFailure { error ->
-                                                        Globals.writeToMLOG(
-                                                            "ERROR",
-                                                            "QuestionAnswerDialog/findRecentComplaintDate",
-                                                            "Exception: $error"
-                                                        )
-                                                    }.getOrNull()
+                                                isCheckingRecentComplaint = false
 
-                                                    isCheckingRecentComplaint = false
-
-                                                    if (lastComplaintDate != null) {
-                                                        recentComplaintDateSeconds = lastComplaintDate
-                                                    } else {
-                                                        saveComplaintNow()
-                                                    }
+                                                if (lastComplaintDate != null) {
+                                                    recentComplaintDateSeconds = lastComplaintDate
+                                                } else {
+                                                    saveComplaintNow()
                                                 }
                                             }
                                         }
-                                    )
+                                    }
+                                )
 //                                    coroutineScope.launch {
 //                                        runCatching {
 //                                            saveQuestionAnswerToDb(
@@ -658,20 +646,8 @@ internal fun QuestionAnswerDialog(
 //                                            ).show()
 //                                        }
 //                                    }
-                                },
-                                shape = RoundedCornerShape(8.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = colorResource(id = R.color.orange),
-                                    disabledContainerColor = colorResource(id = R.color.inActive),
-                                    disabledContentColor = colorResource(id = R.color.colorDescription)
-                                ),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(top = 12.dp, start = 6.dp)
-                            ) {
-                                Text(if (isOneTimePaymentIncrease) "Оформити" else "Сохранить")
                             }
-                        }
+                        )
 
                     }
                 }

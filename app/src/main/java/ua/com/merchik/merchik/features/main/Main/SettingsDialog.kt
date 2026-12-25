@@ -12,7 +12,6 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -39,11 +38,12 @@ import ua.com.merchik.merchik.dataLayer.model.FieldValue
 import ua.com.merchik.merchik.dataLayer.model.IMAGE_DISPLAY_MODE_SETTINGS_KEY
 import ua.com.merchik.merchik.dataLayer.model.MerchModifier
 import ua.com.merchik.merchik.dataLayer.model.Padding
+import ua.com.merchik.merchik.dataLayer.model.SettingsItemUI
 import ua.com.merchik.merchik.dataLayer.model.TextField
 import ua.com.merchik.merchik.dialogs.features.dialogMessage.DialogStatus
 import ua.com.merchik.merchik.dialogs.features.dialogMessage.MessageDialog
 import ua.com.merchik.merchik.features.main.DBViewModels.OptionsDBViewModel
-import ua.com.merchik.merchik.features.main.componentsUI.DialogActionButton
+import ua.com.merchik.merchik.features.main.componentsUI.DialogActions
 import ua.com.merchik.merchik.features.main.componentsUI.ImageButton
 import ua.com.merchik.merchik.features.main.componentsUI.Tooltip
 
@@ -57,6 +57,60 @@ fun SettingsDialog(viewModel: MainViewModel, onDismiss: () -> Unit) {
 
     var offsetSizeFont by remember { mutableStateOf(viewModel.offsetSizeFonts.value) }
 
+    SettingsDialogLayout(
+        title = viewModel.getTranslateString(stringResource(R.string.ui_setting_table), 5990),
+        description = viewModel.getTranslateString(stringResource(R.string.ui_setting_column_visibility_desc), 5991),
+        nameHeader = viewModel.getTranslateString(stringResource(R.string.ui_column_name), 5992),
+        enabledHeader = viewModel.getTranslateString(stringResource(R.string.ui_visibility), 5993),
+        items = uiState.settingsItems.filterNot {
+            (isVisitOptions && it.key == "filter_select") ||
+                    (isChats && it.key in setOf("column_name", "group_header"))
+        },
+        itemEnabled = { !(isVisitOptions && it.key == "option_txt") },
+        onItemChanged = viewModel::updateSettingsItem,
+        onDismiss = onDismiss
+    ) {
+        Tooltip(text = viewModel.getTranslateString(stringResource(R.string.ui_option_in_progress), 6001)) {
+            FontSizeSlider(
+                label = viewModel.getTranslateString(stringResource(R.string.ui_font_size), 5999),
+                size = 16 + offsetSizeFont
+            ) { offsetSizeFont = it - 16 }
+        }
+        DialogActions(
+            cancelText = viewModel.getTranslateString(stringResource(R.string.ui_cancel), 5994),
+            onCancel = {
+                viewModel.updateContent()
+                onDismiss()
+            },
+            confirmText = viewModel.getTranslateString(stringResource(R.string.save)),
+            onConfirm = {
+                if (isVisitOptions) {
+                    viewModel.saveSettings(fontSizeOffset = offsetSizeFont)
+                    viewModel.updateContent()
+                } else {
+                    viewModel.saveSettings()
+                    viewModel.updateContent()
+                    viewModel.updateOffsetSizeFonts(offsetSizeFont)
+                }
+                onDismiss()
+            },
+            modifier = Modifier.padding(5.dp)
+        )
+    }
+}
+
+@Composable
+internal fun SettingsDialogLayout(
+    title: String,
+    description: String,
+    nameHeader: String,
+    enabledHeader: String,
+    items: List<SettingsItemUI>,
+    onDismiss: () -> Unit,
+    itemEnabled: (SettingsItemUI) -> Boolean = { true },
+    onItemChanged: (SettingsItemUI) -> Unit = {},
+    footer: @Composable () -> Unit
+) {
     var showToolTip by remember { mutableStateOf(false) }
 
     Column(
@@ -103,18 +157,10 @@ fun SettingsDialog(viewModel: MainViewModel, onDismiss: () -> Unit) {
                     fontWeight = FontWeight.Bold,
                     modifier = Modifier
                         .align(alignment = Alignment.CenterHorizontally),
-                    text = viewModel.getTranslateString(
-                        stringResource(id = R.string.ui_setting_table),
-                        5990
-                    )
+                    text = title
                 )
                 Spacer(modifier = Modifier.padding(8.dp))
-                Text(
-                    text = viewModel.getTranslateString(
-                        stringResource(id = R.string.ui_setting_column_visibility_desc),
-                        5991
-                    )
-                )
+                Text(text = description)
                 Spacer(modifier = Modifier.padding(8.dp))
 
                 Box(
@@ -131,10 +177,7 @@ fun SettingsDialog(viewModel: MainViewModel, onDismiss: () -> Unit) {
                                 key = "",
                                 TextField(
                                     "",
-                                    viewModel.getTranslateString(
-                                        stringResource(id = R.string.ui_column_name),
-                                        5992
-                                    ),
+                                    nameHeader,
                                     MerchModifier(
                                         fontWeight = FontWeight.Bold,
                                         padding = Padding(10.dp, 7.dp, 10.dp, 7.dp)
@@ -142,10 +185,7 @@ fun SettingsDialog(viewModel: MainViewModel, onDismiss: () -> Unit) {
                                 ),
                                 TextField(
                                     "",
-                                    viewModel.getTranslateString(
-                                        stringResource(id = R.string.ui_visibility),
-                                        5993
-                                    ),
+                                    enabledHeader,
                                     MerchModifier(
                                         fontWeight = FontWeight.Bold,
                                         padding = Padding(10.dp, 7.dp, 10.dp, 7.dp),
@@ -158,12 +198,6 @@ fun SettingsDialog(viewModel: MainViewModel, onDismiss: () -> Unit) {
                         )
                         HorizontalDivider(thickness = 1.dp)
 
-                        val items = uiState.settingsItems.filterNot {
-                            (isVisitOptions && it.key == "filter_select") ||
-                                    (isChats && it.key in setOf("column_name", "group_header"))
-                        }
-
-// индекс последнего элемента из HEADER_KEYS (учитывая что id_res_image может отсутствовать)
                         val lastHeaderIndex = remember(items) {
                             items.indexOfLast { it.key in HEADER_KEYS }
                         }
@@ -176,8 +210,8 @@ fun SettingsDialog(viewModel: MainViewModel, onDismiss: () -> Unit) {
 
                                 SettingsItemView(
                                     item = itemSettingsUI,
-                                    enabled = !(isVisitOptions && itemSettingsUI.key == "option_txt"),
-                                    onItemChanged = viewModel::updateSettingsItem
+                                    enabled = itemEnabled(itemSettingsUI),
+                                    onItemChanged = onItemChanged
                                 )
 
                                 if (index == lastHeaderIndex && lastHeaderIndex != -1 && index != items.lastIndex) {
@@ -192,55 +226,7 @@ fun SettingsDialog(viewModel: MainViewModel, onDismiss: () -> Unit) {
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                Tooltip(
-                    text = viewModel.getTranslateString(
-                        stringResource(id = R.string.ui_option_in_progress),
-                        6001
-                    )
-                ) {
-                    FontSizeSlider(viewModel, size = 16 + offsetSizeFont) {
-                        offsetSizeFont = it - 16
-                    }
-                }
-
-                Row {
-                    DialogActionButton(
-                        primary = false,
-                        onClick = {
-                            viewModel.updateContent()
-                            onDismiss.invoke()
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(5.dp)
-                    ) {
-                        Text(
-                            viewModel.getTranslateString(
-                                stringResource(id = R.string.ui_cancel),
-                                5994
-                            )
-                        )
-                    }
-
-                    DialogActionButton(
-                        onClick = {
-                            if (isVisitOptions) {
-                                viewModel.saveSettings(fontSizeOffset = offsetSizeFont)
-                                viewModel.updateContent()
-                            } else {
-                                viewModel.saveSettings()
-                                viewModel.updateContent()
-                                viewModel.updateOffsetSizeFonts(offsetSizeFont)
-                            }
-                            onDismiss.invoke()
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                            .padding(5.dp)
-                    ) {
-                        Text(viewModel.getTranslateString(stringResource(id = R.string.save)))
-                    }
-                }
+                footer()
             }
         }
 

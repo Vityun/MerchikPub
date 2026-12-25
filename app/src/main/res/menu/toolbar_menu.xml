@@ -9,6 +9,11 @@
         app:showAsAction="always" />
 
     <item
+        android:id="@+id/menu_toolbar_chat"
+        android:title="@string/chat_toolbar_title"
+        app:showAsAction="always" />
+
+    <item
         android:id="@+id/action_check"
         android:title="@string/toolbar_locate"
         app:showAsAction="always" />

@@ -34,8 +34,6 @@ import androidx.core.view.GravityCompat;
 import androidx.drawerlayout.widget.DrawerLayout;
 import androidx.lifecycle.ViewModelProvider;
 import androidx.preference.PreferenceManager;
-import androidx.work.Data;
-import androidx.work.WorkInfo;
 
 import com.google.android.material.floatingactionbutton.FloatingActionButton;
 import com.google.gson.Gson;
@@ -125,6 +123,7 @@ import ua.com.merchik.merchik.dialogs.MockLocationWarning;
 import ua.com.merchik.merchik.dialogs.features.masterCode.MasterCodeDialogLauncher;
 import ua.com.merchik.merchik.dialogs.features.dialogLoading.ProgressViewModel;
 import ua.com.merchik.merchik.dialogs.features.dialogMessage.DialogStatus;
+import ua.com.merchik.merchik.features.main.DBViewModels.ChatSDBViewModel;
 import ua.com.merchik.merchik.features.main.DBViewModels.SamplePhotoSDBViewModel;
 import ua.com.merchik.merchik.features.main.DBViewModels.VideoLessonsDBViewModel;
 import ua.com.merchik.merchik.features.main.DBViewModels.WPDataAdditionalViewModel;
@@ -160,6 +159,7 @@ public class toolbar_menus extends AppCompatActivity {
 //    List<TasksAndReclamationsSDB> tarActListTask;
 //    List<TasksAndReclamationsSDB> tarActListRecl;
 
+    private final ToolbarAction chatAction = new ToolbarAction(R.drawable.ic_chat_unread);
     private final ToolbarAction gpsAction = new ToolbarAction(R.drawable.ic_3);
     private ToolbarLocationRequest locationRequest;
     private long toolbarFixNanos;
@@ -208,31 +208,6 @@ public class toolbar_menus extends AppCompatActivity {
 
 //        cronchikViewModel.setTimerCallback(this); // Передаем колбэк
 //        cronchikViewModel.startTimer(); // Запускаем таймер
-
-        cronchikViewModel.getWorkInfo().observe(this, workInfos -> {
-            if (workInfos == null || workInfos.isEmpty()) return;
-
-            // Берем последнюю задачу в очереди
-            WorkInfo lastWorkInfo = workInfos.get(workInfos.size() - 1);
-
-            Data progress = lastWorkInfo.getProgress();
-            String status = progress.getString("status");
-
-            if (status != null) {
-                if ("start".equals(status)) {
-                    cronchikViewModel.setLoading(true);
-                } else if ("end".equals(status)) {
-                    cronchikViewModel.setLoading(false);
-                }
-            }
-
-            // Дополнительная проверка по состоянию
-            if (lastWorkInfo.getState().isFinished()) {
-                cronchikViewModel.setLoading(false);
-            }
-
-        });
-
 
         try {
             Log.e("MIGRATION_2_3", "TOOLBAR");
@@ -326,10 +301,13 @@ public class toolbar_menus extends AppCompatActivity {
         NavigationDrawer menu = new NavigationDrawer(this, navigationView, drawerLayout,
                 this::itemClick, this::openPlanFromDrawer, () -> {
                     closeDrawerIfVisible();
-                    openUnreadChats();
+                    openChats(true);
                 });
-        SQL_DB.chatGrpDao().observeUnreadChatCount().observe(this, unreadCount ->
-                menu.setUnreadChatCount(unreadCount == null ? 0L : unreadCount));
+        SQL_DB.chatGrpDao().observeUnreadChatCount().observe(this, unreadCount -> {
+            long chats = unreadCount == null ? 0L : unreadCount;
+            menu.setUnreadChatCount(chats);
+            chatAction.setCount((int) Math.min(chats, Integer.MAX_VALUE));
+        });
         long tarPeriodStart = Clock.getDateLong(-30).getTime() / 1000;
         SQL_DB.tarDao().observeActiveCount(Globals.userId, 1, tarPeriodStart).observe(this, count ->
                 menu.setActiveTaskCount(count == null ? 0L : count));
@@ -349,10 +327,10 @@ public class toolbar_menus extends AppCompatActivity {
         toggle.syncState();
     }
 
-    protected void openUnreadChats() {
+    protected void openChats(boolean unreadOnly) {
         startActivity(new Intent(this, ReferencesActivity.class)
                 .putExtra("ReferencesEnum", Globals.ReferencesEnum.CHAT)
-                .putExtra(ReferencesActivity.EXTRA_UNREAD_CHATS, true));
+                .putExtra(ReferencesActivity.EXTRA_UNREAD_CHATS, unreadOnly));
     }
 
     private void openPlanFromDrawer(WorkPlanTarget target) {
@@ -424,8 +402,7 @@ public class toolbar_menus extends AppCompatActivity {
             case 160:   // Чаты
                 Toast.makeText(this, "Чат", Toast.LENGTH_SHORT).show();
                 Log.e("navigationmenuclick", "Чат");
-                intentRef.putExtra("ReferencesEnum", Globals.ReferencesEnum.CHAT);
-                startActivity(intentRef);
+                openChats(false);
                 break;
 
             case 162:
@@ -726,6 +703,9 @@ public class toolbar_menus extends AppCompatActivity {
         inflater.inflate(R.menu.toolbar_menu, menu);
         this.menu = menu;
 
+        MenuItem chats = menu.findItem(R.id.menu_toolbar_chat);
+        chatAction.bind(this, chats, v -> onOptionsItemSelected(chats));
+
         MenuItem location = menu.findItem(R.id.action_check);
         gpsAction.bind(this, location, v -> onOptionsItemSelected(location));
 
@@ -753,20 +733,14 @@ public class toolbar_menus extends AppCompatActivity {
         try {
             exchange.setContext(this);
             if (exchange.getViewModel() == null) exchange.setViewModel(cronchikViewModel);
-            boolean started = exchange.startManualExchange(() ->
-                    new android.os.Handler(android.os.Looper.getMainLooper()).post(() -> {
-                        if (!ua.com.merchik.merchik.ServerExchange.ExchangeWork.TRACKER.isRunning()) loadingFinish();
-                        progress.onCompleted();
-                    }));
+            boolean started = cronchikViewModel.startManualExchange(exchange, progress::onCompleted);
             if (!started) {
                 Toast.makeText(this, "Обмін вже виконується. Дочекайтеся його завершення.", Toast.LENGTH_SHORT).show();
                 return;
             }
-            loadingStart();
             new LoadingDialogWithPercent(this, progress).show();
             progress.onNextEvent("Виконую Синхронізацію з сервером", 18_700);
         } catch (Exception e) {
-            loadingFinish();
             progress.onCanceledNoAnim();
             Globals.writeToMLOG("ERROR", "TOOBAR/CLICK_EXCHANGE/Exchange", Log.getStackTraceString(e));
             return;
@@ -827,6 +801,13 @@ public class toolbar_menus extends AppCompatActivity {
         int activePauseCount = PauseWorkStateHolder.activePauseCount();
         pauseWorkItem.setVisible(activePauseCount > 0);
         pauseAction.setCount(activePauseCount);
+
+        // Leave space for the version when the pause button becomes the fifth action.
+        boolean compact = activePauseCount > 0 && getResources().getConfiguration().screenWidthDp < 390;
+        pauseAction.setCompact(compact);
+        chatAction.setCompact(compact);
+        gpsAction.setCompact(compact);
+        exchangeAction.setCompact(compact);
     }
 
     void setupBadge(int countPhoto) {
@@ -845,6 +826,19 @@ public class toolbar_menus extends AppCompatActivity {
         // ... "Пауза работы"
         if (id == R.id.menu_toolbar_pause_work) {
             return openPausedWorkFromToolbar();
+        }
+
+        if (id == R.id.menu_toolbar_chat) {
+            Intent intent = new Intent(this, FeaturesActivity.class)
+                    .putExtra("viewModel", ChatSDBViewModel.class.getName())
+                    .putExtra("contextUI", ContextUI.CHATS_IN_CONTAINER.name())
+                    .putExtra("title", getString(R.string.chat_toolbar_title));
+            View anchor = item.getActionView();
+            if (anchor != null) {
+                FeaturesActivity.setAnchoredOrigin(intent, FeaturesActivity.originFromView(anchor));
+            }
+            startActivity(intent);
+            return true;
         }
 
         if (id == R.id.menu_toolbar_exchange) {
@@ -1359,7 +1353,6 @@ public class toolbar_menus extends AppCompatActivity {
                                 exchange.setContext(toolbar_menus.this);
                                 exchange.sendPhotoComments();
 
-//                        loadingStart();
 
                                 if (photoReports.permission) {
                                     timing.step("uploadPhotoReports");
@@ -1569,7 +1562,6 @@ public class toolbar_menus extends AppCompatActivity {
 //                }
 //                exchange.context = toolbar_menus.this;
 //
-////                        loadingStart();
 //
 //                if (photoReports.permission) {
 //                    Globals.writeToMLOG("INFO", "CRON/PhotoReports", "Start upload photo reports. upload permission: true");
@@ -2430,13 +2422,5 @@ public class toolbar_menus extends AppCompatActivity {
         }
     }
 
-
-    private void loadingFinish() {
-        exchangeAction.setLoading(false);
-    }
-
-    private void loadingStart() {
-        exchangeAction.setLoading(true);
-    }
 
 }//END OF CLASS..

@@ -73,6 +73,7 @@ import ua.com.merchik.merchik.features.main.DBViewModels.AchievementsSDBViewMode
 import ua.com.merchik.merchik.features.main.DBViewModels.AdditionalRequirementsDBViewModel
 import ua.com.merchik.merchik.features.main.DBViewModels.AddressSDBViewModel
 import ua.com.merchik.merchik.features.main.DBViewModels.AkciyaDBViewModel
+import ua.com.merchik.merchik.features.main.DBViewModels.ChatSDBViewModel
 import ua.com.merchik.merchik.features.main.DBViewModels.CustomerSDBViewModel
 import ua.com.merchik.merchik.features.main.DBViewModels.DynamicAchievementSDBViewModel
 import ua.com.merchik.merchik.features.main.DBViewModels.ErrorDBViewModel
@@ -101,6 +102,7 @@ import ua.com.merchik.merchik.features.main.DBViewModels.WpDataDBViewModel
 import ua.com.merchik.merchik.features.main.DBViewModels.WpDataPauseSDBViewModel
 import ua.com.merchik.merchik.features.main.Main.MainUI
 import ua.com.merchik.merchik.features.main.Main.AnchoredAnimatedContent
+import ua.com.merchik.merchik.features.main.chat.ChatConversationViewModel
 import ua.com.merchik.merchik.features.main.options.SamplePhotoCaptureResult
 import ua.com.merchik.merchik.features.main.options.SamplePhotoCaptureCompletion
 import ua.com.merchik.merchik.features.main.options.OptionPhotoCorrection
@@ -111,6 +113,7 @@ class FeaturesActivity : AppCompatActivity() {
     companion object {
         private const val EXTRA_ANCHORED_TRANSITION = "launch_anchored_transition"
         const val EXTRA_INITIAL_IMAGE_DISPLAY_MODE = "initial_image_display_mode"
+        const val EXTRA_CHAT_ID = "chat_id"
 
         @JvmStatic
         fun setAnchoredOrigin(intent: Intent, origin: LaunchOrigin?) {
@@ -191,6 +194,8 @@ class FeaturesActivity : AppCompatActivity() {
                             intent.extras?.let { bundle ->
                                 bundle.getString("viewModel")?.let {
                                     when (Class.forName(it).kotlin) {
+                                        ChatSDBViewModel::class -> viewModel<ChatSDBViewModel>()
+                                        ChatConversationViewModel::class -> viewModel<ChatConversationViewModel>()
                                         LogMPDBViewModel::class -> viewModel() as LogMPDBViewModel
                                         AdditionalRequirementsDBViewModel::class -> viewModel() as AdditionalRequirementsDBViewModel
                                         TovarDBViewModel::class -> viewModel() as TovarDBViewModel
@@ -255,7 +260,16 @@ class FeaturesActivity : AppCompatActivity() {
                                             ImageDisplayMode.entries.firstOrNull { it.name == name }
                                                 ?.let(viewModel::setInitialImageDisplayMode)
                                         }
-                                        viewModel.updateContent()
+                                        when (viewModel) {
+                                            is ChatSDBViewModel -> DisposableEffect(viewModel) {
+                                                viewModel.startObserving()
+                                                onDispose { viewModel.stopObserving() }
+                                            }
+                                            is ChatConversationViewModel -> LaunchedEffect(viewModel) {
+                                                viewModel.open(bundle.getInt(EXTRA_CHAT_ID))
+                                            }
+                                            else -> viewModel.updateContent()
+                                        }
                                         MainUI(
                                             modifier = Modifier.then(
                                                 when (bundle.getString("typeWindow")?.lowercase()) {

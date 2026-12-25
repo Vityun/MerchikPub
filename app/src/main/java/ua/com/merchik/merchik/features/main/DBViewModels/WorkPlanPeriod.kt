@@ -15,6 +15,12 @@ internal class WorkPlanPeriod(
     val end: LocalDate = today.plusDays(4)
     private val extraDay = start.atStartOfDay(zone).toInstant().toEpochMilli() until
         today.atStartOfDay(zone).toInstant().toEpochMilli()
+    private val dateRange = extraDay.first until end.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+
+    fun contains(visit: WpDataDB): Boolean {
+        val date = visit.dt ?: return false
+        return date.time in dateRange && !excludeFromMixedPlan(visit)
+    }
 
     // In mixed plans only regular visits use the extra day. The common calendar handles the rest.
     fun excludeFromMixedPlan(visit: WpDataDB): Boolean {

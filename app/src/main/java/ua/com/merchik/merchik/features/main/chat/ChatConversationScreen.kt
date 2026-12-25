@@ -106,29 +106,37 @@ internal fun ChatConversationScreen(
         viewModel.context = host
         onDispose { if (viewModel.context === host) viewModel.context = null }
     }
+    Column(Modifier.fillMaxSize().background(colorResource(R.color.main_form))) {
+        ChatConversationHeader(viewModel, onBack)
+        MainUI(Modifier.weight(1f), viewModel, host)
+    }
+}
+
+@Composable
+internal fun ChatConversationHeader(
+    viewModel: ChatConversationViewModel,
+    onBack: (() -> Unit)? = null
+) {
     val fontOffset by viewModel.offsetSizeFonts.collectAsState()
     val state by viewModel.state.collectAsState()
     var expanded by rememberSaveable(viewModel.chatId) { mutableStateOf(false) }
     val maxTitleHeight = LocalConfiguration.current.screenHeightDp.dp * 0.35f
-    Column(Modifier.fillMaxSize().background(colorResource(R.color.main_form))) {
-        Row(
-            Modifier.fillMaxWidth().animateContentSize().padding(start = if (onBack == null) 12.dp else 0.dp, end = 12.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            if (onBack != null) IconButton(onClick = onBack) {
-                Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.chat_back), tint = Color.Black)
-            }
-            Text(
-                text = state.title.ifBlank { stringResource(R.string.chat_toolbar_title) },
-                modifier = Modifier.weight(1f).heightIn(max = maxTitleHeight)
-                    .then(if (expanded) Modifier.verticalScroll(rememberScrollState()) else Modifier)
-                    .clickable { expanded = !expanded }.padding(vertical = 10.dp),
-                fontSize = (18 + fontOffset).sp, color = Color.Black,
-                textDecoration = if (expanded) null else TextDecoration.Underline,
-                maxLines = if (expanded) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis
-            )
+    Row(
+        Modifier.fillMaxWidth().animateContentSize().padding(start = if (onBack == null) 12.dp else 0.dp, end = 12.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        if (onBack != null) IconButton(onClick = onBack) {
+            Icon(Icons.AutoMirrored.Filled.ArrowBack, stringResource(R.string.chat_back), tint = Color.Black)
         }
-        MainUI(Modifier.weight(1f), viewModel, host)
+        Text(
+            text = state.title.ifBlank { stringResource(R.string.chat_toolbar_title) },
+            modifier = Modifier.weight(1f).heightIn(max = maxTitleHeight)
+                .then(if (expanded) Modifier.verticalScroll(rememberScrollState()) else Modifier)
+                .clickable { expanded = !expanded }.padding(vertical = 10.dp),
+            fontSize = (18 + fontOffset).sp, color = Color.Black,
+            textDecoration = if (expanded) null else TextDecoration.Underline,
+            maxLines = if (expanded) Int.MAX_VALUE else 2, overflow = TextOverflow.Ellipsis
+        )
     }
 }
 

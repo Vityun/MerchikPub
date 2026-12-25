@@ -83,7 +83,7 @@ import ua.com.merchik.merchik.dialogs.features.dialogMessage.MessageDialog
 import ua.com.merchik.merchik.features.main.DBViewModels.WpDataDBViewModel
 import ua.com.merchik.merchik.features.main.componentsUI.ContextMenu
 import ua.com.merchik.merchik.features.main.componentsUI.DatePicker
-import ua.com.merchik.merchik.features.main.componentsUI.DialogActionButton
+import ua.com.merchik.merchik.features.main.componentsUI.DialogActions
 import ua.com.merchik.merchik.features.main.componentsUI.ImageButton
 import ua.com.merchik.merchik.features.main.componentsUI.SearchFieldSpacing
 import ua.com.merchik.merchik.features.main.componentsUI.TextFieldInputRounded
@@ -330,74 +330,52 @@ fun FilteringDialog(
                 }
 
 
-                Row {
-                    DialogActionButton(
-                        primary = false,
-                        onClick = {
-                            (FilteringDialogDataHolder.instance().filters ?: uiState.filters)?.let {
-                                val isWorkPlan = viewModel is WpDataDBViewModel
-                                val cleared = it.clearEditableValues(
-                                    resetDate = if (isWorkPlan) LocalDate.now() else null
-                                )
-                                // Keep the work plan's existing reset behavior. Other lists must
-                                // clear the actual query bounds as well as the filter description.
-                                if (!isWorkPlan && it.rangeDataByKey?.enabled == true) {
-                                    viewModel.setStartDate(null)
-                                    viewModel.setEndDate(null)
-                                }
-                                FilteringDialogDataHolder.instance().filters = cleared
-                                viewModel.updateFilters(cleared)
-                                onChanged(cleared)
-                                plan?.resetPlanDates()
-                                if (!isWorkPlan && it.rangeDataByKey?.enabled == true) {
-                                    viewModel.updateContent()
-                                }
+                DialogActions(
+                    cancelText = viewModel.getTranslateString(stringResource(R.string.ui_clear), 5996),
+                    onCancel = {
+                        (FilteringDialogDataHolder.instance().filters ?: uiState.filters)?.let {
+                            val isWorkPlan = viewModel is WpDataDBViewModel
+                            val cleared = it.clearEditableValues(
+                                resetDate = if (isWorkPlan) LocalDate.now() else null
+                            )
+                            // Keep the work plan's existing reset behavior. Other lists must
+                            // clear the actual query bounds as well as the filter description.
+                            if (!isWorkPlan && it.rangeDataByKey?.enabled == true) {
+                                viewModel.setStartDate(null)
+                                viewModel.setEndDate(null)
                             }
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                    ) {
-                        Text(
-                            viewModel.getTranslateString(
-                                stringResource(id = R.string.ui_clear),
-                                5996
-                            )
-                        )
-                    }
-                    Spacer(modifier = Modifier.padding(10.dp))
-                    DialogActionButton(
-                        onClick = {
-                            val base = uiState.filters ?: Filters()
-
-                            val committed = base.copy(
-                                selectedMode = localSelectedMode
-                            )
-
-                            viewModel.updateFilters(committed)   // ✅ коммит только тут
-                            onChanged(committed)                 // опционально, если надо наружу
-                            viewModel.updateContent()
-
-                            if (showDistanceSlider) viewModel.updateOffsetDistanceMeters(localDistance)
-                            FilteringDialogDataHolder.instance().filters?.let {
-                                onChanged.invoke(
-                                    it.copy(
-                                        selectedMode = localSelectedMode,
-                                        rangeDataByKey = if (plan != null) committed.rangeDataByKey else it.rangeDataByKey
-                                    )
-                                )
+                            FilteringDialogDataHolder.instance().filters = cleared
+                            viewModel.updateFilters(cleared)
+                            onChanged(cleared)
+                            plan?.resetPlanDates()
+                            if (!isWorkPlan && it.rangeDataByKey?.enabled == true) {
+                                viewModel.updateContent()
                             }
-                        },
-                        modifier = Modifier
-                            .weight(1f)
-                    ) {
-                        Text(
-                            viewModel.getTranslateString(
-                                stringResource(id = R.string.ui_apply),
-                                5995
-                            )
+                        }
+                    },
+                    confirmText = viewModel.getTranslateString(stringResource(R.string.ui_apply), 5995),
+                    onConfirm = {
+                        val base = uiState.filters ?: Filters()
+
+                        val committed = base.copy(
+                            selectedMode = localSelectedMode
                         )
+
+                        viewModel.updateFilters(committed)   // ✅ коммит только тут
+                        onChanged(committed)                 // опционально, если надо наружу
+                        viewModel.updateContent()
+
+                        if (showDistanceSlider) viewModel.updateOffsetDistanceMeters(localDistance)
+                        FilteringDialogDataHolder.instance().filters?.let {
+                            onChanged.invoke(
+                                it.copy(
+                                    selectedMode = localSelectedMode,
+                                    rangeDataByKey = if (plan != null) committed.rangeDataByKey else it.rangeDataByKey
+                                )
+                            )
+                        }
                     }
-                }
+                )
             }
         }
     }

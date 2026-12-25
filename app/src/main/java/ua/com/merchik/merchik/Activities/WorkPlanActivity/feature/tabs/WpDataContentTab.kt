@@ -7,11 +7,18 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import ua.com.merchik.merchik.Activities.Features.ui.theme.MerchikTheme
 import ua.com.merchik.merchik.Activities.WorkPlanActivity.WPDataActivity
 import ua.com.merchik.merchik.Activities.WorkPlanActivity.feature.WpDataTabsDialogViewModel
 import ua.com.merchik.merchik.Activities.WorkPlanActivity.feature.helpers.ScrollDataHolder
+import ua.com.merchik.merchik.Activities.navigationMenu.WorkPlanDrawer
 import ua.com.merchik.merchik.Globals
 import ua.com.merchik.merchik.dataLayer.ContextUI
 import ua.com.merchik.merchik.dataLayer.ModeUI
@@ -72,7 +79,19 @@ fun WpDataContentTab(dataIsReady: Boolean, viewModel: WpDataDBViewModel) {
             viewModel.updateContent()
         }
 
-
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        LaunchedEffect(viewModel, lifecycle) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
+                val userId = Globals.getCurrentUserId()
+                val filters = viewModel.uiState.map { it.filters }.distinctUntilChanged()
+                combine(viewModel.dataItems, filters) { rows, filter -> rows to filter }
+                    .collect { (rows, filter) ->
+                        if (userId > 0 && userId == Globals.getCurrentUserId() && filter != null) {
+                            WorkPlanDrawer.publish(userId, rows, filter, viewModel.automaticPlanDates)
+                        }
+                    }
+            }
+        }
 
         MerchikTheme {
             MainUI(

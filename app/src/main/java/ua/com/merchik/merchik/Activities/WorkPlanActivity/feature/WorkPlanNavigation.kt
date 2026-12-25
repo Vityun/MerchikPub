@@ -8,7 +8,7 @@ import androidx.lifecycle.ViewModelProvider
 import ua.com.merchik.merchik.Activities.WorkPlanActivity.WPDataActivity
 
 enum class WorkPlanTarget {
-    PLAN, ADDITIONAL, TODAY, COMPLETED, REMAINING
+    PLAN, ADDITIONAL, ALL, COMPLETED, REMAINING
 }
 
 class WorkPlanNavigation(private val state: SavedStateHandle) : ViewModel() {

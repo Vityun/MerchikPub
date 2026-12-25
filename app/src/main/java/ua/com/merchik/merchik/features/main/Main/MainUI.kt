@@ -195,6 +195,7 @@ import ua.com.merchik.merchik.features.main.DBViewModels.CustomAditionalAddressS
 import ua.com.merchik.merchik.features.main.DBViewModels.CustomAditionalOrderSelectionHolder
 import ua.com.merchik.merchik.features.main.DBViewModels.OptionsDBViewModel
 import ua.com.merchik.merchik.features.main.DBViewModels.ChatSDBViewModel
+import ua.com.merchik.merchik.features.main.chat.ChatConversationHeader
 import ua.com.merchik.merchik.features.main.chat.ChatConversationItems
 import ua.com.merchik.merchik.features.main.chat.ChatConversationViewModel
 import ua.com.merchik.merchik.features.main.DBViewModels.TarHomeViewModel
@@ -206,7 +207,7 @@ import ua.com.merchik.merchik.features.main.DBViewModels.OrderDataSDBViewModel
 import ua.com.merchik.merchik.features.main.DBViewModels.SamplePhotoSDBViewModel
 import ua.com.merchik.merchik.features.main.DBViewModels.TovarDBViewModel
 import ua.com.merchik.merchik.features.main.componentsUI.CustomAditionalDialog
-import ua.com.merchik.merchik.features.main.componentsUI.CustomAditionalDialogButton
+import ua.com.merchik.merchik.features.main.componentsUI.DialogActions
 import ua.com.merchik.merchik.features.main.componentsUI.CustomAditionalWorkForm
 import ua.com.merchik.merchik.features.main.componentsUI.ImageButton
 import ua.com.merchik.merchik.features.main.componentsUI.ImageWithText
@@ -1170,6 +1171,9 @@ private fun MainUIContent(modifier: Modifier, viewModel: MainViewModel, context:
                     viewModel.updateSubtitle(short, long)
                 }
 
+                if (viewModel is ChatConversationViewModel && viewModel.typeWindow != "container") {
+                    ChatConversationHeader(viewModel)
+                }
                 uiState.title?.let {
                     Text(
                         text = it, fontSize = (16 + offsetSizeFont).sp, modifier = Modifier
@@ -1842,140 +1846,114 @@ private fun MainUIContent(modifier: Modifier, viewModel: MainViewModel, context:
                 } else if (viewModel.modeUI == ModeUI.ONE_SELECT || viewModel.modeUI == ModeUI.MULTI_SELECT ||
                     viewModel.modeUI == ModeUI.FILTER_SELECT
                 ) {
-//                    if (viewModel.contextUI != ContextUI.WP_DATA_IN_CONTAINER) // вернулся к старому функционалу, убрать
-                    Row {
-                        if (
-//                                viewModel.contextUI != ContextUI.WP_DATA_ADDITIONAL_IN_CONTAINER &&
-//                                viewModel.contextUI != ContextUI.WP_DATA_IN_CONTAINER
-                            viewModel.typeWindow != "container"
-                        )
-                            Button(
-                                onClick = {
-                                    (context as? Activity)?.finish()
-                                },
-                                shape = RoundedCornerShape(8.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = colorResource(
-                                        id = R.color.blue
-                                    )
-                                ),
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .padding(start = 10.dp, end = 10.dp, bottom = 10.dp)
+                    val selectedItems = dataItemsUI.filter { it.selected }
+                    val isEklPicker = viewModel.contextUI == ContextUI.USERS_SDB_FROM_EKL
+                    val isAchievementPicker = (viewModel as? AchievementsSDBViewModel)
+                        ?.isAchievementActionPicker == true
+                    val canProceed = (!isAchievementPicker && !isEklPicker) || selectedItems.size == 1
+                    val onProceed: () -> Unit = {
+                        if (selectedItems.isNotEmpty()) {
+                            viewModel.onSelectedItemsUI(selectedItems)
+                            val waitForAdditionalEarningsDialog =
+                                viewModel.additionalEarningsDialogState.value != null
+                            if (!isAchievementPicker && viewModel.typeWindow != "container" &&
+                                viewModel !is ChatSDBViewModel &&
+                                !waitForAdditionalEarningsDialog &&
+                                viewModel.contextUI != ContextUI.SHOWCASE_MAKE_PHOTO &&
+                                viewModel.contextUI != ContextUI.PLANOGRAM_MAKE_PHOTO &&
+                                viewModel !is SamplePhotoSDBViewModel
                             ) {
-                                Text(
-                                    viewModel.getTranslateString(
-                                        stringResource(id = R.string.ui_cancel),
-                                        5994
+                                if (viewModel.contextUI == ContextUI.ADD_THEME_QUESTION_ANSWER ||
+                                    viewModel.contextUI == ContextUI.ADD_THEME_PREMIUM_QUESTION_ANSWER
+                                ) {
+                                    val theme =
+                                        selectedItems.first().rawObj.firstOrNull { it is ThemeDB } as? ThemeDB
+                                    if (viewModel.contextUI == ContextUI.ADD_THEME_QUESTION_ANSWER &&
+                                        theme != null &&
+                                        theme.id == "610"
                                     )
-                                )
-                            }
-
-                        val selectedItems = dataItemsUI.filter { it.selected }
-                        val isEklPicker = viewModel.contextUI == ContextUI.USERS_SDB_FROM_EKL
-                        val isAchievementPicker = (viewModel as? AchievementsSDBViewModel)
-                            ?.isAchievementActionPicker == true
-                        Button(
-                            onClick = {
-                                if (selectedItems.isNotEmpty()) {
-                                    viewModel.onSelectedItemsUI(selectedItems)
-                                    val waitForAdditionalEarningsDialog =
-                                        viewModel.additionalEarningsDialogState.value != null
-                                    if (!isAchievementPicker && viewModel.typeWindow != "container" &&
-                                        !waitForAdditionalEarningsDialog &&
-                                        viewModel.contextUI != ContextUI.SHOWCASE_MAKE_PHOTO &&
-                                        viewModel.contextUI != ContextUI.PLANOGRAM_MAKE_PHOTO &&
-                                        viewModel !is SamplePhotoSDBViewModel
-                                    ) {
-                                        if (viewModel.contextUI == ContextUI.ADD_THEME_QUESTION_ANSWER ||
-                                            viewModel.contextUI == ContextUI.ADD_THEME_PREMIUM_QUESTION_ANSWER
-                                        ) {
-                                            val theme =
-                                                selectedItems.first().rawObj.firstOrNull { it is ThemeDB } as? ThemeDB
-                                            if (viewModel.contextUI == ContextUI.ADD_THEME_QUESTION_ANSWER &&
-                                                theme != null &&
-                                                theme.id == "610"
-                                            )
-                                                showQuestionAnswerDialog = true
-                                            else
-                                                showQuestionAnswerThemeDialog(
-                                                    viewModel = viewModel,
-                                                    context = context,
-                                                    itemsUI = selectedItems.first().rawObj,
-                                                    onValidationError = { message ->
-                                                        validationErrorMessage = message
-                                                    },
-                                                    onSavedSuccess = {
-                                                        showSavedMessage = true
-                                                    },
-                                                    onRepeatComplaint = { themeName, createdAtSeconds, onConfirm ->
-                                                        repeatComplaintDialogState =
-                                                            RepeatComplaintDialogState(
-                                                                themeName = themeName,
-                                                                createdAtSeconds = createdAtSeconds,
-                                                                onConfirm = onConfirm
-                                                            )
-                                                    }
-                                                )//                                                showQuestionAnswerThemeDialog(
+                                        showQuestionAnswerDialog = true
+                                    else
+                                        showQuestionAnswerThemeDialog(
+                                            viewModel = viewModel,
+                                            context = context,
+                                            itemsUI = selectedItems.first().rawObj,
+                                            onValidationError = { message ->
+                                                validationErrorMessage = message
+                                            },
+                                            onSavedSuccess = {
+                                                showSavedMessage = true
+                                            },
+                                            onRepeatComplaint = { themeName, createdAtSeconds, onConfirm ->
+                                                repeatComplaintDialogState =
+                                                    RepeatComplaintDialogState(
+                                                        themeName = themeName,
+                                                        createdAtSeconds = createdAtSeconds,
+                                                        onConfirm = onConfirm
+                                                    )
+                                            }
+                                        )//                                                showQuestionAnswerThemeDialog(
 //                                                    context = context,
 //                                                    itemsUI = selectedItems.first().rawObj
 //                                                )
-                                        } else {
-                                            val result = if (isEklPicker) {
-                                                val ptt = selectedItems.singleOrNull()?.rawObj
-                                                    ?.firstOrNull { it is UsersSDB } as? UsersSDB
-                                                Intent().putExtra(DialogEKL.EXTRA_PTT_ID, ptt?.id ?: 0)
-                                            } else null
-                                            (context as? Activity)?.setResult(Activity.RESULT_OK, result)
-                                            (context as? Activity)?.finish()
-                                        }
-                                    }
-                                } else if (!isAchievementPicker) {
-                                    showAditionalWorkDialog = true
+                                } else {
+                                    val result = if (isEklPicker) {
+                                        val ptt = selectedItems.singleOrNull()?.rawObj
+                                            ?.firstOrNull { it is UsersSDB } as? UsersSDB
+                                        Intent().putExtra(DialogEKL.EXTRA_PTT_ID, ptt?.id ?: 0)
+                                    } else null
+                                    (context as? Activity)?.setResult(Activity.RESULT_OK, result)
+                                    (context as? Activity)?.finish()
                                 }
-                            },
-                            enabled = (!isAchievementPicker && !isEklPicker) || selectedItems.size == 1,
-                            shape = RoundedCornerShape(8.dp),
-                            colors =
-                                if (selectedItems.isNotEmpty())
-                                    ButtonDefaults.buttonColors(
-                                        containerColor = colorResource(
-                                            id = R.color.orange
-                                        )
-                                    )
-                                else
-                                    ButtonDefaults.buttonColors(
-                                        containerColor =
-                                            if (viewModel.contextUI != ContextUI.WP_DATA_ADDITIONAL_IN_CONTAINER) Color.Gray
-                                            else
-                                                colorResource(
-                                                    id = R.color.blue
-                                                )
-                                    ),
-                            modifier = Modifier
-                                .weight(1f)
-                                .padding(start = 10.dp, end = 10.dp, bottom = 10.dp)
-                        ) {
-                            val titleText = if (isAchievementPicker) {
-                                "Далі"
-                            } else if (
-                                viewModel.contextUI != ContextUI.WP_DATA &&
-                                viewModel.contextUI != ContextUI.WP_DATA_ADDITIONAL_IN_CONTAINER
-                            ) {
-                                val textRes =
-                                    if (viewModel.contextUI == ContextUI.WP_DATA_IN_CONTAINER ||
-                                        viewModel.contextUI == ContextUI.TOVAR_FROM_TOVAR_TABS
-                                    ) {
-                                        "${stringResource(id = R.string.ui_choice_action)} "
-                                    } else {
-                                        "${stringResource(id = R.string.ui_choice)} "
-                                    }
-                                textRes + if (selectedItems.isNotEmpty()) "(${selectedItems.size})" else ""
-                            } else {
-                                "${stringResource(id = R.string.ui_add_job)} " +
-                                        if (selectedItems.isNotEmpty()) "(${selectedItems.size})" else ""
                             }
-
+                        } else if (!isAchievementPicker) {
+                            showAditionalWorkDialog = true
+                        }
+                    }
+                    val titleText = if (isAchievementPicker) {
+                        "Далі"
+                    } else if (
+                        viewModel.contextUI != ContextUI.WP_DATA &&
+                        viewModel.contextUI != ContextUI.WP_DATA_ADDITIONAL_IN_CONTAINER
+                    ) {
+                        val textRes =
+                            if (viewModel.contextUI == ContextUI.WP_DATA_IN_CONTAINER ||
+                                viewModel.contextUI == ContextUI.TOVAR_FROM_TOVAR_TABS
+                            ) {
+                                "${stringResource(id = R.string.ui_choice_action)} "
+                            } else {
+                                "${stringResource(id = R.string.ui_choice)} "
+                            }
+                        textRes + if (selectedItems.isNotEmpty()) "(${selectedItems.size})" else ""
+                    } else {
+                        "${stringResource(id = R.string.ui_add_job)} " +
+                                if (selectedItems.isNotEmpty()) "(${selectedItems.size})" else ""
+                    }
+                    val actionsModifier = Modifier.padding(start = 10.dp, end = 10.dp, bottom = 10.dp)
+                    if (viewModel.typeWindow != "container") {
+                        DialogActions(
+                            cancelText = viewModel.getTranslateString(stringResource(R.string.ui_cancel), 5994),
+                            onCancel = { (context as? Activity)?.finish() },
+                            confirmText = titleText,
+                            onConfirm = onProceed,
+                            confirmEnabled = canProceed,
+                            modifier = actionsModifier
+                        )
+                    } else {
+                        Button(
+                            onClick = onProceed,
+                            enabled = canProceed,
+                            shape = RoundedCornerShape(8.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = when {
+                                    selectedItems.isNotEmpty() -> colorResource(R.color.orange)
+                                    viewModel.contextUI == ContextUI.WP_DATA_ADDITIONAL_IN_CONTAINER ->
+                                        colorResource(R.color.blue)
+                                    else -> Color.Gray
+                                }
+                            ),
+                            modifier = actionsModifier.fillMaxWidth()
+                        ) {
                             Text(text = titleText)
                         }
                     }
@@ -2628,26 +2606,13 @@ private fun MainUIContent(modifier: Modifier, viewModel: MainViewModel, context:
                 closeCustomAditionalDialog()
             },
             actions = {
-                CustomAditionalDialogButton(
-                    text = "Закрыть",
-                    onClick = {
-                        closeCustomAditionalDialog()
-                    },
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(end = 6.dp)
-                )
-
-                CustomAditionalDialogButton(
-                    text = "Сохранить",
-                    onClick = {
-                        submitCustomAditionalVisit()
-                    },
-                    colorResId = R.color.orange,
-                    enabled = !customAditionalSubmitInProgress,
-                    modifier = Modifier
-                        .weight(1f)
-                        .padding(start = 6.dp)
+                DialogActions(
+                    cancelText = "Закрыть",
+                    onCancel = { closeCustomAditionalDialog() },
+                    confirmText = "Сохранить",
+                    onConfirm = { submitCustomAditionalVisit() },
+                    confirmEnabled = !customAditionalSubmitInProgress,
+                    modifier = Modifier.padding(top = 12.dp)
                 )
             }
         ) {

@@ -20,6 +20,7 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import ua.com.merchik.merchik.Activities.WorkPlanActivity.feature.WorkPlanTarget
+import ua.com.merchik.merchik.Activities.navigationMenu.WorkPlanDrawer
 import ua.com.merchik.merchik.Globals
 import ua.com.merchik.merchik.R
 import ua.com.merchik.merchik.data.Database.Room.AddressSDB
@@ -196,14 +197,27 @@ class WpDataDBViewModel @Inject constructor(
         requestCustomAditionalDialog()
     }
 
-    private var automaticPlanDates = true
+    internal var automaticPlanDates = true
+        private set
     private var planPeriod: WorkPlanPeriod? = null
     private var pendingDrawerFilter: WorkPlanTarget? = null
+    private var keepDrawerFilters = false
 
     internal fun requestDrawerFilter(target: WorkPlanTarget) {
         if (target == WorkPlanTarget.ADDITIONAL) return
-        automaticPlanDates = target == WorkPlanTarget.PLAN
-        planPeriod = null
+        keepDrawerFilters = target != WorkPlanTarget.PLAN
+        if (!keepDrawerFilters) {
+            automaticPlanDates = true
+            planPeriod = null
+        } else if (uiState.value.filters?.items.isNullOrEmpty()) {
+            // Opening the badge from another activity creates a new plan ViewModel.
+            WorkPlanDrawer.forUser(Globals.getCurrentUserId())?.let { plan ->
+                automaticPlanDates = plan.automaticDates
+                setStartDate(plan.filters.rangeDataByKey?.start)
+                setEndDate(plan.filters.rangeDataByKey?.end)
+                updateFilters(plan.filters.copy())
+            }
+        }
         pendingDrawerFilter = target
     }
 
@@ -218,6 +232,7 @@ class WpDataDBViewModel @Inject constructor(
     internal fun resetPlanDates() {
         if (contextUI != ContextUI.WP_DATA_IN_CONTAINER) return
         pendingDrawerFilter = null
+        keepDrawerFilters = false
         automaticPlanDates = true
         updateContent()
     }
@@ -234,37 +249,37 @@ class WpDataDBViewModel @Inject constructor(
 
                 val isPlan = contextUI == ContextUI.WP_DATA_IN_CONTAINER
                 val target = pendingDrawerFilter.takeIf { isPlan }
-                // Don't rebuild an editable day filter when Realm refreshes the plan.
-                if (isPlan && !automaticPlanDates && target == null && prev.items.isNotEmpty()) {
-                    updateFilters(prev.copy(rangeDataByKey = RangeDate(
-                        "dt", rangeDataStart.value, rangeDataEnd.value, enabled = true
-                    )))
-                    return
-                }
-
-                val data: List<WpDataDB> =
-                    if (contextUI == ContextUI.WP_DATA_IN_CONTAINER) {
+                val data by lazy(LazyThreadSafetyMode.NONE) {
+                    if (isPlan) {
                         RealmManager.getAllWorkPlanWithOutRNO_LIST()
                     } else {
                         RealmManager.getAllWorkPlanForRNO_LIST()
                     }
+                }
 
-                if (contextUI == ContextUI.WP_DATA_IN_CONTAINER && automaticPlanDates) {
+                if (isPlan && automaticPlanDates) {
                     val period = WorkPlanPeriod(data)
                     planPeriod = period
                     if (rangeDataStart.value != period.start) setStartDate(period.start)
                     if (rangeDataEnd.value != period.end) setEndDate(period.end)
                 }
 
-                val dataUniqUser = data.distinctBy { it.user_id }
-                    .let { list ->
-                        if (contextUI == ContextUI.WP_DATA_IN_CONTAINER) {
-//                            list.filterNot { it.user_id == 14041 }
-                            list.filter { it.user_id == Globals.userId }
-                        } else {
-                            list
-                        }
-                    }
+                // A badge changes only the status. Keep the other editable filters on refresh.
+                if (isPlan && (!automaticPlanDates || keepDrawerFilters) && prev.items.isNotEmpty()) {
+                    val current = prev.copy(rangeDataByKey = RangeDate(
+                        "dt", rangeDataStart.value, rangeDataEnd.value, enabled = true
+                    ))
+                    updateFilters(if (target != null) current.forPlanBadge(target) else current)
+                    pendingDrawerFilter = null
+                    return
+                }
+
+                val dataUniqUser = if (isPlan) {
+                    val userId = Globals.getCurrentUserId()
+                    listOfNotNull(data.firstOrNull { it.user_id == userId })
+                } else {
+                    data.distinctBy { it.user_id }
+                }
                 val dataUniqAdress =
                     if (contextUI == ContextUI.WP_DATA_IN_CONTAINER) data.distinctBy { it.addr_id } else emptyList()
 
@@ -381,14 +396,7 @@ class WpDataDBViewModel @Inject constructor(
                         enabled = true
                     )
                 )
-                if (target != null && target != WorkPlanTarget.PLAN) {
-                    val today = LocalDate.now()
-                    setStartDate(today)
-                    setEndDate(today)
-                    updateFilters(newFilters.forPlanDay(target, today, Globals.userId))
-                } else {
-                    updateFilters(newFilters)
-                }
+                updateFilters(if (target != null) newFilters.forPlanBadge(target) else newFilters)
                 if (isPlan) pendingDrawerFilter = null
             }
 

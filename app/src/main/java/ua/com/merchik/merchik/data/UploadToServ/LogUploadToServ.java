@@ -54,6 +54,12 @@ public class LogUploadToServ {
                 String.valueOf(row.getObj_id()), uploadDate, objectId2, objectThemeId2);
         if (Integer.valueOf(OvertimeOfferPolicy.ACHIEVEMENT_THEME).equals(row.getTp())) {
             upload.code_dad2 = row.getCode_dad2();
+            // Older overtime events kept the visit code only in obj_id.
+            if ((upload.code_dad2 == null || upload.code_dad2.trim().isEmpty()
+                    || "0".equals(upload.code_dad2) || "null".equalsIgnoreCase(upload.code_dad2))
+                    && row.getObj_id() != null && row.getObj_id() > 0) {
+                upload.code_dad2 = String.valueOf(row.getObj_id());
+            }
             upload.additional_data = row.getAdditional_data();
         }
         return upload;

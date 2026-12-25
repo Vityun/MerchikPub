@@ -84,7 +84,8 @@ public class OvertimeOfferActionTest {
         assertEquals(Long.valueOf(chosenAt), event.getDt_action());
         assertEquals("test-session", event.getSession());
         assertNull(event.getDt());
-        assertEquals("Показано предложение оформить переработку. План: 78 мин. Порог Витмарка (+30%): "
+        assertEquals("1", event.getObj_id2());
+        assertEquals("ПЕРЕШЕЛ к оформлению переработки. План: 78 мин. Порог Витмарка (+30%): "
                 + "101 мин. Факт: 193 мин. Переработка сверх плана: 115 мин.", event.getComments());
     }
 
@@ -92,15 +93,18 @@ public class OvertimeOfferActionTest {
         visit.setClient_id("42");
         Offer offer = ready(snapshot().forCheck(null, false), "30.5");
         offer.baselineSeconds = OvertimeOfferPolicy.plannedSeconds("40");
-        assertEquals("Показано предложение оформить переработку. План: 31 мин. Факт: 50 мин. "
+        assertEquals("ПЕРЕШЕЛ к оформлению переработки. План: 31 мин. Факт: 50 мин. "
                 + "Переработка сверх плана: 20 мин.", offer.choiceEvent(4100, null, false).getComments());
     }
 
-    @Test public void declinedOfferPrefixesTheSameCommentForTheSameVisit() {
+    @Test public void declinedOfferRecordsOnlyTheNegativeAnswerAndSameCalculation() {
         Offer offer = ready(snapshot().forCheck(null, true), "30");
         LogDB accepted = offer.choiceEvent(4100, null, false);
         LogDB declined = offer.choiceEvent(4200, null, true);
-        assertEquals("ВІДМОВИВСЯ! " + accepted.getComments(), declined.getComments());
+        assertEquals("1", accepted.getObj_id2());
+        assertEquals("0", declined.getObj_id2());
+        assertEquals("ОТКАЗАЛСЯ от оформлению переработки" +
+                accepted.getComments().substring(accepted.getComments().indexOf(". План:")), declined.getComments());
         assertEquals(Long.valueOf(visit.getCode_dad2()), declined.getObj_id());
         assertEquals(String.valueOf(visit.getCode_dad2()), declined.getCode_dad2());
         assertEquals(Integer.valueOf(1378), declined.getTp());

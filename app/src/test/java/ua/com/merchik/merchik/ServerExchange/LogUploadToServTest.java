@@ -33,14 +33,37 @@ public class LogUploadToServTest {
     @Test public void bothLogSavePathsSendVisitCodeAndCommentFor1378() throws IOException {
         LogDB row = event(1378);
         row.setCode_dad2(String.valueOf(DAD2));
+        row.setObj_id2("1");
 
         for (LogUploadToServ upload : new LogUploadToServ[]{LogUploadToServ.forExchange(row, 2050), afterSnapshot(row)}) {
             JsonObject payload = logSavePart(upload);
             assertTrue(payload.get("code_dad2").getAsJsonPrimitive().isString());
             assertEquals(String.valueOf(DAD2), payload.get("code_dad2").getAsString());
+            assertEquals("1", payload.get("obj_id2").getAsString());
             assertEquals(COMMENT, payload.get("comments").getAsString());
             assertFalse(payload.has("additional_data"));
         }
+    }
+
+    @Test public void bothPathsRecoverMissingOvertimeCodeAndKeepZeroAnswer() throws IOException {
+        LogDB row = event(1378);
+        row.setObj_id2("0");
+        for (String missing : new String[]{null, "", " ", "0", "null"}) {
+            row.setCode_dad2(missing);
+            for (LogUploadToServ upload : new LogUploadToServ[]{LogUploadToServ.forExchange(row, 2050), afterSnapshot(row)}) {
+                JsonObject payload = logSavePart(upload);
+                assertEquals(String.valueOf(DAD2), payload.get("code_dad2").getAsString());
+                assertEquals(String.valueOf(DAD2), payload.get("obj_id").getAsString());
+                assertEquals("0", payload.get("obj_id2").getAsString());
+            }
+        }
+    }
+
+    @Test public void explicitVisitCodeTakesPriorityOverObjectId() throws IOException {
+        LogDB row = event(1378);
+        row.setCode_dad2(String.valueOf(DAD2));
+        row.setObj_id(15L);
+        assertEquals(String.valueOf(DAD2), logSavePart(afterSnapshot(row)).get("code_dad2").getAsString());
     }
 
     @Test public void bothPathsPassAdditionalDataIfPresentFor1378() throws IOException {

@@ -1,7 +1,6 @@
 package ua.com.merchik.merchik.features.main.componentsUI
 
 import android.view.WindowManager
-import androidx.annotation.ColorRes
 import androidx.compose.animation.animateContentSize
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
@@ -11,7 +10,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -26,8 +24,6 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.SideEffect
@@ -77,7 +73,7 @@ fun CustomAditionalDialog(
     helpMessage: String = subTitle,
     showHelpButton: Boolean = helpMessage.isNotBlank(),
     contentScrollable: Boolean = true,
-    actions: (@Composable RowScope.() -> Unit)? = null,
+    actions: (@Composable () -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit
 ) {
 
@@ -214,12 +210,7 @@ fun CustomAditionalDialog(
                             )
                         }
 
-                        actions?.let { actionsContent ->
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                content = actionsContent
-                            )
-                        }
+                        actions?.invoke()
                     }
                 }
             }
@@ -463,26 +454,5 @@ private fun CustomAditionalValueChip(
             maxLines = 1,
             textAlign = TextAlign.Start
         )
-    }
-}
-
-@Composable
-fun CustomAditionalDialogButton(
-    text: String,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier,
-    enabled: Boolean = true,
-    @ColorRes colorResId: Int = R.color.blue
-) {
-    Button(
-        onClick = onClick,
-        enabled = enabled,
-        shape = RoundedCornerShape(8.dp),
-        colors = ButtonDefaults.buttonColors(
-            containerColor = colorResource(id = colorResId)
-        ),
-        modifier = modifier.padding(top = 12.dp)
-    ) {
-        Text(text)
     }
 }

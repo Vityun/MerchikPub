@@ -106,7 +106,8 @@ public final class OvertimeOfferManager {
         LogDB choiceEvent(long chosenAt, String session, boolean declined) {
             if (!"ready".equals(status)) return null;
             BigDecimal actual = BigDecimal.valueOf(end - start);
-            String comment = (declined ? OvertimeOfferPolicy.DECLINED_PREFIX : "") + "Показано предложение оформить переработку. План: "
+            String comment = (declined ? "ОТКАЗАЛСЯ от оформлению переработки" : "ПЕРЕШЕЛ к оформлению переработки")
+                    + ". План: "
                     + OvertimeOfferPolicy.roundedDuration(planSeconds)
                     + (isPlanned() ? ". Порог Витмарка (+" + OvertimeOfferPolicy.DEFAULT_OVERTIME_PERCENT + "%): "
                     + OvertimeOfferPolicy.roundedDuration(OvertimeOfferPolicy.thresholdSeconds(
@@ -116,6 +117,7 @@ public final class OvertimeOfferManager {
             LogDB event = new LogDB(null, chosenAt, comment, OvertimeOfferPolicy.ACHIEVEMENT_THEME,
                     clientId, addrId, dad2, userId, null, session, null);
             event.setCode_dad2(String.valueOf(dad2));
+            event.setObj_id2(declined ? "0" : "1");
             return event;
         }
     }
@@ -324,14 +326,8 @@ public final class OvertimeOfferManager {
 
     public static String message(Offer offer) {
         BigDecimal actualSeconds = BigDecimal.valueOf(offer.end - offer.start);
-        return "Фактическая продолжительность визита: " + OvertimeOfferPolicy.minutes(actualSeconds) + " мин."
-                + "<br>Плановая продолжительность: " + OvertimeOfferPolicy.minutes(offer.planSeconds) + " мин."
-                + (offer.isPlanned() ? "" : "<br>Средняя продолжительность предыдущих визитов: " + offer.baselineText() + " мин.")
-                + "<br>Текущая работа заняла на "
-                + OvertimeOfferPolicy.minutes(actualSeconds.subtract(offer.planSeconds)) + " мин. больше плана."
-                + "<br>У вас есть возможность получить дополнительную оплату от клиента за эту переработку. " +
-                        "Для этого необходимо оформить заявку которая будет передана клиенту на рассмотрение."
-                + "<br>Бажаєте оформити заявку на разове підвищення оплати за перепрацювання?";
+        return "Тривалість робіт " + OvertimeOfferPolicy.minutes(actualSeconds) + " хв."
+                + "<br>Подати замовлення на додаткову оплату (премію)?";
     }
 
     static void recordOfferShown(Offer offer) {
@@ -342,7 +338,7 @@ public final class OvertimeOfferManager {
         try {
             LogDB event = offer.choiceEvent(System.currentTimeMillis() / 1000L, Globals.session, declined);
             if (event != null) {
-                LogRealm.insertOnceForObjectAndTheme(event);
+                LogRealm.saveOvertimeChoice(event);
                 log(offer.dad2, "offer_choice=" + (declined ? "declined" : "accepted"));
             }
         } catch (Exception e) { log(offer.dad2, "offer choice LogDB write failed: " + e); }

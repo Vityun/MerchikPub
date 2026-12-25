@@ -508,7 +508,7 @@ private fun ImageDisplayModeTiles(
 
 @Composable
 fun FontSizeSlider(
-    viewModel: MainViewModel,
+    label: String,
     modifier: Modifier = Modifier,
     size: Float,
     onChanged: (Float) -> Unit
@@ -532,10 +532,7 @@ fun FontSizeSlider(
 
                 Text(
                     modifier = Modifier.weight(1f),
-                    text = viewModel.getTranslateString(
-                        stringResource(id = R.string.ui_font_size),
-                        5999
-                    ),
+                    text = label,
                     textAlign = TextAlign.Center,
                     style = TextStyle(fontSize = fontSize.sp)
                 )

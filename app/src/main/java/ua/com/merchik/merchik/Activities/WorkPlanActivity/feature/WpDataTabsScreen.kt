@@ -558,7 +558,7 @@ fun GlobalErrorMsg() {
                     .setSubTitle("Відповідь від сервера")
                     .setStatus(DialogStatus.ERROR)
                     .setMessage(msg)
-                    .setOnCancelAction("Оновити") {
+                    .setOnConfirmAction("Оновити") {
                         try {
                             // Сначала пробуем открыть Play Market
                             val intent = Intent(
